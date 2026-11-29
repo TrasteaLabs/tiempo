@@ -155,7 +155,7 @@ class WidgetSheetTest {
                 canvas.drawText(c.name, x.toFloat(), (y + 24).toFloat(), ink)
                 canvas.drawBitmap(image.bitmap, x.toFloat(), (y + labelH).toFloat(), null)
                 val shown = if (image.phraseShown) frame else frame.copy(phrase = null)
-                descriptions.append("${c.name}: ${widgetDescription(shown, context)}  [contraste ${"%.1f".format(image.veil.minContrast)}]\n")
+                descriptions.append("${c.name}: ${widgetDescription(shown, context, image.hoursShown, image.daysShown)}  [contraste ${"%.1f".format(image.veil.minContrast)}]\n")
                 image.bitmap.recycle()
             }
             File(out, label.replace(' ', '_') + ".png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }

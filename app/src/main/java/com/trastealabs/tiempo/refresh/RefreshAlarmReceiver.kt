@@ -37,7 +37,13 @@ class RefreshAlarmReceiver : BroadcastReceiver() {
                 RefreshScheduler.scheduleMorningAlarm(context)
                 RefreshScheduler.enqueueMorning(context)
             }
-            Intent.ACTION_TIMEZONE_CHANGED -> RefreshScheduler.scheduleMorningAlarm(context)
+            // 025: tras un viaje (otro huso) o con la hora cambiada a mano, «hoy» y las horas del widget cambian: se repinta ya
+            // y se rehacen la medianoche y la mañana con la hora nueva.
+            Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> {
+                RefreshScheduler.scheduleMorningAlarm(context)
+                RefreshScheduler.scheduleMidnightAlarm(context)
+                repaint(context)
+            }
             ACTION_MIDNIGHT -> {
                 RefreshScheduler.scheduleMidnightAlarm(context)
                 repaint(context)

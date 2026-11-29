@@ -60,7 +60,20 @@
     <string name="sky_storm">Tormenta</string>
     <string name="widget_open_app">Abre la app para empezar</string>
     <string name="widget_open_app_short">Abre la app</string>
-    <string name="widget_warning">Aviso</string>
+    <string name="widget_offline">Sin conexión</string>
+    <string name="widget_until_offline">%1$s · %2$s</string>
+    <string name="widget_desc_hours">. Próximas horas:\u0020</string>
+    <string name="widget_desc_days">. Próximos días:\u0020</string>
+    <string name="widget_desc_rain">\u0020y %1$s de lluvia</string>
+    <string-array name="weekdays_long">
+        <item>lunes</item>
+        <item>martes</item>
+        <item>miércoles</item>
+        <item>jueves</item>
+        <item>viernes</item>
+        <item>sábado</item>
+        <item>domingo</item>
+    </string-array>
     <string name="widget_until">%1$s · hasta las %2$s</string>
     <string name="widget_desc_range">, máxima %1$s y mínima %2$s</string>
     <string name="widget_desc_warning">. Aviso %1$s: %2$s</string>

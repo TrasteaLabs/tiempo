@@ -4,18 +4,30 @@ import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.WarningLevel
 import com.trastealabs.tiempo.domain.activeWarning
 import com.trastealabs.tiempo.domain.dayWord
-import java.time.Instant
+import com.trastealabs.tiempo.domain.clockAt
+import com.trastealabs.tiempo.domain.shortWhen
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 
-/** Las tres versiones de la maqueta (H13): 2×1, 4×1 y 4×2 en el OPPO. */
-enum class WidgetLayout { SMALL, MEDIUM, LARGE }
+/**
+ * Las versiones del widget (025): 2×1 (pequeño), 4×1 (bajo), 4×2 (grande) y 4×3 (con días). La versión sale del tamaño,
+ * no del receptor: al estirar un widget cambia sola.
+ */
+enum class WidgetLayout { SMALL, MEDIUM, LARGE, TALL }
 
-/** Estrecho (< 250 dp) → pequeño; bajo (< 130 dp; un 4×1 del OPPO mide 90 y el de Pixel 117) → mediano; si no, grande. */
+/** Por debajo de este ancho (dp), el pequeño. Un 3×1 del OPPO (≈ 235 dp) ya es bajo, con dos horas (025, N2). */
+const val WIDGET_SMALL_BELOW = 200f
+
+/** Por debajo de este alto (dp), el bajo: un 4×1 del OPPO mide 82–90 y el de Pixel 117; un 4×2, 146–158. */
+const val WIDGET_MEDIUM_BELOW = 130f
+
+/** Desde este alto (dp), el de días: un 4×2 llega a 158 y un 4×3 del OPPO pasa de 200 (margen de unos 30 dp a cada lado). */
+const val WIDGET_TALL_FROM = 190f
+
+/** Estrecho → pequeño; bajo → 4×1; alto → con días; si no, 4×2. */
 fun widgetLayout(widthDp: Float, heightDp: Float): WidgetLayout = when {
-    widthDp < 250f -> WidgetLayout.SMALL
-    heightDp < 130f -> WidgetLayout.MEDIUM
+    widthDp < WIDGET_SMALL_BELOW -> WidgetLayout.SMALL
+    heightDp < WIDGET_MEDIUM_BELOW -> WidgetLayout.MEDIUM
+    heightDp >= WIDGET_TALL_FROM -> WidgetLayout.TALL
     else -> WidgetLayout.LARGE
 }
 
@@ -27,64 +39,40 @@ fun widgetLayout(widthDp: Float, heightDp: Float): WidgetLayout = when {
 const val WIDGET_STALE_S = 90 * 60L
 
 /**
- * De cuándo es el dato: [shown] va en la píldora («18:10», «ayer 18:10», «lun 18:10», «28 oct 18:10») y [spoken] lo lee
- * TalkBack detrás de «datos» («de las 18:10», «de ayer, 18:10»).
+ * De cuándo es el dato: [shown] es la forma corta de la app (`shortWhen`: «18:10», «ayer 18:10», «24/11 18:10») y
+ * [spoken] lo lee TalkBack detrás de «datos» («de las 18:10», «de ayer, 18:10», «del lunes, 18:10»).
  */
 data class DataTime(val shown: String, val spoken: String)
 
-/** La etiqueta de la esquina (grande), junto al sitio (mediano) o bajo la temperatura (pequeño). */
-sealed interface WidgetBadge {
-    /** Grande: el fenómeno («Tormentas»); mediano: su primera palabra («Temperaturas»); pequeño: «Aviso». */
-    data class Warning(val level: WarningLevel, val text: String) : WidgetBadge
+/** El aviso de hoy (el de la franja de la app): [text] el que se ve, [spoken] el fenómeno entero para TalkBack. */
+data class WidgetWarning(val level: WarningLevel, val text: String, val spoken: String)
 
-    /** Nube tachada y de cuándo es el dato. */
-    data class Offline(val time: DataTime) : WidgetBadge
-
-    /** Solo el grande: de cuándo es el dato. */
-    data class Updated(val time: DataTime) : WidgetBadge
-}
+/** De cuándo es el dato y si es viejo (falló el último intento o tiene más de [WIDGET_STALE_S]). */
+data class WidgetAge(val time: DataTime, val stale: Boolean)
 
 /**
- * El aviso es el mismo que la franja de la app ([activeWarning]) y manda sobre el sin conexión (H15, H16). Sin aviso, la
- * nube tachada sale si falló el último intento o si el dato tiene más de [WIDGET_STALE_S] (024).
+ * 025: el aviso es el mismo que la franja de la app ([activeWarning]), con el fenómeno entero y en mayúscula en todos
+ * los tamaños («Temperaturas máximas»; el pintor lo recorta con «…» solo si no cabe). `null` sin aviso o sin datos.
  */
-fun widgetBadge(state: StoredState, layout: WidgetLayout, now: Long, shortWarning: String): WidgetBadge? {
+fun widgetWarning(state: StoredState, now: Long): WidgetWarning? {
     val snapshot = state.snapshot ?: return null
-    val warning = activeWarning(snapshot.warnings, now)
+    val warning = activeWarning(snapshot.warnings, now) ?: return null
+    val text = warning.phenomenon.capitalized()
+    return WidgetWarning(warning.level, text, text)
+}
+
+/** 025: la edad del dato, aparte del aviso: un aviso ya no la tapa (hallazgo 1). `null` sin datos. */
+fun widgetAge(state: StoredState, now: Long): WidgetAge? {
+    val snapshot = state.snapshot ?: return null
     val time = dataTime(snapshot.fetchedAt, now, ZoneId.of(snapshot.zoneId))
-    return when {
-        warning != null -> WidgetBadge.Warning(
-            warning.level,
-            when (layout) {
-                WidgetLayout.LARGE -> warning.phenomenon.capitalized()
-                WidgetLayout.MEDIUM -> warning.phenomenon.substringBefore(' ').capitalized()
-                WidgetLayout.SMALL -> shortWarning
-            },
-        )
-        state.lastAttemptFailed || now - snapshot.fetchedAt > WIDGET_STALE_S -> WidgetBadge.Offline(time)
-        layout == WidgetLayout.LARGE -> WidgetBadge.Updated(time)
-        else -> null
-    }
+    return WidgetAge(time, state.lastAttemptFailed || now - snapshot.fetchedAt > WIDGET_STALE_S)
 }
 
-/** La hora del dato y, si no es de hoy en [zone], el día: corto en la píldora y entero para TalkBack (`dayWord`). */
+/** La hora del dato y, si no es de hoy en [zone], el día: con las formas de la app (`shortWhen` y `dayWord`). */
 fun dataTime(fetchedAt: Long, now: Long, zone: ZoneId): DataTime {
-    val then = Instant.ofEpochSecond(fetchedAt).atZone(zone)
-    val clock = HHMM.format(then)
-    val long = dayWord(fetchedAt, now, zone) ?: return DataTime(clock, "de las $clock")
-    val days = ChronoUnit.DAYS.between(then.toLocalDate(), Instant.ofEpochSecond(now).atZone(zone).toLocalDate())
-    val short = when {
-        days == 1L -> "ayer"
-        days <= 6 -> WEEKDAYS[then.dayOfWeek.value - 1]
-        else -> "${then.dayOfMonth} ${MONTHS[then.monthValue - 1]}"
-    }
-    return DataTime("$short $clock", "$long, $clock")
+    val clock = clockAt(fetchedAt, zone)
+    val long = dayWord(fetchedAt, now, zone)
+    return DataTime(shortWhen(fetchedAt, now, zone), if (long == null) "de las $clock" else "$long, $clock")
 }
-
-private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
-
-// Fijos y no los del Locale, como en `Warnings.kt`: salen igual en el móvil y en los tests.
-private val WEEKDAYS = listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
-private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic")
 
 private fun String.capitalized(): String = replaceFirstChar { it.uppercaseChar() }

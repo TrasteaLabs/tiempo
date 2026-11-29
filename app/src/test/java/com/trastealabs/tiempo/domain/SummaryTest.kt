@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -105,6 +106,39 @@ class SummaryTest {
     @Test fun `con nieve dice nevar`() {
         val s = snap { t, h -> if (t.isAt(today, 18..19)) h.copy(precipMm = 0.8, weatherCode = 73) else h }
         assertEquals("Empieza a nevar hoy a las 18:00 · 2 mm", texts(s).first())
+    }
+
+    // ---------- 025 · la línea corta del widget, con la misma regla ----------
+
+    private fun soon(s: WeatherSnapshot, at: Long = now) = rainSoonText(s, at, zone)
+
+    @Test fun `la linea corta del widget dice lo mismo que la regla 1, sin cantidad (025)`() {
+        assertEquals("Lluvia a las 16:00", soon(snap { t, h -> if (t.isAt(today, 16..18)) h.copy(precipMm = 2.0, weatherCode = 61) else h }))
+        assertEquals("Lluvia esta noche a las 22:00", soon(snap { t, h -> if (t.isAt(today, 22..22)) h.copy(precipMm = 0.5, weatherCode = 51) else h }))
+        assertEquals("Lluvia mañana a las 08:00", soon(snap { t, h -> if (t.isAt(tomorrow, 8..9)) h.copy(precipMm = 0.6) else h }))
+        assertEquals("Lluvia hasta las 13:00", soon(snap { t, h -> if (t.isAt(today, 9..12)) h.copy(precipMm = 1.0, weatherCode = 61) else h }))
+        assertEquals("Lluvia todo el día", soon(snap { _, h -> h.copy(precipMm = 1.0, weatherCode = 63) }))
+        assertEquals("Nieve a las 18:00", soon(snap { t, h -> if (t.isAt(today, 18..19)) h.copy(precipMm = 0.8, weatherCode = 73) else h }))
+    }
+
+    @Test fun `la linea corta tras la medianoche, a medianoche y al final de la prevision (025)`() {
+        val late = TestData.at(2025, 6, 10, 22, 30)
+        val pastMidnight = snap(late) { t, h -> if (t.isAt(today, 20..23) || t.isAt(tomorrow, 0..0)) h.copy(precipMm = 0.4, weatherCode = 61) else h }
+        assertEquals("Lluvia hasta mañana a las 01:00", soon(pastMidnight, late))
+        val nine = TestData.at(2025, 6, 10, 21, 10)
+        assertEquals("Lluvia hasta medianoche", soon(snap(nine) { t, h -> if (t.isAt(today, 20..23)) h.copy(precipMm = 0.5, weatherCode = 61) else h }, nine))
+        val all = snap { _, h -> h.copy(precipMm = 1.0, weatherCode = 63) }
+        val nearEnd = all.hourly.last().time - 5 * 3600
+        assertEquals("Lluvia hasta el final de la previsión", soon(all, nearEnd))
+    }
+
+    @Test fun `sin lluvia de 0,2 mm en 24 h, o sin horas, no hay linea corta (025)`() {
+        assertNull(soon(snap()))
+        assertNull(soon(snap { t, h -> if (t.isAt(today, 16..18)) h.copy(precipMm = 0.1) else h }))
+        val s = snap()
+        assertNull(soon(s, s.hourly.last().time + 7200))
+        // Lluvia pasado mañana: fuera de las 24 h.
+        assertNull(soon(snap { t, h -> if (t.isAt(tomorrow.plusDays(1), 12..14)) h.copy(precipMm = 3.0) else h }))
     }
 
     @Test fun `datos viejos - las horas pasadas no cuentan`() {

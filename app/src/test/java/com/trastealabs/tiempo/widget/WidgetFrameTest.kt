@@ -18,6 +18,7 @@ import com.trastealabs.tiempo.domain.reportFacts
 import com.trastealabs.tiempo.domain.skyPhotoNow
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,34 +53,54 @@ class WidgetFrameTest {
         val f = frame(StoredState(null, false))
         assertNull(f.place)
         assertTrue(f.hours.isEmpty())
-        assertNull(f.badge)
+        assertNull(f.warning)
+        assertNull(f.age)
         assertEquals(MoonShow.NONE, f.moon)
         assertEquals("Abre la app para empezar", widgetDescription(f, context))
     }
 
-    @Test fun `Ahora y las cinco horas siguientes con su icono y temperatura`() {
+    @Test fun `las horas empiezan en la siguiente, sin Ahora, con icono, temperatura y lluvia desde el 20 por ciento (025)`() {
         val f = frame()
-        assertEquals(listOf("Ahora", "11:00", "12:00", "13:00", "14:00", "15:00"), f.hours.map { it.label })
-        assertEquals("12°", f.hours[0].temp)
-        assertEquals("10°", f.hours[1].temp)
+        assertEquals(listOf("11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"), f.hours.map { it.label })
+        assertEquals("10°", f.hours[0].temp)
         assertTrue(f.hours.all { it.icon != 0 })
+        assertEquals("20 %", f.hours[0].rain) // TestData: 20 % en todas las horas
         assertEquals("Villa Ejemplo", f.place)
         assertEquals("12°", f.temp)
         assertEquals("18°", f.max)
         assertEquals("9°", f.min)
+        assertEquals("Máx 18° · Mín 9°", f.range)
         assertEquals("Nublado", f.skyText)
-        assertEquals(context.getString(R.string.now), f.hours[0].label)
     }
 
-    @Test fun `el mediano lleva tres horas y el pequeno ninguna`() {
-        assertEquals(listOf("11:00", "12:00", "13:00"), frame(layout = WidgetLayout.MEDIUM).hours.map { it.label })
+    @Test fun `por debajo del 20 por ciento la hora no lleva lluvia`() {
+        val dry = snapshot.copy(hourly = snapshot.hourly.map { it.copy(precipProbability = 19) })
+        assertTrue(frame(StoredState(dry, false)).hours.all { it.rain == null })
+        val none = snapshot.copy(hourly = snapshot.hourly.map { it.copy(precipProbability = null) })
+        assertTrue(frame(StoredState(none, false)).hours.all { it.rain == null })
+        val full = snapshot.copy(hourly = snapshot.hourly.map { it.copy(precipProbability = 100) })
+        assertTrue(frame(StoredState(full, false)).hours.all { it.rain == "100 %" })
+    }
+
+    @Test fun `el 4x1 lleva horas y el pequeno ninguna`() {
+        assertEquals("11:00", frame(layout = WidgetLayout.MEDIUM).hours.first().label)
         assertTrue(frame(layout = WidgetLayout.SMALL).hours.isEmpty())
     }
 
-    @Test fun `la etiqueta es la hora del dato, y sin conexion la nube tachada`() {
-        assertEquals(WidgetBadge.Updated(DataTime("10:20", "de las 10:20")), frame().badge)
+    @Test fun `la maxima nunca por debajo de la cifra de ahora, como la cabecera (025, N1)`() {
+        val hot = StoredState(TestData.snapshot(now, currentC = 21.6), false) // máxima del día 18
+        val f = frame(hot)
+        assertEquals("22°", f.temp)
+        assertEquals("22°", f.max)
+        assertEquals("Máx 22° · Mín 9°", f.range)
+        val cold = frame(StoredState(TestData.snapshot(now, currentC = 4.0), false))
+        assertEquals("4°", cold.min)
+    }
+
+    @Test fun `la edad del dato, y sin conexion vieja`() {
+        assertEquals(WidgetAge(DataTime("10:20", "de las 10:20"), false), frame().age)
         val offline = StoredState(TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 10, 8, 15)), true)
-        assertEquals(WidgetBadge.Offline(DataTime("08:15", "de las 08:15")), frame(offline).badge)
+        assertEquals(WidgetAge(DataTime("08:15", "de las 08:15"), true), frame(offline).age)
     }
 
     @Test fun `con varios avisos sale el mas grave, con su hora de fin si el fenomeno es corto`() {
@@ -88,19 +109,28 @@ class WidgetFrameTest {
             warning(WarningLevel.RED, "tormentas", expires = TestData.at(2025, 6, 10, 21, 0)),
             warning(WarningLevel.ORANGE, "lluvias"),
         )
-        assertEquals(WidgetBadge.Warning(WarningLevel.RED, "Tormentas · hasta las 21:00"), frame(s).badge)
+        assertEquals("Tormentas · hasta las 21:00", frame(s).warning!!.text)
+        assertEquals(WarningLevel.RED, frame(s).warning!!.level)
+        assertEquals("Tormentas · hasta las 21:00", frame(s, layout = WidgetLayout.TALL).warning!!.text)
+        assertEquals("Tormentas", frame(s, layout = WidgetLayout.MEDIUM).warning!!.text)
     }
 
     @Test fun `un fenomeno largo va solo, y un aviso que acaba otro dia tambien`() {
         val long = withWarnings(warning(WarningLevel.ORANGE, "temperaturas máximas", expires = TestData.at(2025, 6, 10, 20, 0)))
-        assertEquals(WidgetBadge.Warning(WarningLevel.ORANGE, "Temperaturas máximas"), frame(long).badge)
+        assertEquals("Temperaturas máximas", frame(long).warning!!.text)
         val tomorrow = withWarnings(warning(WarningLevel.ORANGE, "tormentas", expires = TestData.at(2025, 6, 11, 6, 0)))
-        assertEquals(WidgetBadge.Warning(WarningLevel.ORANGE, "Tormentas"), frame(tomorrow).badge)
+        assertEquals("Tormentas", frame(tomorrow).warning!!.text)
     }
 
-    @Test fun `el aviso manda sobre sin conexion`() {
+    @Test fun `con aviso y sin conexion estan las dos cosas (025, hallazgo 1)`() {
         val both = StoredState(snapshot.copy(warnings = listOf(warning(WarningLevel.RED, "tormentas"))), lastAttemptFailed = true)
-        assertTrue(frame(both).badge is WidgetBadge.Warning)
+        for (layout in WidgetLayout.entries) {
+            val f = frame(both, layout = layout)
+            assertEquals(layout.name, WarningLevel.RED, f.warning!!.level)
+            assertTrue(layout.name, f.age!!.stale)
+            val d = widgetDescription(f, context)
+            assertTrue("$layout: $d", d.contains("Aviso rojo: Tormentas") && d.endsWith("Sin conexión, datos de las 10:20"))
+        }
     }
 
     @Test fun `la luna sale de noche segun el cielo y no de dia`() {
@@ -130,37 +160,30 @@ class WidgetFrameTest {
         assertEquals(skyPhotoNow(TestData.snapshot(hot, currentC = 44.0), hot), f.photo)
     }
 
-    @Test fun `la descripcion dice sitio, temperatura, cielo, max y min y el aviso`() {
+    @Test fun `la descripcion dice sitio, temperatura, cielo, max y min, horas, el aviso y la edad`() {
         val s = withWarnings(warning(WarningLevel.ORANGE, "tormentas", expires = TestData.at(2025, 6, 10, 21, 0)))
         assertEquals(
-            "Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Aviso naranja: Tormentas · hasta las 21:00",
-            widgetDescription(frame(s), context),
+            "Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Próximas horas: 11:00, 10° y 20 % de lluvia; 12:00, 10° y 20 % de lluvia" +
+                ". Aviso naranja: Tormentas · hasta las 21:00. Datos de las 10:20",
+            widgetDescription(frame(s), context, hoursShown = 2),
         )
-        assertEquals("Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Datos de las 10:20", widgetDescription(frame(), context))
+        assertEquals("Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Datos de las 10:20", widgetDescription(frame(), context, hoursShown = 0))
         val offline = StoredState(TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 10, 8, 15)), true)
         assertTrue(widgetDescription(frame(offline), context).endsWith("Sin conexión, datos de las 08:15"))
+        // Reciente, la hora solo donde se ve (4×2 y el de días).
+        assertFalse(widgetDescription(frame(layout = WidgetLayout.MEDIUM), context).contains("Datos de las"))
+        assertTrue(widgetDescription(frame(layout = WidgetLayout.TALL), context).endsWith("Datos de las 10:20"))
     }
 
-    // ---------- P4: aviso y sin datos por tamaño ----------
-
-    @Test fun `el texto del aviso por tamano, entero, primera palabra o Aviso`() {
+    @Test fun `el aviso se llama igual en todos los tamanos y TalkBack lo lee entero (025, hallazgos 8 y 9)`() {
         val s = withWarnings(warning(WarningLevel.ORANGE, "temperaturas máximas", expires = TestData.at(2025, 6, 10, 20, 0)))
-        assertEquals(WidgetBadge.Warning(WarningLevel.ORANGE, "Temperaturas máximas"), frame(s).badge)
-        assertEquals(WidgetBadge.Warning(WarningLevel.ORANGE, "Temperaturas"), frame(s, layout = WidgetLayout.MEDIUM).badge)
-        assertEquals(WidgetBadge.Warning(WarningLevel.ORANGE, "Aviso"), frame(s, layout = WidgetLayout.SMALL).badge)
+        for (layout in WidgetLayout.entries) {
+            assertEquals(layout.name, "Temperaturas máximas", frame(s, layout = layout).warning!!.text)
+            assertTrue(layout.name, widgetDescription(frame(s, layout = layout), context).contains("Aviso naranja: Temperaturas máximas"))
+        }
     }
 
-    @Test fun `en el mediano y el pequeno el aviso manda sobre sin conexion y la hora a secas no sale`() {
-        val both = StoredState(snapshot.copy(warnings = listOf(warning(WarningLevel.RED, "tormentas"))), lastAttemptFailed = true)
-        assertTrue(frame(both, layout = WidgetLayout.MEDIUM).badge is WidgetBadge.Warning)
-        assertTrue(frame(both, layout = WidgetLayout.SMALL).badge is WidgetBadge.Warning)
-        assertNull(frame(layout = WidgetLayout.MEDIUM).badge)
-        assertNull(frame(layout = WidgetLayout.SMALL).badge)
-        val offline = StoredState(TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 10, 8, 15)), true)
-        assertEquals(WidgetBadge.Offline(DataTime("08:15", "de las 08:15")), frame(offline, layout = WidgetLayout.SMALL).badge)
-    }
-
-    @Test fun `sin datos, los tres tamanos piden abrir la app con la foto de nubes`() {
+    @Test fun `sin datos, todos los tamanos piden abrir la app con la foto de nubes`() {
         for (layout in WidgetLayout.entries) {
             val f = widgetFrame(StoredState(null, false), layout, now, context)
             assertNull(f.place)
@@ -183,6 +206,7 @@ class WidgetFrameTest {
         assertEquals(phrase, widgetFrame(state, WidgetLayout.LARGE, now, context, phrase).phrase)
         assertNull(widgetFrame(state, WidgetLayout.MEDIUM, now, context, phrase).phrase)
         assertNull(widgetFrame(state, WidgetLayout.SMALL, now, context, phrase).phrase)
+        assertEquals(phrase, widgetFrame(state, WidgetLayout.TALL, now, context, phrase).phrase)
         assertNull(frame().phrase)
         // Sin datos tampoco, aunque la pidan.
         assertNull(widgetFrame(StoredState(null, false), WidgetLayout.LARGE, now, context, phrase).phrase)
@@ -230,9 +254,9 @@ class WidgetFrameTest {
         val f = widgetFrame(state, WidgetLayout.LARGE, now, context, "Sol toda la tarde; mañana, nubes")
         assertEquals(
             "Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Sol toda la tarde; mañana, nubes. Datos de las 10:20",
-            widgetDescription(f, context),
+            widgetDescription(f, context, hoursShown = 0),
         )
-        assertEquals("Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Datos de las 10:20", widgetDescription(frame(), context))
+        assertEquals("Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Datos de las 10:20", widgetDescription(frame(), context, hoursShown = 0))
         val m = widgetFrame(state, WidgetLayout.MEDIUM, now, context, "Sol toda la tarde; mañana, nubes")
         assertEquals(widgetDescription(frame(layout = WidgetLayout.MEDIUM), context), widgetDescription(m, context))
     }
