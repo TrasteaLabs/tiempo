@@ -3,8 +3,13 @@ package com.trastealabs.tiempo.data
 import com.trastealabs.tiempo.domain.LatLon
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -177,6 +182,43 @@ class OpenMeteoClientTest {
             assertNull(it.moonset)
             assertNull(it.moonPhase)
         }
+    }
+
+    /** [root] con el valor `i` de [key] de la sección [section] puesto a null. */
+    private fun withNull(root: JsonObject, section: String, key: String, i: Int): JsonObject {
+        val part = root.getValue(section).jsonObject
+        val values = part.getValue(key).jsonArray.toMutableList().also { it[i] = JsonNull }
+        return JsonObject(root + (section to JsonObject(part + (key to JsonArray(values)))))
+    }
+
+    @Test fun `un null suelto en las horas o los dias no tumba el refresco (024)`() = runTest {
+        val root = Json.parseToJsonElement(fixture()).jsonObject
+        val full = run {
+            server.enqueue(MockResponse().setBody(fixture()))
+            client.fetch(LatLon(40.42, -3.70))
+        }
+        val lastHour = root.getValue("hourly").jsonObject.getValue("time").jsonArray.size - 1
+        var broken = withNull(root, "hourly", "temperature_2m", 30)
+        broken = withNull(broken, "hourly", "weather_code", lastHour)
+        broken = withNull(broken, "hourly", "is_day", 40)
+        broken = withNull(broken, "hourly", "precipitation", 50)
+        broken = withNull(broken, "daily", "temperature_2m_max", 9)
+        broken = withNull(broken, "daily", "precipitation_sum", 3)
+        server.enqueue(MockResponse().setBody(broken.toString()))
+
+        val s = client.fetch(LatLon(40.42, -3.70))
+
+        // Las horas sin temperatura, sin cielo, sin día/noche o sin lluvia se quedan fuera: no se inventa un «0 mm».
+        val times = root.getValue("hourly").jsonObject.getValue("time").jsonArray.map { it.jsonPrimitive.long }
+        assertEquals(full.hourly.size - 4, s.hourly.size)
+        assertTrue(s.hourly.none { it.time in setOf(times[30], times[lastHour], times[40], times[50]) })
+        // Lo mismo con el día sin máxima y el día sin suma de lluvia.
+        val days = root.getValue("daily").jsonObject.getValue("time").jsonArray.map { it.jsonPrimitive.long }
+        val zone = ZoneId.of(s.zoneId)
+        val noMax = Instant.ofEpochSecond(days[9]).atZone(zone).toLocalDate().toString()
+        val noSum = Instant.ofEpochSecond(days[3]).atZone(zone).toLocalDate().toString()
+        assertTrue(full.daily.any { it.date == noSum } && full.daily.any { it.date == noMax })
+        assertTrue(s.daily.none { it.date == noMax || it.date == noSum })
     }
 
     private val newCurrent = setOf(

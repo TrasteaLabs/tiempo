@@ -4,15 +4,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.glance.appwidget.updateAll
 import com.trastealabs.tiempo.widget.WeatherWidget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Alarma de respaldo (encola un refresco), alarma de medianoche (solo repinta los widgets), alarma de la hora de la
+ * Alarma de respaldo (encola un refresco y repinta los widgets), alarma de medianoche (solo repinta), alarma de la hora de la
  * notificación de la mañana (encola `MorningWorker`, 018 P2) y vuelta a poner las alarmas tras reiniciar el móvil o actualizar la app.
  */
 class RefreshAlarmReceiver : BroadcastReceiver() {
@@ -26,6 +28,9 @@ class RefreshAlarmReceiver : BroadcastReceiver() {
                 RefreshScheduler.scheduleMidnightAlarm(context)
                 // Y la de la mañana, por si el móvil la perdió o el huso cambió sin avisar (018 P2, H16).
                 RefreshScheduler.scheduleMorningAlarm(context)
+                // 024: el refresco exige red y sin ella no corre; el widget se repinta igual, con lo guardado, para que las
+                // horas avancen y la etiqueta diga que el dato es viejo. Con red, el refresco lo repinta otra vez al guardar.
+                repaint(context)
             }
             ACTION_MORNING -> {
                 // Primero la de mañana, para que un fallo al encolar no deje al día siguiente sin alarma.
@@ -35,18 +40,26 @@ class RefreshAlarmReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED -> RefreshScheduler.scheduleMorningAlarm(context)
             ACTION_MIDNIGHT -> {
                 RefreshScheduler.scheduleMidnightAlarm(context)
-                val pending = goAsync()
-                scope.launch {
-                    try {
-                        WeatherWidget().updateAll(context)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "No se pudieron repintar los widgets", e)
-                    } finally {
-                        pending.finish()
-                    }
-                }
+                repaint(context)
             }
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> RefreshScheduler.schedule(context)
+        }
+    }
+
+    /** Repinta los widgets con lo guardado (nunca descarga), fuera del hilo principal y con el receptor vivo hasta acabar. */
+    private fun repaint(context: Context) {
+        // Fuera de un envío de verdad (los tests llaman a onReceive a mano) no hay PendingResult.
+        val pending: BroadcastReceiver.PendingResult? = goAsync()
+        scope.launch {
+            try {
+                repaintWidgets(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudieron repintar los widgets", e)
+            } finally {
+                pending?.finish()
+            }
         }
     }
 
@@ -56,5 +69,9 @@ class RefreshAlarmReceiver : BroadcastReceiver() {
         const val ACTION_MORNING = "com.trastealabs.tiempo.action.MORNING"
         private const val TAG = "RefreshAlarmReceiver"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+        /** Lo que hace «repintar»; los tests ponen el suyo para ver que se llama. */
+        @VisibleForTesting
+        internal var repaintWidgets: suspend (Context) -> Unit = { WeatherWidget().updateAll(it) }
     }
 }

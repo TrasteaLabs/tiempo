@@ -33,7 +33,7 @@ Responde solo con un JSON con cuatro campos:
 - "widget": lo más importante de hoy en una sola frase de 55 caracteres como mucho, sin punto final, para un widget de pantalla (por ejemplo «Lluvia desde las 17:00, máxima de 19°»). Las mismas reglas de cifras y horas.
 
 Reglas que no se rompen:
-- Usa solo cifras y horas de los datos, escritas igual (grados con °, horas como HH:mm, mm para la lluvia). No calcules, no redondees de otra manera y no inventes ninguna cifra ni hora.
+- Usa solo cifras y horas de los datos, escritas igual (grados con °, y los de bajo cero con su signo, −3°; horas como HH:mm, mm para la lluvia). No calcules, no redondees de otra manera y no inventes ninguna cifra ni hora.
 - Cada texto, una línea: sin saltos de línea, sin listas, sin formato.
 - No nombres lugares ni añadas nada que no esté en los datos. No des consejos.
 - Un día sin nada que contar tiene un parte corto; no lo rellenes.

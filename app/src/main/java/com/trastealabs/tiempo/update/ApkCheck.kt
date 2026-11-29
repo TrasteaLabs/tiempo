@@ -13,7 +13,7 @@ enum class ApkProblem {
     /** No se pudo bajar entero (red, espacio). */
     DOWNLOAD,
 
-    /** El SHA-256 no cuadra con el que da GitHub: llegó roto o lo cambiaron por el camino. */
+    /** El SHA-256 no cuadra con el que da GitHub (llegó roto o lo cambiaron por el camino), o GitHub no lo da. */
     DIGEST,
 
     /** Android no lo reconoce como APK. */
@@ -33,8 +33,9 @@ enum class ApkProblem {
 data class ApkFacts(val packageName: String, val versionCode: Long, val signers: Set<String>)
 
 /**
- * Las comprobaciones antes de instalar, sin Android: el fichero cuadra con el `digest` (si GitHub lo da), es de este
- * paquete, lo firmó el mismo certificado que la app instalada y trae el número anunciado. Null si todo está bien.
+ * Las comprobaciones antes de instalar, sin Android: el fichero cuadra con el `digest` de GitHub, es de este paquete, lo
+ * firmó el mismo certificado que la app instalada y trae el número anunciado. Null si todo está bien. Sin `digest` no se
+ * instala (024): la regla es comprobar el SHA-256, y sin él no hay con qué.
  */
 fun checkApk(
     fileSha256: String,
@@ -43,7 +44,7 @@ fun checkApk(
     expectedPackage: String,
     installedSigners: Set<String>,
 ): ApkProblem? = when {
-    release.sha256 != null && !release.sha256.equals(fileSha256, ignoreCase = true) -> ApkProblem.DIGEST
+    release.sha256 == null || !release.sha256.equals(fileSha256, ignoreCase = true) -> ApkProblem.DIGEST
     facts == null -> ApkProblem.UNREADABLE
     facts.packageName != expectedPackage -> ApkProblem.PACKAGE
     facts.signers.isEmpty() || installedSigners.isEmpty() || facts.signers != installedSigners -> ApkProblem.SIGNATURE

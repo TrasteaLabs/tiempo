@@ -64,7 +64,8 @@ class OpenMeteoClient(
     override suspend fun fetch(position: LatLon): WeatherSnapshot = withContext(Dispatchers.IO) {
         val p = position.rounded()
         val url = requestUrl(p)
-        val body = http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        // Cancelable (024): el tope del refresco de la notificación de la mañana la corta de verdad.
+        val body = http.fetch(Request.Builder().url(url).build()) { response ->
             if (!response.isSuccessful) throw IOException("Open-Meteo respondió ${response.code}")
             response.body?.string() ?: throw IOException("Open-Meteo respondió sin cuerpo")
         }
@@ -99,9 +100,11 @@ class OpenMeteoClient(
 
         val h = root.getValue("hourly").jsonObject
         val times = h.longs("time")
-        val temps = h.doubles("temperature_2m")
+        // 024: un null suelto (lo da Open-Meteo al final de un modelo) no tumba el refresco: la hora sin temperatura,
+        // cielo, día/noche o lluvia se queda fuera (un null de lluvia no es «0 mm»: no se inventa). Lo mismo con los días.
+        val temps = h.nullableDoubles("temperature_2m")
         val probs = h.getValue("precipitation_probability").jsonArray
-        val precip = h.doubles("precipitation")
+        val precip = h.nullableDoubles("precipitation")
         val codes = h.getValue("weather_code").jsonArray
         val isDay = h.getValue("is_day").jsonArray
         // Las de viento y humedad por horas son de la 004: si faltan, las horas quedan sin ellas.
@@ -110,14 +113,14 @@ class OpenMeteoClient(
         val directions = h["wind_direction_10m"]?.jsonArray
         val humidities = h["relative_humidity_2m"]?.jsonArray
         val dewPoints = h["dew_point_2m"]?.jsonArray
-        val hourly = times.indices.map { i ->
+        val hourly = times.indices.mapNotNull { i ->
             HourPoint(
                 time = times[i],
-                temperatureC = temps[i],
+                temperatureC = temps[i] ?: return@mapNotNull null,
                 precipProbability = probs[i].intOrNull(),
-                precipMm = precip[i],
-                weatherCode = codes[i].jsonPrimitive.int,
-                isDay = isDay[i].jsonPrimitive.int == 1,
+                precipMm = precip[i] ?: return@mapNotNull null,
+                weatherCode = codes[i].intOrNull() ?: return@mapNotNull null,
+                isDay = (isDay[i].intOrNull() ?: return@mapNotNull null) == 1,
                 windKmh = winds?.getOrNull(i)?.doubleOrNull(),
                 windGustsKmh = gusts?.getOrNull(i)?.doubleOrNull(),
                 windDirectionDeg = directions?.getOrNull(i)?.doubleOrNull()?.roundToInt(),
@@ -128,10 +131,10 @@ class OpenMeteoClient(
 
         val d = root.getValue("daily").jsonObject
         val dayTimes = d.longs("time")
-        val maxs = d.doubles("temperature_2m_max")
-        val mins = d.doubles("temperature_2m_min")
+        val maxs = d.nullableDoubles("temperature_2m_max")
+        val mins = d.nullableDoubles("temperature_2m_min")
         val dayProbs = d.getValue("precipitation_probability_max").jsonArray
-        val daySums = d.doubles("precipitation_sum")
+        val daySums = d.nullableDoubles("precipitation_sum")
         // Las variables de sol son de la 002: si faltan, los días quedan sin ellas.
         val sunrises = d["sunrise"]?.jsonArray
         val sunsets = d["sunset"]?.jsonArray
@@ -141,13 +144,13 @@ class OpenMeteoClient(
         val moonsets = d["moonset"]?.jsonArray
         val moonPhases = d["moon_phase"]?.jsonArray
         val today = Instant.ofEpochSecond(currentTime).atZone(zone).toLocalDate().toString()
-        val allDays = dayTimes.indices.map { i ->
+        val allDays = dayTimes.indices.mapNotNull { i ->
             DayPoint(
                 date = Instant.ofEpochSecond(dayTimes[i]).atZone(zone).toLocalDate().toString(),
-                maxC = maxs[i],
-                minC = mins[i],
+                maxC = maxs[i] ?: return@mapNotNull null,
+                minC = mins[i] ?: return@mapNotNull null,
                 precipProbabilityMax = dayProbs[i].intOrNull(),
-                precipSumMm = daySums[i],
+                precipSumMm = daySums[i] ?: return@mapNotNull null,
                 sunrise = sunrises?.getOrNull(i)?.longOrNull(),
                 sunset = sunsets?.getOrNull(i)?.longOrNull(),
                 daylightSeconds = daylight?.getOrNull(i)?.doubleOrNull(),
@@ -173,7 +176,7 @@ class OpenMeteoClient(
 
     private fun JsonObject.longs(key: String): List<Long> = getValue(key).jsonArray.map { it.jsonPrimitive.long }
 
-    private fun JsonObject.doubles(key: String): List<Double> = getValue(key).jsonArray.map { it.jsonPrimitive.double }
+    private fun JsonObject.nullableDoubles(key: String): List<Double?> = getValue(key).jsonArray.map { it.doubleOrNull() }
 
     private fun JsonElement.intOrNull(): Int? = if (this is JsonNull) null else (this as JsonPrimitive).int
 

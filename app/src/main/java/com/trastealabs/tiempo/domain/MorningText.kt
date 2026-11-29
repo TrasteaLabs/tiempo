@@ -53,17 +53,22 @@ data class MorningStrings(
     val title: (minC: Int, maxC: Int) -> String,
     /** «Aviso amarillo por viento» (sin el « · » que lo separa del título). */
     val warning: (level: String, phenomenon: String) -> String,
+    /** 024: «Aviso rojo por nieve mañana», si el aviso que toca empieza mañana. */
+    val warningTomorrow: (level: String, phenomenon: String) -> String,
     /** «Datos de las 03:10». */
     val dataAt: (time: String) -> String,
+    /** 024: «Datos de ayer, 18:10» (o «del lunes», «del 28 de octubre»), si el dato no es de hoy. */
+    val dataFrom: (day: String, time: String) -> String,
 )
 
 data class MorningText(val title: String, val body: String, val withAi: Boolean)
 
 /**
  * La notificación de hoy, o null si lo guardado no cubre hoy (sin el día de hoy en la previsión) o no hay nada que decir.
- * Título: la mínima y la máxima de hoy y, con un aviso de AEMET en vigor hoy, el más grave. Texto: el parte de la IA
- * ([report], ya filtrado con `visibleReport`) o, sin uno válido, las frases de reglas [rules]; con un dato de más de 3 h,
- * una línea más con su hora. [zone] es la del dato.
+ * Título: la mínima y la máxima de hoy y, con un aviso de AEMET, el mismo que el widget y la franja de la app
+ * ([activeWarning], 024), con «mañana» si empieza mañana. Texto: el parte de la IA ([report], ya filtrado con
+ * `visibleReport`) o, sin uno válido, las frases de reglas [rules]; con un dato de más de 3 h, una línea más con su hora y,
+ * si no es de hoy, su día. [zone] es la del dato.
  */
 fun morningText(
     snapshot: WeatherSnapshot,
@@ -80,22 +85,17 @@ fun morningText(
     if (text.isBlank()) return null
 
     var title = strings.title(shownDegrees(day.minC), shownDegrees(day.maxC))
-    warningToday(snapshot.warnings, now, zone)?.let { w ->
-        title += " · " + strings.warning(levelName(w.level), w.phenomenon)
+    activeWarning(snapshot.warnings, now)?.let { w ->
+        val endOfToday = today.plusDays(1).atStartOfDay(zone).toEpochSecond()
+        val words = if (w.onset >= endOfToday) strings.warningTomorrow else strings.warning
+        title += " · " + words(levelName(w.level), w.phenomenon)
     }
     val body = if (now - snapshot.fetchedAt > MORNING_STALE_S) {
-        text + "\n" + strings.dataAt(CLOCK.format(Instant.ofEpochSecond(snapshot.fetchedAt).atZone(zone)))
+        val time = CLOCK.format(Instant.ofEpochSecond(snapshot.fetchedAt).atZone(zone))
+        val day = dayWord(snapshot.fetchedAt, now, zone)
+        text + "\n" + if (day == null) strings.dataAt(time) else strings.dataFrom(day, time)
     } else {
         text
     }
     return MorningText(title, body, withAi = aiText != null)
-}
-
-/** El aviso más grave que está en vigor en algún momento de hoy (y, a igual nivel, el que empieza antes). */
-private fun warningToday(warnings: List<Warning>, now: Long, zone: ZoneId): Warning? {
-    val endOfToday = Instant.ofEpochSecond(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toEpochSecond()
-    return warnings
-        .filter { it.expires > now && it.onset < endOfToday }
-        .sortedWith(compareByDescending<Warning> { it.level }.thenBy { it.onset })
-        .firstOrNull()
 }

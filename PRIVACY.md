@@ -31,7 +31,7 @@ Los nombres de los sitios se calculan en el móvil, con una lista de lugares (Ge
 Solo en tu móvil, nada más:
 
 - Por cada sitio (donde estoy y los guardados): la última previsión, los avisos, la fiabilidad, el aire y el polen, y el parte escrito por la IA.
-- El último sitio de «donde estoy» y tu lista de sitios (nombre, provincia, país y coordenadas).
+- El último sitio de «donde estoy» y tu lista de sitios (nombre, provincia, país y coordenadas). Si esa lista se estropea, la app guarda aparte la última copia estropeada en vez de borrarla.
 - Cuántas llamadas se han hecho a Open-Meteo y a la IA (hoy y este mes) y cuántas preguntas hoy.
 - La última temperatura vista y tus preferencias.
 - Una copia de los últimos avisos de AEMET descargados.

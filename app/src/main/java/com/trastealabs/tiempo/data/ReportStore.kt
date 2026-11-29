@@ -2,6 +2,7 @@ package com.trastealabs.tiempo.data
 
 import com.trastealabs.tiempo.domain.AiReport
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -40,10 +41,11 @@ class ReportStore(private val file: File) {
     }
 
     suspend fun write(report: AiReport) {
-        withContext(Dispatchers.IO) {
+        // Disco y memoria a la vez, aunque se cancele (024).
+        withContext(NonCancellable + Dispatchers.IO) {
             AtomicFile.write(file, json.encodeToString(AiReport.serializer(), report))
+            cache.value = Loaded(report)
         }
-        cache.value = Loaded(report)
     }
 
     suspend fun clear() {

@@ -440,7 +440,7 @@ class WidgetPainterTest {
             val frame = frameOf(failed = true, layout = layout).copy(photo = photo)
             val withText = paint(frame, size)
             val bare = paint(frame, size, bare = true).bitmap
-            val chip = withText.texts.first { it.text == "10:20" || it.text == offline.badge.let { b -> (b as WidgetBadge.Offline).time } }
+            val chip = withText.texts.first { it.text == "10:20" || it.text == offline.badge.let { b -> (b as WidgetBadge.Offline).time.shown } }
             val ratios = ArrayList<Float>()
             var y = chip.rect.top + chip.rect.height() * 0.18f
             while (y < chip.rect.top + chip.rect.height() * 0.82f) {

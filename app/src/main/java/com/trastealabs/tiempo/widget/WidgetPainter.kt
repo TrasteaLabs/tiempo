@@ -280,8 +280,8 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         // Anchuras naturales (dp) de la etiqueta (píldora o la hora a secas) y del nombre.
         val chipText = when (badge) {
             is WidgetBadge.Warning -> badge.text
-            is WidgetBadge.Offline -> badge.time
-            is WidgetBadge.Updated -> badge.time
+            is WidgetBadge.Offline -> badge.time.shown
+            is WidgetBadge.Updated -> badge.time.shown
             null -> null
         }
         val isPill = badge is WidgetBadge.Warning || badge is WidgetBadge.Offline
@@ -389,7 +389,7 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
             if (badge is WidgetBadge.Warning) {
                 text = badge.text; bg = warningColor(badge.level); ink = warningTextColor(badge.level); res = R.drawable.ic_wx_warning
             } else {
-                text = (badge as WidgetBadge.Offline).time
+                text = (badge as WidgetBadge.Offline).time.shown
                 bg = Color.argb(128, VEIL_R, VEIL_G, VEIL_B); ink = Color.WHITE; res = R.drawable.ic_wx_cloud_off
             }
             val chipPad = 6f + 13f + 3f + 8f

@@ -105,7 +105,9 @@ class MorningTextTest {
     private val strings = MorningStrings(
         title = { min, max -> "Hoy $min° a $max°" },
         warning = { level, phenomenon -> "Aviso $level por $phenomenon" },
+        warningTomorrow = { level, phenomenon -> "Aviso $level por $phenomenon mañana" },
         dataAt = { time -> "Datos de las $time" },
+        dataFrom = { day, time -> "Datos $day, $time" },
     )
 
     private val now = TestData.at(2026, 11, 16, 7, 31)
@@ -155,11 +157,27 @@ class MorningTextTest {
         assertEquals("Hoy 9° a 18° · Aviso naranja por lluvia", text.title)
     }
 
-    @Test fun `un aviso de manana, uno caducado o ninguno no salen en el titulo`() {
-        val tomorrow = warning(WarningLevel.RED, "nieve", TestData.at(2026, 11, 17, 3, 0), TestData.at(2026, 11, 17, 12, 0), "a")
+    @Test fun `un aviso de pasadas 24 h, uno caducado o ninguno no salen en el titulo`() {
+        val later = warning(WarningLevel.RED, "nieve", TestData.at(2026, 11, 17, 8, 0), TestData.at(2026, 11, 17, 12, 0), "a")
         val expired = warning(WarningLevel.RED, "calor", now - 7200, now - 60, "b")
-        val text = morningText(snapshot.copy(warnings = listOf(tomorrow, expired)), null, listOf("x"), now, zone, strings)!!
+        val text = morningText(snapshot.copy(warnings = listOf(later, expired)), null, listOf("x"), now, zone, strings)!!
         assertEquals("Hoy 9° a 18°", text.title)
+    }
+
+    @Test fun `el aviso es el mismo que el del widget, y si empieza manana lo dice (024)`() {
+        // Uno rojo mañana a las 03:00 (dentro de 24 h) y uno amarillo hoy: el widget y la franja enseñan el rojo.
+        val tomorrow = warning(WarningLevel.RED, "nieve", TestData.at(2026, 11, 17, 3, 0), TestData.at(2026, 11, 17, 12, 0), "a")
+        val today = warning(WarningLevel.YELLOW, "viento", now - 3600, now + 3600, "b")
+        val warnings = listOf(tomorrow, today)
+        assertEquals(tomorrow, activeWarning(warnings, now))
+        val text = morningText(snapshot.copy(warnings = warnings), null, listOf("x"), now, zone, strings)!!
+        assertEquals("Hoy 9° a 18° · Aviso rojo por nieve mañana", text.title)
+        // Y uno que empieza a las 23:59 de hoy sigue siendo de hoy.
+        val tonight = warning(WarningLevel.RED, "nieve", TestData.at(2026, 11, 16, 23, 59), TestData.at(2026, 11, 17, 12, 0), "c")
+        assertEquals(
+            "Hoy 9° a 18° · Aviso rojo por nieve",
+            morningText(snapshot.copy(warnings = listOf(tonight)), null, listOf("x"), now, zone, strings)!!.title,
+        )
     }
 
     @Test fun `con el dato de mas de 3 h una linea mas con su hora, y con 3 h justas no`() {
@@ -169,6 +187,14 @@ class MorningTextTest {
 
         val limit = snapshot.copy(fetchedAt = now - MORNING_STALE_S)
         assertEquals("Sin lluvia.", morningText(limit, null, listOf("Sin lluvia"), now, zone, strings)!!.body)
+    }
+
+    @Test fun `con el dato de ayer dice que es de ayer (024)`() {
+        val yesterday = snapshot.copy(fetchedAt = TestData.at(2026, 11, 15, 18, 10))
+        assertEquals("Sin lluvia.\nDatos de ayer, 18:10", morningText(yesterday, null, listOf("Sin lluvia"), now, zone, strings)!!.body)
+        // A las 23:59 de ayer sigue siendo de ayer, aunque falten menos de 8 h.
+        val late = snapshot.copy(fetchedAt = TestData.at(2026, 11, 15, 23, 59))
+        assertEquals("Sin lluvia.\nDatos de ayer, 23:59", morningText(late, null, listOf("Sin lluvia"), now, zone, strings)!!.body)
     }
 
     @Test fun `null si lo guardado no cubre hoy`() {

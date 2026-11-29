@@ -164,6 +164,11 @@ class Updater(
     suspend fun download() {
         val release = mutable.value.available ?: return
         if (downloadLock.isLocked) return
+        // 024: sin `digest` de GitHub no hay con qué comprobar el fichero (`checkApk`): ni se baja.
+        if (release.sha256 == null) {
+            mutable.update { it.copy(download = DownloadState.Failed(ApkProblem.DIGEST)) }
+            return
+        }
         downloadLock.withLock {
             val dest = File(downloadDir, release.apkName)
             mutable.update { it.copy(download = DownloadState.Downloading(0, release.apkSize)) }

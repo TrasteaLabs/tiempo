@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
  * resultado en logcat (etiqueta `AskDemo`); no toca la previsión ni los widgets. Es la herramienta de la batería de H17.
  * 018 P3: `[--es phrase short|long|none|"<texto>"]` además de lo anterior: guarda un parte de hoy con esa frase para el 4×2
  * (`long` es la de 55 caracteres; `none`, un parte sin frase). Sin `phrase` no se toca el parte guardado.
+ * 024: `[--ei age <minutos>]`: el dato es de hace tantos minutos (con 360, de hace 6 h: el widget lo enseña como viejo).
  * 018 P2: `--es morning now` (solo eso) publica la notificación de la mañana con datos inventados (etiqueta `MorningDemo`).
  */
 class DemoReceiver : BroadcastReceiver() {
@@ -49,11 +50,14 @@ class DemoReceiver : BroadcastReceiver() {
         val level = WarningLevel.entries.firstOrNull { it.name == intent.getStringExtra("level")?.uppercase() }
         val long = intent.getBooleanExtra("long", false)
         val phraseKind = intent.getStringExtra("phrase")
+        // 024: `--ei age 360` escribe un dato de hace 6 h (bajado entonces, con las horas de entonces): el widget lo ve viejo.
+        val ageSeconds = intent.getIntExtra("age", 0).coerceAtLeast(0) * 60L
         val app = context.applicationContext as WeatherApp
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val state = demoState(scene, badge, System.currentTimeMillis() / 1000, place = place, moonPhase = moon)
+                val fetchedAt = System.currentTimeMillis() / 1000 - ageSeconds
+                val state = demoState(scene, badge, fetchedAt, place = place, moonPhase = moon)
                 val shown = withLevel(state, level, long)
                 storeOf(app.repository).write(shown)
                 // 018 P3: `--es phrase short|long|none|<texto>` guarda un parte con esa frase (el 4×2 la enseña); sin la orden, no se toca.
