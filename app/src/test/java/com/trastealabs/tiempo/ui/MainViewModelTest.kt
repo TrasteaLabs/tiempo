@@ -123,11 +123,11 @@ class MainViewModelTest {
     @Test fun `el registro de refrescos llega a Content y se actualiza con cada linea nueva (015 P2)`() = runTest(main) {
         val start = at(2026, 11, 3, 12, 0)
         val dir = tmp.newFolder()
-        val snapshots = SnapshotStore(dir.resolve("snapshot.json"))
+        val snapshots = SnapshotStore(dir.resolve("snapshot.json"), main)
         snapshots.write(StoredState(snapshot(), lastAttemptFailed = false))
         val repository = WeatherRepository(FakeWeather(), FakeWarnings(), FakeAir(), places, FakeLocation(), snapshots)
         val reliability = ReliabilityRepository(
-            FakeReliability(), ReliabilityStore(dir.resolve("reliability.json")), snapshots, scope = backgroundScope,
+            FakeReliability(), ReliabilityStore(dir.resolve("reliability.json"), main), snapshots, scope = backgroundScope,
         )
         val log = kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.trastealabs.tiempo.data.RefreshLogEntry>())
         val vm = MainViewModel(
@@ -153,11 +153,11 @@ class MainViewModelTest {
     @Test fun `sin registro configurado Content lleva la lista vacia`() = runTest(main) {
         val start = at(2026, 11, 3, 12, 0)
         val dir = tmp.newFolder()
-        val snapshots = SnapshotStore(dir.resolve("snapshot.json"))
+        val snapshots = SnapshotStore(dir.resolve("snapshot.json"), main)
         snapshots.write(StoredState(snapshot(), lastAttemptFailed = false))
         val repository = WeatherRepository(FakeWeather(), FakeWarnings(), FakeAir(), places, FakeLocation(), snapshots)
         val reliability = ReliabilityRepository(
-            FakeReliability(), ReliabilityStore(dir.resolve("reliability.json")), snapshots, scope = backgroundScope,
+            FakeReliability(), ReliabilityStore(dir.resolve("reliability.json"), main), snapshots, scope = backgroundScope,
         )
         val vm = MainViewModel(repository, reliability, hasLocationPermission = { true }, nowSeconds = { start })
         backgroundScope.launch { vm.uiState.collect {} }
@@ -169,12 +169,12 @@ class MainViewModelTest {
         run {
             val start = at(2026, 11, 3, 18, 0)
             val dir = tmp.newFolder()
-            val snapshots = SnapshotStore(dir.resolve("snapshot.json"))
+            val snapshots = SnapshotStore(dir.resolve("snapshot.json"), main)
             snapshots.write(StoredState(snapshot(), lastAttemptFailed = false))
             val weather = FakeWeather()
             val repository = WeatherRepository(weather, FakeWarnings(), FakeAir(), places, FakeLocation(), snapshots)
             val reliability = ReliabilityRepository(
-                FakeReliability(), ReliabilityStore(dir.resolve("reliability.json")), snapshots, scope = backgroundScope,
+                FakeReliability(), ReliabilityStore(dir.resolve("reliability.json"), main), snapshots, scope = backgroundScope,
             )
             val vm = MainViewModel(
                 repository, reliability, hasLocationPermission = { true },
@@ -217,11 +217,11 @@ class MainViewModelTest {
 
     private suspend fun vmWithAir(start: Long, scope: kotlinx.coroutines.test.TestScope): MainViewModel {
         val dir = tmp.newFolder()
-        val snapshots = SnapshotStore(dir.resolve("snapshot.json"))
+        val snapshots = SnapshotStore(dir.resolve("snapshot.json"), main)
         snapshots.write(StoredState(snapshotWithAir(), lastAttemptFailed = false))
         val repository = WeatherRepository(FakeWeather(), FakeWarnings(), FakeAir(), places, FakeLocation(), snapshots)
         val reliability = ReliabilityRepository(
-            FakeReliability(), ReliabilityStore(dir.resolve("reliability.json")), snapshots, scope = scope.backgroundScope,
+            FakeReliability(), ReliabilityStore(dir.resolve("reliability.json"), main), snapshots, scope = scope.backgroundScope,
         )
         return MainViewModel(
             repository, reliability, hasLocationPermission = { true },
@@ -325,18 +325,18 @@ class MainViewModelTest {
     ): World {
         val dir = tmp.newFolder()
         prepare(dir)
-        val snapshots = SnapshotStore(dir.resolve("snapshot.json"))
+        val snapshots = SnapshotStore(dir.resolve("snapshot.json"), main)
         if (hereSnapshot != null) snapshots.write(StoredState(hereSnapshot, lastAttemptFailed = false))
         val clock = { start + testScheduler.currentTime / 1000 }
         val saved = SavedPlacesRepository(
-            SavedPlacesStore(dir.resolve("saved_places.json")), PlaceStores(dir.resolve("places")),
+            SavedPlacesStore(dir.resolve("saved_places.json"), main), PlaceStores(dir.resolve("places"), main),
             nowSeconds = clock, scope = backgroundScope,
         )
         val weather = PlaceWeather(clock)
         val rel = CountingReliability()
         val repository = WeatherRepository(weather, FakeWarnings(), FakeAir(), places, FakeLocation(hereAt), snapshots, nowSeconds = clock, saved = saved)
         val reliability = ReliabilityRepository(
-            rel, ReliabilityStore(dir.resolve("reliability.json")), snapshots, scope = backgroundScope, saved = saved,
+            rel, ReliabilityStore(dir.resolve("reliability.json"), main), snapshots, scope = backgroundScope, saved = saved,
         )
         val kit = ai?.invoke(clock)
         val vm = MainViewModel(
@@ -747,11 +747,11 @@ class MainViewModelTest {
             .addInterceptor { chain -> requests.incrementAndGet(); chain.proceed(chain.request()) }
             .build()
         val dir = tmp.newFolder()
-        val snapshots = SnapshotStore(dir.resolve("snapshot.json"))
+        val snapshots = SnapshotStore(dir.resolve("snapshot.json"), main)
         snapshots.write(StoredState(TestData.snapshot(start, currentC = 12.0), lastAttemptFailed = false))
         val clock = { start + testScheduler.currentTime / 1000 }
         val saved = SavedPlacesRepository(
-            SavedPlacesStore(dir.resolve("saved_places.json")), PlaceStores(dir.resolve("places")),
+            SavedPlacesStore(dir.resolve("saved_places.json"), main), PlaceStores(dir.resolve("places"), main),
             nowSeconds = clock, scope = backgroundScope,
         )
         val index = com.trastealabs.tiempo.data.PlaceIndex {
@@ -763,7 +763,7 @@ class MainViewModelTest {
             FakeLocation(), snapshots, nowSeconds = clock, saved = saved,
         )
         val reliability = ReliabilityRepository(
-            com.trastealabs.tiempo.data.OpenMeteoReliabilityClient(http), ReliabilityStore(dir.resolve("reliability.json")),
+            com.trastealabs.tiempo.data.OpenMeteoReliabilityClient(http), ReliabilityStore(dir.resolve("reliability.json"), main),
             snapshots, scope = backgroundScope, saved = saved,
         )
         val vm = MainViewModel(
@@ -889,7 +889,7 @@ class MainViewModelTest {
         val settings = AiSettings(MemPrefs(), zone = { TestData.zone })
         val writer = ScriptedWriter()
         val reports = ReportRepository({ _, _ -> writer }, vault, settings, clock)
-        return AiKit(reports, ReportStore(dir.resolve("ai_report.json")), settings, vault, writer)
+        return AiKit(reports, ReportStore(dir.resolve("ai_report.json"), main), settings, vault, writer)
     }
 
     @Test fun `tras un refresco Ok se pide el parte de donde estoy y se cuenta como HERE (016 P3)`() = runTest(main) {
@@ -1131,11 +1131,11 @@ class MainViewModelTest {
     @Test fun `setMorning y setMorningTime guardan con now y la zona del movil, avisan para rearmar y el panel los refleja (018 P2)`() = runTest(main) {
         val start = at(2026, 11, 16, 9, 0)
         val dir = tmp.newFolder()
-        val snapshots = SnapshotStore(dir.resolve("snapshot.json"))
+        val snapshots = SnapshotStore(dir.resolve("snapshot.json"), main)
         snapshots.write(StoredState(snapshot(), lastAttemptFailed = false))
         val repository = WeatherRepository(FakeWeather(), FakeWarnings(), FakeAir(), places, FakeLocation(), snapshots)
         val reliability = ReliabilityRepository(
-            FakeReliability(), ReliabilityStore(dir.resolve("reliability.json")), snapshots, scope = backgroundScope,
+            FakeReliability(), ReliabilityStore(dir.resolve("reliability.json"), main), snapshots, scope = backgroundScope,
         )
         val settings = com.trastealabs.tiempo.data.MorningSettings(MemoryPrefs())
         var rearmed = 0

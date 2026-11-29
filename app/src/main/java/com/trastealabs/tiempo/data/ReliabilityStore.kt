@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.data
 
 import com.trastealabs.tiempo.domain.StoredReliability
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +19,7 @@ import java.io.IOException
  * Lee y escribe `reliability.json`, aparte de `snapshot.json` para que el widget no se entere (H7).
  * Como SnapshotStore: escritura atómica y un solo escritor (ReliabilityRepository con su Mutex).
  */
-class ReliabilityStore(private val file: File) {
+class ReliabilityStore(private val file: File, private val io: CoroutineDispatcher = Dispatchers.IO) {
     private val json = Json { ignoreUnknownKeys = true }
     private val cache = MutableStateFlow<StoredReliability?>(null)
 
@@ -36,14 +37,14 @@ class ReliabilityStore(private val file: File) {
 
     suspend fun write(s: StoredReliability) {
         // Disco y memoria a la vez, aunque se cancele (024).
-        withContext(NonCancellable + Dispatchers.IO) {
+        withContext(NonCancellable + io) {
             AtomicFile.write(file, json.encodeToString(StoredReliability.serializer(), s))
             cache.value = s
         }
     }
 
     /** Sin fichero (datos de antes de esta versión) o roto: sin fiabilidad, sin romper nada. */
-    private suspend fun readFromDisk(): StoredReliability = withContext(Dispatchers.IO) {
+    private suspend fun readFromDisk(): StoredReliability = withContext(io) {
         try {
             if (!file.exists()) EMPTY else json.decodeFromString(StoredReliability.serializer(), file.readText())
         } catch (e: SerializationException) {

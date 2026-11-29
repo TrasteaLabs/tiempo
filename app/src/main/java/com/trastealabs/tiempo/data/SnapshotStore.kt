@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.data
 
 import com.trastealabs.tiempo.domain.StoredState
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,7 @@ import java.io.IOException
  * (fichero temporal + renombrar) para que nadie lea nunca un fichero a medias.
  * El que escribe tiene que ser uno solo; de eso se encarga WeatherRepository con su Mutex.
  */
-class SnapshotStore(private val file: File) {
+class SnapshotStore(private val file: File, private val io: CoroutineDispatcher = Dispatchers.IO) {
     private val json = Json { ignoreUnknownKeys = true }
     private val cache = MutableStateFlow<StoredState?>(null)
 
@@ -37,13 +38,13 @@ class SnapshotStore(private val file: File) {
 
     /** Disco y memoria a la vez (024): cancelado a medias, el disco tendría lo nuevo y la memoria lo de antes. */
     suspend fun write(s: StoredState) {
-        withContext(NonCancellable + Dispatchers.IO) {
+        withContext(NonCancellable + io) {
             AtomicFile.write(file, json.encodeToString(StoredState.serializer(), s))
             cache.value = s
         }
     }
 
-    private suspend fun readFromDisk(): StoredState = withContext(Dispatchers.IO) {
+    private suspend fun readFromDisk(): StoredState = withContext(io) {
         try {
             if (!file.exists()) EMPTY else json.decodeFromString(StoredState.serializer(), file.readText())
         } catch (e: SerializationException) {

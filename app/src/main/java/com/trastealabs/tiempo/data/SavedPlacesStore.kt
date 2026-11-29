@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.data
 
 import com.trastealabs.tiempo.domain.SavedPlaces
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +29,7 @@ import java.io.IOException
  *   (solo el último; nada sale del móvil) y se sigue con la lista vacía, para que se pueda volver a guardar sitios.
  *   Si no se puede apartar, se trata como un fallo del disco.
  */
-class SavedPlacesStore(private val file: File) {
+class SavedPlacesStore(private val file: File, private val io: CoroutineDispatcher = Dispatchers.IO) {
     private val json = Json { ignoreUnknownKeys = true }
     private val cache = MutableStateFlow<SavedPlaces?>(null)
     private val diskLock = Mutex()
@@ -54,13 +55,13 @@ class SavedPlacesStore(private val file: File) {
     suspend fun write(s: SavedPlaces) {
         if (readOrNull() == null) throw UnreadableSavedPlaces()
         // Disco y memoria a la vez, aunque se cancele (024).
-        withContext(NonCancellable + Dispatchers.IO) {
+        withContext(NonCancellable + io) {
             AtomicFile.write(file, json.encodeToString(SavedPlaces.serializer(), s))
             cache.value = s
         }
     }
 
-    private suspend fun readFromDisk(): SavedPlaces? = withContext(Dispatchers.IO) {
+    private suspend fun readFromDisk(): SavedPlaces? = withContext(io) {
         val text = try {
             if (!file.exists()) return@withContext SavedPlaces()
             file.readText()

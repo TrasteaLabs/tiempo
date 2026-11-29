@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.data
 
 import com.trastealabs.tiempo.domain.AiReport
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -20,7 +21,7 @@ import java.io.IOException
  * Como SnapshotStore: escritura atómica y un solo escritor (ReportRepository con su Mutex). Un fichero ausente o roto
  * es «sin parte», nunca un fallo.
  */
-class ReportStore(private val file: File) {
+class ReportStore(private val file: File, private val io: CoroutineDispatcher = Dispatchers.IO) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** `null` = aún sin leer; [Loaded] con `null` dentro = leído y sin parte. */
@@ -42,18 +43,18 @@ class ReportStore(private val file: File) {
 
     suspend fun write(report: AiReport) {
         // Disco y memoria a la vez, aunque se cancele (024).
-        withContext(NonCancellable + Dispatchers.IO) {
+        withContext(NonCancellable + io) {
             AtomicFile.write(file, json.encodeToString(AiReport.serializer(), report))
             cache.value = Loaded(report)
         }
     }
 
     suspend fun clear() {
-        withContext(Dispatchers.IO) { file.delete() }
+        withContext(io) { file.delete() }
         cache.value = Loaded(null)
     }
 
-    private suspend fun readFromDisk(): AiReport? = withContext(Dispatchers.IO) {
+    private suspend fun readFromDisk(): AiReport? = withContext(io) {
         try {
             if (!file.exists()) null else json.decodeFromString(AiReport.serializer(), file.readText())
         } catch (e: SerializationException) {
