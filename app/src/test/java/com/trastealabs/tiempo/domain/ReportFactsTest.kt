@@ -304,6 +304,13 @@ class ReportFactsTest {
             ),
         )
         assertEquals("Altura de ola: 4-5 m", descriptionForModel("Altura de ola: 4-5 m. Mar combinada del noroeste en Costa Inventada."))
+        // Cifras bajo cero y etiquetas con cifra también van.
+        assertEquals("Temperaturas mínimas: -6 ºC", descriptionForModel("Temperaturas mínimas: -6 ºC. En la Paramera Inventada."))
+        assertEquals("Temperaturas mínimas: −6 ºC", descriptionForModel("Temperaturas mínimas: −6 ºC."))
+        assertEquals(
+            "Acumulación de precipitación en 12 horas: 60 mm",
+            descriptionForModel("Acumulación de precipitación en 12 horas: 60 mm. Más probables en el Valle Inventado."),
+        )
         // Una etiqueta que ya nombra el sitio, o una frase sin cifras, no va.
         assertEquals("", descriptionForModel("Viento del oeste en el litoral de Puerto Inventado: 70 km/h"))
         assertEquals("", descriptionForModel("Tormentas con granizo en la Sierra Inventada."))

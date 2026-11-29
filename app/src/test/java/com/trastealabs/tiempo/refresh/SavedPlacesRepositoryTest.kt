@@ -52,9 +52,10 @@ class SavedPlacesRepositoryTest {
         val saved = repo.saveN(3)
         repo.stores.snapshot(saved[1].place.id).write(StoredState(TestData.snapshot(clock), lastAttemptFailed = false))
         val file = dir.resolve("saved_places.json")
-        val broken = file.readText().dropLast(5) // a medias: no se puede leer
-        file.writeText(broken)
-        // Otro arranque de la app, con el fichero roto.
+        // Otro arranque de la app, con el disco sin dejar leer la lista (una carpeta en su sitio da el fallo de lectura).
+        val good = file.readText()
+        file.delete()
+        file.mkdir()
         val again = SavedPlacesRepository(SavedPlacesStore(file), repo.stores, scope = backgroundScope)
 
         assertEquals(
@@ -62,8 +63,27 @@ class SavedPlacesRepositoryTest {
             again.save("Villa Nueva", "Provincia Ejemplo", "ES", LatLon(39.0, -3.0)),
         )
         again.delete(saved[1].place.id)
-        assertEquals(broken, file.readText())
+        assertTrue(file.isDirectory)
         assertTrue(dir.resolve("places").resolve(saved[1].place.id).exists())
+
+        // El disco vuelve: la lista sigue entera y se puede guardar.
+        file.delete()
+        file.writeText(good)
+        assertTrue(again.save("Villa Nueva", "Provincia Ejemplo", "ES", LatLon(39.0, -3.0)) is SavedPlacesRepository.SaveResult.Saved)
+        assertEquals(4, again.list().size)
+    }
+
+    @Test fun `con la lista rota se aparta y se puede volver a guardar (024)`() = runTest {
+        val repo = repo()
+        repo.saveN(2)
+        val file = dir.resolve("saved_places.json")
+        val broken = file.readText().dropLast(5) // a medias: no se entiende
+        file.writeText(broken)
+        val again = SavedPlacesRepository(SavedPlacesStore(file), repo.stores, scope = backgroundScope)
+
+        assertTrue(again.save("Villa Nueva", "Provincia Ejemplo", "ES", LatLon(39.0, -3.0)) is SavedPlacesRepository.SaveResult.Saved)
+        assertEquals(listOf("Villa Nueva"), again.list().map { it.name })
+        assertEquals(broken, dir.resolve("saved_places.json.roto").readText())
     }
 
     @Test fun `el repetido no se guarda dos veces`() = runTest {

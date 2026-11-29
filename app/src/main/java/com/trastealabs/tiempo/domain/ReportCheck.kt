@@ -36,8 +36,9 @@ private val TIME_LAS = Regex(
     RegexOption.IGNORE_CASE,
 )
 // 024: con su signo, «-3» o «−3» (el menos tipográfico): con una mínima de −3, un «3°» no cuadra. El guion pegado a
-// algo que no sea un espacio o un paréntesis («12-18», «40%-70%») no es signo, es un tramo.
-private val NUMBER = Regex("""(?:(?<![^\s(])[-−])?\d+(?:[.,]\d+)?""")
+// una cifra, una letra o un «%» («12-18», «40%-70%») no es signo, es un tramo. Tras un espacio (también el duro), «(»,
+// «/» o «« » sí lo es («8°/−3°»).
+private val NUMBER = Regex("""(?:(?<![^\s (/«])[-−])?\d+(?:[.,]\d+)?""")
 private val LINE_BREAKS = charArrayOf('\n', '\r', '\u0085', ' ', ' ')
 
 /** Cifras y horas que un texto puede nombrar. */

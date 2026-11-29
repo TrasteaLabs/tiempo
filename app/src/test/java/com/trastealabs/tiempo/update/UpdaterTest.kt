@@ -287,6 +287,19 @@ class UpdaterTest {
         assertTrue(installed.isEmpty())
     }
 
+    @Test fun `sin digest de GitHub ni se baja ni se instala (024)`() = runTest {
+        next = ReleasesResult.Ok(listOf(release(500, sha = null)))
+        var asked = 0
+        downloader = ApkDownloader { _, _, _, _ -> asked++; error("no debía bajar nada") }
+        val u = updater()
+        u.checkIfDue()
+        u.download()
+        assertEquals(DownloadState.Failed(ApkProblem.DIGEST), u.state.value.download)
+        assertEquals(0, asked)
+        u.install()
+        assertTrue(installed.isEmpty())
+    }
+
     @Test fun `un APK de otro paquete se borra y no se instala`() = runTest {
         next = ReleasesResult.Ok(listOf(release(500)))
         facts = ApkFacts("com.otra.app", 500, ours)

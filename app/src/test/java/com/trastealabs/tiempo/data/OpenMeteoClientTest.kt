@@ -208,17 +208,17 @@ class OpenMeteoClientTest {
 
         val s = client.fetch(LatLon(40.42, -3.70))
 
-        // Las horas sin temperatura, sin cielo o sin día/noche se quedan fuera; sin lluvia, 0 mm.
+        // Las horas sin temperatura, sin cielo, sin día/noche o sin lluvia se quedan fuera: no se inventa un «0 mm».
         val times = root.getValue("hourly").jsonObject.getValue("time").jsonArray.map { it.jsonPrimitive.long }
-        assertEquals(full.hourly.size - 3, s.hourly.size)
-        assertTrue(s.hourly.none { it.time == times[30] || it.time == times[lastHour] || it.time == times[40] })
-        assertEquals(0.0, s.hourly.first { it.time == times[50] }.precipMm, 0.0)
-        // El día sin máxima se queda fuera; sin suma de lluvia, 0 mm.
+        assertEquals(full.hourly.size - 4, s.hourly.size)
+        assertTrue(s.hourly.none { it.time in setOf(times[30], times[lastHour], times[40], times[50]) })
+        // Lo mismo con el día sin máxima y el día sin suma de lluvia.
         val days = root.getValue("daily").jsonObject.getValue("time").jsonArray.map { it.jsonPrimitive.long }
-        val dropped = Instant.ofEpochSecond(days[9]).atZone(ZoneId.of(s.zoneId)).toLocalDate().toString()
-        assertTrue(s.daily.none { it.date == dropped })
-        val noSum = Instant.ofEpochSecond(days[3]).atZone(ZoneId.of(s.zoneId)).toLocalDate().toString()
-        assertEquals(0.0, s.daily.first { it.date == noSum }.precipSumMm, 0.0)
+        val zone = ZoneId.of(s.zoneId)
+        val noMax = Instant.ofEpochSecond(days[9]).atZone(zone).toLocalDate().toString()
+        val noSum = Instant.ofEpochSecond(days[3]).atZone(zone).toLocalDate().toString()
+        assertTrue(full.daily.any { it.date == noSum } && full.daily.any { it.date == noMax })
+        assertTrue(s.daily.none { it.date == noMax || it.date == noSum })
     }
 
     private val newCurrent = setOf(

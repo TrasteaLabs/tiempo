@@ -101,7 +101,7 @@ class OpenMeteoClient(
         val h = root.getValue("hourly").jsonObject
         val times = h.longs("time")
         // 024: un null suelto (lo da Open-Meteo al final de un modelo) no tumba el refresco: la hora sin temperatura,
-        // cielo o día/noche se queda fuera, y sin lluvia es 0 mm. Lo mismo con los días.
+        // cielo, día/noche o lluvia se queda fuera (un null de lluvia no es «0 mm»: no se inventa). Lo mismo con los días.
         val temps = h.nullableDoubles("temperature_2m")
         val probs = h.getValue("precipitation_probability").jsonArray
         val precip = h.nullableDoubles("precipitation")
@@ -118,7 +118,7 @@ class OpenMeteoClient(
                 time = times[i],
                 temperatureC = temps[i] ?: return@mapNotNull null,
                 precipProbability = probs[i].intOrNull(),
-                precipMm = precip[i] ?: 0.0,
+                precipMm = precip[i] ?: return@mapNotNull null,
                 weatherCode = codes[i].intOrNull() ?: return@mapNotNull null,
                 isDay = (isDay[i].intOrNull() ?: return@mapNotNull null) == 1,
                 windKmh = winds?.getOrNull(i)?.doubleOrNull(),
@@ -150,7 +150,7 @@ class OpenMeteoClient(
                 maxC = maxs[i] ?: return@mapNotNull null,
                 minC = mins[i] ?: return@mapNotNull null,
                 precipProbabilityMax = dayProbs[i].intOrNull(),
-                precipSumMm = daySums[i] ?: 0.0,
+                precipSumMm = daySums[i] ?: return@mapNotNull null,
                 sunrise = sunrises?.getOrNull(i)?.longOrNull(),
                 sunset = sunsets?.getOrNull(i)?.longOrNull(),
                 daylightSeconds = daylight?.getOrNull(i)?.doubleOrNull(),

@@ -198,9 +198,12 @@ internal fun descriptionForModel(description: String): String =
 /** Fin de frase: un punto seguido de espacio o al final (no el de «0.5»), o un punto y coma. */
 private val SENTENCE_END = Regex("""\.(?=\s|$)|;""")
 
-/** La frase entera: etiqueta de letras, «:», una cifra o un tramo («4-5») y, si acaso, su unidad. */
+/**
+ * La frase entera: etiqueta de letras y cifras («en 12 horas»), «:», una cifra con su signo si lo tiene («-6») o un tramo
+ * («4-5») y, si acaso, su unidad.
+ */
 private val METRIC = Regex(
-    """(\p{L}[\p{L} ]{1,60}):\s?\d+(?:[.,]\d+)?(?:\s?(?:-|–|a)\s?\d+(?:[.,]\d+)?)?(?:\s?(?:km/h|ºC|°C|º|°|mm|cm|m|%))?""",
+    """(\p{L}[\p{L}\d ]{1,60}):\s?[-−]?\d+(?:[.,]\d+)?(?:\s?(?:-|–|a)\s?[-−]?\d+(?:[.,]\d+)?)?(?:\s?(?:km/h|ºC|°C|º|°|mm|cm|m|%))?""",
 )
 
 private fun whenText(t: Long, today: LocalDate, zone: ZoneId): String {

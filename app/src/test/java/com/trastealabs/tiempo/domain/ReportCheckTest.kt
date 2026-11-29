@@ -96,6 +96,7 @@ class ReportCheckTest {
         assertEquals(listOf("40", "70"), numbersIn("40%-70%"))
         assertEquals(listOf("-2", "-5"), numbersIn("entre -2 y (−5)"))
         assertEquals(listOf("0"), numbersIn("−0°"))
+        assertEquals(listOf("8", "-3", "-3", "-1"), numbersIn("8°/−3°, «−3°» y −1°"))
     }
 
     @Test fun `una cifra que no existe descarta el hoy`() {
