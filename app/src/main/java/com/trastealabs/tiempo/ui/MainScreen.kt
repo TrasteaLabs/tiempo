@@ -2,6 +2,7 @@ package com.trastealabs.tiempo.ui
 
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.trastealabs.tiempo.ui.theme.OnSky
@@ -30,6 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +46,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -61,6 +66,7 @@ import com.trastealabs.tiempo.domain.airDays
 import com.trastealabs.tiempo.domain.pollenDays
 import com.trastealabs.tiempo.domain.level
 import com.trastealabs.tiempo.domain.daysFrom
+import com.trastealabs.tiempo.domain.dateOfHour
 import com.trastealabs.tiempo.domain.next24Hours
 import com.trastealabs.tiempo.domain.withCurrentAt
 import com.trastealabs.tiempo.ui.day.DayWindow
@@ -156,6 +162,10 @@ fun MainScreen(
     onUpdate: (UpdateAction) -> Unit = {},
     /** Solo la demo: empieza en Ajustes, en «Versión de la app». */
     initialUpdateFocus: Boolean = false,
+    /** Lo de Ajustes, también sin previsión (024); null: lo que lleve el estado con datos. */
+    settings: SettingsPanel? = null,
+    /** Solo la demo: empieza en Ajustes, dentro de «Datos técnicos» o de «Acerca de». */
+    initialSettingsPage: Screen? = null,
 ) {
     val content = state as? UiState.Content
     // La foto del cielo (009): sin datos todavía, la de nubes, quieta (nunca un fondo liso).
@@ -174,10 +184,13 @@ fun MainScreen(
     val scroll = rememberScrollState()
     // Ajustes es otra «pantalla» dentro de esta, con la misma escena detrás (H11); volver la cierra. Las banderas
     // siguen siendo la verdad (se guardan); el host (011) anima hacia ellas y lleva el «atrás».
-    var settingsOpen by rememberSaveable { mutableStateOf(initialSettings || initialUpdateFocus) }
+    var settingsOpen by rememberSaveable { mutableStateOf(initialSettings || initialUpdateFocus || initialSettingsPage != null) }
     // Abierto desde la línea de versión nueva (021): Ajustes baja hasta «Versión de la app».
     var focusUpdate by rememberSaveable { mutableStateOf(initialUpdateFocus) }
-    val showSettings = settingsOpen && state is UiState.Content
+    // 024: Ajustes se abre en cualquier estado (sin permiso, sin conexión, sin datos) con lo que da el ViewModel; sin él
+    // (tests de antes), con lo que lleva la previsión.
+    val settingsData = settings ?: content?.let { SettingsPanel(it.usage, it.refreshes, it.ai, it.morning, it.now) }
+    val showSettings = settingsOpen && settingsData != null
     // La pantalla Sitios (006), también otra «pantalla» dentro de esta; se abre desde cualquier estado.
     var placesOpen by rememberSaveable { mutableStateOf(initialPlaces || initialQuery != null) }
     val showPlaces = placesOpen && !showSettings
@@ -289,7 +302,7 @@ fun MainScreen(
                 SecondaryBackdrop(photo) {
                     Box(modifier = modifier.fillMaxSize().secondaryContent().safeDrawingPadding()) {
                         when (screen) {
-                            Screen.SETTINGS -> (state as? UiState.Content)?.let {
+                            Screen.SETTINGS -> settingsData?.let {
                                 SettingsScreen(
                                     it.usage, it.now, onBack = {
                                         settingsOpen = false
@@ -299,6 +312,7 @@ fun MainScreen(
                                     ai = it.ai, onAi = onAi,
                                     morning = it.morning, onMorningToggle = onMorningToggle, onMorningTime = onMorningTime,
                                     update = update, onUpdate = onUpdate, focusUpdate = focusUpdate,
+                                    initialPage = initialSettingsPage,
                                 )
                             }
                             Screen.PLACES -> PlacesScreen(
@@ -319,7 +333,7 @@ fun MainScreen(
                                 initialQuery = initialQuery,
                                 bare = bare,
                             )
-                            Screen.MAIN -> Unit
+                            else -> Unit
                         }
                     }
                 }
@@ -407,10 +421,10 @@ private fun MainState(
     val here = stringResource(R.string.place_here)
     when (state) {
         UiState.Loading -> LoadingSkeleton()
-        is UiState.SavedDownloading -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces) {
+        is UiState.SavedDownloading -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces, onOpenSettings) {
             MainSkeleton(stringResource(R.string.saved_downloading, state.place.name), withPlace = false)
         }
-        is UiState.SavedNoData -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces) {
+        is UiState.SavedNoData -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces, onOpenSettings) {
             MessageScreen(
                 icon = R.drawable.ic_wx_cloud_off,
                 title = stringResource(R.string.saved_no_data_title, state.place.name),
@@ -420,7 +434,7 @@ private fun MainState(
             )
         }
         UiState.Searching -> MainSkeleton(stringResource(R.string.searching_place))
-        UiState.NeedsPermission -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces) {
+        UiState.NeedsPermission -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces, onOpenSettings) {
             MessageScreen(
                 icon = R.drawable.ic_wx_location,
                 title = stringResource(R.string.permission_title),
@@ -429,7 +443,7 @@ private fun MainState(
                 onButton = onRequestPermission,
             )
         }
-        UiState.NoConnection -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces) {
+        UiState.NoConnection -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces, onOpenSettings) {
             MessageScreen(
                 icon = R.drawable.ic_wx_cloud_off,
                 title = stringResource(R.string.offline_title),
@@ -438,7 +452,7 @@ private fun MainState(
                 onButton = onRetry,
             )
         }
-        UiState.NoLocation -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces) {
+        UiState.NoLocation -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces, onOpenSettings) {
             MessageScreen(
                 icon = R.drawable.ic_wx_location,
                 title = stringResource(R.string.no_location_title),
@@ -455,12 +469,16 @@ private fun MainState(
     }
 }
 
-/** Un mensaje con el nombre que se toca arriba, donde va en la cabecera (diseño B). */
+/**
+ * Un mensaje con el nombre que se toca arriba, donde va en la cabecera (diseño B), y «Ajustes» abajo del todo, donde va
+ * con datos (024: Ajustes se abre también sin permiso, sin conexión o sin datos).
+ */
 @Composable
-private fun WithPlaceButton(name: String, kind: PlaceKind, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun WithPlaceButton(name: String, kind: PlaceKind, onClick: () -> Unit, onOpenSettings: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         content()
         PlaceButton(name, kind, onClick, Modifier.padding(start = 22.dp, end = 14.dp, top = 6.dp))
+        SettingsPill(onOpenSettings, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).testTag("message_settings"))
     }
 }
 
@@ -500,14 +518,13 @@ private fun ContentScreen(
     // Hojas de los próximos días (005, H9): solo si hay algún día completo que enseñar.
     val airDays = remember(snapshot, state.now) { airDays(snapshot, state.now) }
     val pollenDays = remember(snapshot, state.now) { pollenDays(snapshot, state.now) }
-    val localToday = Instant.ofEpochSecond(state.now).atZone(zone).toLocalDate().toString()
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .testTag("main_scroll")
                 .fillMaxSize()
                 .verticalScroll(scroll)
-                .padding(start = 12.dp, end = 12.dp, bottom = 26.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // La entrada (H15): 0 la cabecera (solo aparece), 1 el Resumen, 2 las 24 horas, 3 los 10 días y, con índice 4,
@@ -533,9 +550,10 @@ private fun ContentScreen(
                 travel = travel.takeIf { state.place == PlaceRef.Here },
             )
             }
-            // Sin avisos (o fuera de España), solo las frases; sin nada que decir (datos muy viejos), sin tarjeta, salvo que
-            // haya píldora de la pregunta (018 P4): con clave y previsión guardada la tarjeta sale al menos con ella.
-            if (warnings.isNotEmpty() || summary.isNotEmpty() || reportToday != null || state.ask != AskEntry.Hidden) {
+            // Sin avisos (o fuera de España), solo las frases; sin nada que decir (datos muy viejos), sin tarjeta. 024: la
+            // píldora de la pregunta (018 P4) va dentro si hay algo que leer; si no, sola, fuera: una tarjeta «Resumen»
+            // con solo la píldora parece rota.
+            if (warnings.isNotEmpty() || summary.isNotEmpty() || reportToday != null) {
                 SummaryCard(
                     warnings = warnings,
                     lines = summary,
@@ -550,13 +568,19 @@ private fun ContentScreen(
                     onAsk = onAsk,
                     askPlace = state.savedName ?: snapshot.place.name,
                 )
+            } else if (state.ask != AskEntry.Hidden) {
+                AskPill(state.ask, state.savedName ?: snapshot.place.name, onAsk, Modifier.padding(top = 12.dp).testTag("ask_alone"))
             }
-            GlassCard(stringResource(R.string.next_24_hours), Modifier, seed = 1) {
-                HourlyChart(withCurrentAt(next24, 0, snapshot), zone)
+            // 024: la tarjeta entera abre hoy y cada hora, su día (las 03:00 de la madrugada son mañana).
+            val openToday = { (todayDate ?: daysFrom(snapshot, state.now).firstOrNull()?.date)?.let(onOpenDay); Unit }
+            GlassCard(stringResource(R.string.next_24_hours), Modifier.testTag("next24_card"), seed = 1, onClick = openToday) {
+                HourlyChart(withCurrentAt(next24, 0, snapshot), zone, onHourClick = { onOpenDay(dateOfHour(it.time, zone)) })
             }
-            GlassCard(stringResource(R.string.next_10_days), Modifier, seed = 2) {
+            // 024: el título dice los días que hay (con datos viejos quedan menos de 10).
+            val days = daysFrom(snapshot, state.now)
+            GlassCard(pluralStringResource(R.plurals.next_days, days.size, days.size), Modifier, seed = 2) {
                 DailyList(
-                    days = daysFrom(snapshot, state.now),
+                    days = days,
                     hourly = snapshot.hourly,
                     zone = zone,
                     today = todayDate.orEmpty(),
@@ -573,39 +597,14 @@ private fun ContentScreen(
                 onHumidityClick = { onHourly(HourlySheetKind.HUMIDITY) }.takeIf { hasHumidity },
                 onAirClick = { onDays(DaysSheetKind.AIR) }.takeIf { airDays.isNotEmpty() },
                 onPollenClick = { onDays(DaysSheetKind.POLLEN) }.takeIf { pollenDays.isNotEmpty() },
+                onSkyClick = openToday,
             )
             // 021: la versión nueva, en una línea discreta al pie, junto a Ajustes, adonde lleva.
             val newRelease = update?.available
             if (update != null && update.showNotice && newRelease != null) {
                 UpdateNotice(newRelease, onOpen = onOpenUpdate, onDismiss = { onUpdate(UpdateAction.Dismiss) }, Modifier.padding(top = 6.dp))
             }
-            // 021: «Datos del tiempo de Open-Meteo.com» es un enlace a su web, como piden sus términos.
-            val openMeteo = stringResource(R.string.footer_openmeteo)
-            val footer = stringResource(R.string.footer_sources, openMeteo)
-            Text(
-                text = remember(footer, openMeteo) {
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        val at = footer.indexOf(openMeteo)
-                        append(footer)
-                        if (at >= 0) {
-                            addLink(
-                                androidx.compose.ui.text.LinkAnnotation.Url(
-                                    "https://open-meteo.com/",
-                                    androidx.compose.ui.text.TextLinkStyles(
-                                        androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                                    ),
-                                ),
-                                at,
-                                at + openMeteo.length,
-                            )
-                        }
-                    }
-                },
-                color = OnSky.Secondary,
-                style = CristalType.bodySmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            )
+            SourcesFooter(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
             SettingsPill(onOpenSettings, Modifier.align(Alignment.CenterHorizontally))
             }
         }
@@ -645,6 +644,36 @@ private fun MainSheets(
 }
 
 /** «⚙ Ajustes» bajo las fuentes, al final de la pantalla (diseño B): se mira poco y no ocupa sitio arriba. */
+/**
+ * El pie (024): una línea corta sobre cristal, que se lee sobre cualquier foto (antes, blanco suelto sobre la arena:
+ * 1,6:1), y entera es el enlace a Open-Meteo que piden sus términos, de 48 dp. Los créditos completos, en Acerca de.
+ */
+@Composable
+private fun SourcesFooter(modifier: Modifier = Modifier) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val label = stringResource(R.string.footer_open)
+    Row(
+        modifier
+            .testTag("footer")
+            .minimumInteractiveComponentSize()
+            .translucent(RoundedCornerShape(percent = 50))
+            .clip(RoundedCornerShape(percent = 50))
+            .clickable(role = Role.Button, onClickLabel = label) { runCatching { uri.openUri(OPEN_METEO_URL) } }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.footer_short),
+            color = Color.White,
+            style = sceneText(CristalType.labelMedium),
+            textAlign = TextAlign.Center,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+        )
+    }
+}
+
+private const val OPEN_METEO_URL = "https://open-meteo.com/"
+
 @Composable
 private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }
@@ -664,22 +693,37 @@ private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Tarjeta de cristal (24 horas, 10 días), con su título tal cual (009, H11); con lluvia, el agua encima ([seed]). */
+/**
+ * Tarjeta de cristal (24 horas, 10 días), con su título tal cual (009, H11); con lluvia, el agua encima ([seed]). Con
+ * [onClick] (024) la tarjeta entera se toca, lleva la › junto al título y TalkBack dice que abre el día de hoy.
+ */
 @Composable
-private fun GlassCard(title: String, modifier: Modifier = Modifier, seed: Int = 0, content: @Composable () -> Unit) {
+private fun GlassCard(title: String, modifier: Modifier = Modifier, seed: Int = 0, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    val latest by rememberUpdatedState(onClick)
+    // Un toque en cualquier sitio de la tarjeta que no sea una hora abre hoy; sin `clickable` en la tarjeta, que juntaría
+    // sus horas y su desplazamiento en un solo nodo para TalkBack. El botón con su lectura es la fila del título.
+    val tap = if (onClick != null) Modifier.pointerInput(Unit) { detectTapGestures { latest?.invoke() } } else Modifier
+    val titleClick = if (onClick != null) {
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(interactionSource = remember { MutableInteractionSource() }, role = Role.Button, onClickLabel = stringResource(R.string.open_today), onClick = onClick)
+    } else {
+        Modifier
+    }
     Column(
         modifier
             .fillMaxWidth()
-            .translucent(RoundedCornerShape(26.dp))
-            .rainOnGlass(seed, RoundedCornerShape(26.dp))
+            .translucent(shape)
+            .rainOnGlass(seed, shape)
+            .then(tap)
             .padding(top = 12.dp, bottom = 10.dp),
     ) {
-        Text(
-            text = title,
-            color = Color.White,
-            style = sceneText(SectionTitle),
-            modifier = Modifier.padding(horizontal = 18.dp).padding(top = 2.dp, bottom = 6.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp).then(titleClick).padding(start = 8.dp, end = 8.dp).padding(top = 2.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = title, color = Color.White, style = sceneText(SectionTitle), modifier = Modifier.weight(1f).semantics { heading() })
+            if (onClick != null) TapHint()
+        }
         content()
     }
 }

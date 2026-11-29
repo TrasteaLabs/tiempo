@@ -3,6 +3,9 @@ package com.trastealabs.tiempo.ui
 import com.trastealabs.tiempo.ui.theme.CristalType
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,9 +70,15 @@ private val BaseDotTop = 78.dp          // la temperatura más alta
 private val BaseDotBottom = 118.dp      // la más baja
 private val BaseBarBottom = 156.dp
 private val BaseBarMax = 28.dp
-private val BasePercentTop = 160.dp
-private val BaseMmTop = 176.dp
+// 024: bajo la barra van primero sus mm (lo que mide la barra) y luego la probabilidad; antes, al revés, y un 80 % con
+// una barra mínima parecía un error.
+private val BaseMmTop = 160.dp
+private val BasePercentTop = 176.dp
 private val BaseChartHeight = 194.dp
+
+// 024: sin lluvia en ninguna hora no se guarda el sitio de las barras: la frase va justo debajo de la línea.
+private val BaseDryTextTop = 140.dp
+private val BaseDryChartHeight = 162.dp
 
 /**
  * Las horas que ya han pasado (hoy en la página del día), y su tramo de línea. Se apaga el dibujo (barras, puntos,
@@ -95,6 +104,8 @@ fun HourlyChart(
     nowIndex: Int? = 0,
     dst: DstShift? = null,
     dryText: String = stringResource(R.string.hours_dry_24h),
+    /** 024: tocar una hora (null: no se tocan). Un toque abre; deslizar de lado sigue moviendo las horas. */
+    onHourClick: ((HourPoint) -> Unit)? = null,
 ) {
     if (hours.isEmpty()) return
     val k = LocalDensity.current.fontScale.coerceIn(1f, 2f)
@@ -104,10 +115,8 @@ fun HourlyChart(
     val DotBottom = BaseDotBottom * k
     val BarBottom = BaseBarBottom * k
     val BarMax = BaseBarMax * k
-    val PercentTop = BasePercentTop * k
-    val MmTop = BaseMmTop * k
-    val ChartHeight = BaseChartHeight * k
     val rain = remember(hours) { hourRainRow(hours) }
+    val ChartHeight = (if (rain.dry) BaseDryChartHeight else BaseChartHeight) * k
     val low = hours.minOf { it.temperatureC }
     val span = max(hours.maxOf { it.temperatureC } - low, 1.0)
     // Lo más alto llena la barra, pero sin que una llovizna parezca un diluvio.
@@ -193,7 +202,11 @@ fun HourlyChart(
             }
             Row {
                 hours.forEachIndexed { i, h ->
-                    HourColumn(h, now = i == nowIndex, past = i < past, showRain = rain.shown[i], zone = zone, dotY = dotY(h.temperatureC))
+                    HourColumn(
+                        h, now = i == nowIndex, past = i < past, showRain = rain.shown[i], zone = zone, dotY = dotY(h.temperatureC),
+                        height = ChartHeight,
+                        onClick = onHourClick?.let { click -> { click(h) } },
+                    )
                 }
             }
         }
@@ -202,7 +215,7 @@ fun HourlyChart(
     if (rain.dry) {
         Text(
             dryText,
-            Modifier.testTag("hours_dry").offset(y = PercentTop).padding(horizontal = 16.dp),
+            Modifier.testTag("hours_dry").offset(y = BaseDryTextTop * k).padding(horizontal = 16.dp),
             color = OnSky.Secondary,
             style = sceneText(CristalType.labelMedium),
         )
@@ -211,13 +224,21 @@ fun HourlyChart(
 }
 
 @Composable
-private fun HourColumn(hour: HourPoint, now: Boolean, past: Boolean, showRain: Boolean, zone: ZoneId, dotY: Dp) {
+private fun HourColumn(
+    hour: HourPoint,
+    now: Boolean,
+    past: Boolean,
+    showRain: Boolean,
+    zone: ZoneId,
+    dotY: Dp,
+    height: Dp,
+    onClick: (() -> Unit)? = null,
+) {
     val k = LocalDensity.current.fontScale.coerceIn(1f, 2f)
     val ColumnWidth = BaseColumnWidth * k
     val IconTop = BaseIconTop * k
     val PercentTop = BasePercentTop * k
     val MmTop = BaseMmTop * k
-    val ChartHeight = BaseChartHeight * k
     val hourOfDay = Instant.ofEpochSecond(hour.time).atZone(zone).hour
     val label = if (now) stringResource(R.string.now) else "%02d".format(hourOfDay)
     val sky = skyOf(hour.weatherCode)
@@ -231,11 +252,18 @@ private fun HourColumn(hour: HourPoint, now: Boolean, past: Boolean, showRain: B
         if (hasMm) add(millimetres(hour.precipMm))
     }.joinToString(", ")
     val ink = if (past) OnSky.Tertiary else OnSky.Text
+    // El clic va antes que `clearAndSetSemantics`: así la columna se queda su papel de botón, su acción y su lectura propia.
+    val click = if (onClick != null) {
+        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, role = Role.Button, onClickLabel = stringResource(R.string.open_hour_day), onClick = onClick)
+    } else {
+        Modifier
+    }
     Box(
         Modifier
             .width(ColumnWidth)
-            .height(ChartHeight)
+            .height(height)
             .testTag("hour")
+            .then(click)
             .clearAndSetSemantics {
                 contentDescription = spoken
                 if (past) pastHour = true

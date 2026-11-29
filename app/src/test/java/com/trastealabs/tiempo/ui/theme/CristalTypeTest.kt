@@ -76,7 +76,6 @@ class CristalTypeTest {
         "labelLarge16" to CristalType.labelLargeBig.metrics(),
         "mainTemp" to AppFigures.mainTemp.metrics(),
         "hereTemp" to AppFigures.hereTemp.metrics(),
-        "usageFigure" to AppFigures.usageFigure.metrics(),
     )
 
     private val acronyms = setOf("AEMET", "NASA", "UV", "CAMS", "OFL")
@@ -103,7 +102,6 @@ class CristalTypeTest {
         assertEquals(Metrics(16f, 24f, 500), CristalType.labelLargeBig.metrics())
         assertEquals(Metrics(112f, 112f, 300), AppFigures.mainTemp.metrics())
         assertEquals(Metrics(68f, 70f, 300), AppFigures.hereTemp.metrics())
-        assertEquals(Metrics(64f, 68f, 300), AppFigures.usageFigure.metrics())
     }
 
     @Test fun `la Typography de Material 3 lleva los mismos quince roles`() {
@@ -238,6 +236,22 @@ class CristalTypeTest {
     @Test fun `Ajustes usa solo la escala`() {
         rule.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialSettings = true) }
         assertLetter("Ajustes", minTexts = 10)
+        assertTrue(texts().any { it.first == "Widget y refrescos" })
+    }
+
+    @Test fun `Datos tecnicos usa solo la escala`() {
+        rule.setContent {
+            MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialSettingsPage = com.trastealabs.tiempo.ui.motion.Screen.TECH)
+        }
+        assertLetter("Datos técnicos", minTexts = 6)
+        assertTrue(texts().any { it.first == "Consumo de Open-Meteo" })
+    }
+
+    @Test fun `Acerca de usa solo la escala`() {
+        rule.setContent {
+            MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialSettingsPage = com.trastealabs.tiempo.ui.motion.Screen.ABOUT)
+        }
+        assertLetter("Acerca de", minTexts = 6)
         assertTrue(texts().any { it.first.contains("Trastea Labs") })
     }
 
@@ -257,7 +271,7 @@ class CristalTypeTest {
 
     @Test fun `la hoja de borrar usa solo la escala`() {
         rule.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialPlaces = true, placeCards = cards) }
-        rule.onNodeWithText("Editar").performClick()
+        rule.onNodeWithText("Borrar sitios").performClick()
         rule.onNode(hasContentDescription("Borrar Sevilla")).performClick()
         rule.waitForIdle()
         assertTrue(texts().any { it.first == "Borrar Sevilla" })

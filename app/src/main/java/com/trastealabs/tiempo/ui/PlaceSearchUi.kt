@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.domain.MAX_SAVED
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.text.KeyboardActions
@@ -94,6 +95,7 @@ fun SearchField(
         IconCircle(R.drawable.ic_wx_back, stringResource(R.string.back), onBack, iconSize = 22)
         Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
             val style = CristalType.bodyLarge.copy(color = Color.White)
+            val fieldLabel = stringResource(R.string.search_place)
             if (value.isEmpty()) {
                 Text(stringResource(R.string.search_place), color = OnScreen.Hint, style = style)
             }
@@ -113,7 +115,7 @@ fun SearchField(
                     keyboard?.hide()
                     focusManager.clearFocus()
                 }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }.focusRequester(focusRequester),
             )
         }
         if (value.isNotEmpty()) {
@@ -164,7 +166,12 @@ fun PlaceResultRow(hit: PlaceHit, saved: Boolean, full: Boolean, onClick: () -> 
     val where = listOf(hit.region, hit.country).filter { it.isNotEmpty() }.joinToString(", ")
     val full2 = listOf(hit.name, where).filter { it.isNotEmpty() }.joinToString(", ")
     val enabled = saved || !full
-    val said = if (saved) stringResource(R.string.search_open_saved, full2) else stringResource(R.string.search_save_open, full2)
+    // 024: con el máximo guardado, TalkBack no ofrece «Guardar y abrir»: dice que no se puede.
+    val said = when {
+        saved -> stringResource(R.string.search_open_saved, full2)
+        full -> stringResource(R.string.search_full_row, full2, MAX_SAVED)
+        else -> stringResource(R.string.search_save_open, full2)
+    }
     val press = remember { MutableInteractionSource() }
     Row(
         modifier
@@ -218,7 +225,7 @@ fun PlaceResultRow(hit: PlaceHit, saved: Boolean, full: Boolean, onClick: () -> 
 fun LimitBanner(modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
     Text(
-        text = stringResource(R.string.search_full),
+        text = stringResource(R.string.search_full, MAX_SAVED),
         color = LimitInk,
         style = sceneText(CristalType.bodySmall),
         modifier = modifier

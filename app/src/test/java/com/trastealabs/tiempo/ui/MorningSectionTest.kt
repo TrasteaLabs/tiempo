@@ -56,7 +56,7 @@ class MorningSectionTest {
         rule.onNodeWithText("Notificación cada mañana").assertIsDisplayed()
         rule.onNodeWithTag("morning_switch").assertIsOff()
         rule.onNodeWithTag("morning_time_row").assertIsNotEnabled()
-        rule.onNodeWithTag("morning_time_row").assertTextContains("7:30")
+        rule.onNodeWithTag("morning_time_row").assertTextContains("07:30")
     }
 
     @Test fun `encender sin permiso lo pide y solo enciende si lo dan`() {
@@ -82,7 +82,17 @@ class MorningSectionTest {
         rule.onNodeWithTag("morning_switch").assertIsOff()
         rule.onNodeWithTag("morning_denied").assertIsDisplayed()
         rule.onNodeWithText("Sin permiso para avisarte", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Aplicaciones → Tiempo → Notificaciones", substring = true).assertIsDisplayed()
+        // 024: un botón lleva a los ajustes de notificaciones de la app, en vez de explicar el camino.
+        rule.onNodeWithTag("morning_open_settings").assertIsDisplayed()
+        rule.onNodeWithText("Abrir ajustes de notificaciones").performClick()
+        val started = org.robolectric.Shadows.shadowOf(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>(),
+        ).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, started.action)
+        assertEquals(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().packageName,
+            started.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE),
+        )
     }
 
     @Test fun `con el permiso ya dado enciende sin preguntar`() {
@@ -97,7 +107,7 @@ class MorningSectionTest {
         show(MorningPanel(enabled = true, minuteOfDay = 8 * 60 + 5))
         rule.onNodeWithTag("morning_switch").assertIsOn()
         rule.onNodeWithTag("morning_time_row").assertIsEnabled()
-        rule.onNodeWithTag("morning_time_row").assertTextContains("8:05")
+        rule.onNodeWithTag("morning_time_row").assertTextContains("08:05")
         rule.onNodeWithTag("morning_switch").performClick()
         assertEquals(listOf(false), toggles)
     }
@@ -112,13 +122,13 @@ class MorningSectionTest {
     @Test fun `la ultima vez sale con el dia, la hora real y con que texto`() {
         val at = TestData.at(2026, 11, 16, 7, 34)
         show(MorningPanel(enabled = true, last = MorningMark(TestData.at(2026, 11, 16, 7, 30), withAi = true), lastAt = at))
-        rule.onNodeWithTag("morning_last").assertTextContains("Última: hoy a las 7:34, con IA")
+        rule.onNodeWithTag("morning_last").assertTextContains("Última: hoy a las 07:34, con IA")
     }
 
     @Test fun `la ultima vez de ayer con reglas, y apagada no sale`() {
         val at = TestData.at(2026, 11, 15, 7, 41)
         show(MorningPanel(enabled = true, last = MorningMark(TestData.at(2026, 11, 15, 7, 30), withAi = false), lastAt = at))
-        rule.onNodeWithTag("morning_last").assertTextContains("Última: ayer a las 7:41, con reglas")
+        rule.onNodeWithTag("morning_last").assertTextContains("Última: ayer a las 07:41, con reglas")
     }
 
     @Test fun `apagada no enseña la ultima vez`() {

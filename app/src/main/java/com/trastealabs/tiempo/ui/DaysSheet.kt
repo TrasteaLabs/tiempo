@@ -210,15 +210,10 @@ private fun DaysRow(
 ) {
     val weekdays = stringArrayResource(R.array.weekdays_short)
     val todayLabel = stringResource(R.string.today)
-    val tomorrowLabel = stringResource(R.string.tomorrow)
-    val tomorrow = runCatching { LocalDate.parse(today).plusDays(1).toString() }.getOrNull()
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
         dates.forEachIndexed { i, date ->
-            val label = when (date) {
-                today -> todayLabel
-                tomorrow -> tomorrowLabel
-                else -> LocalDate.parse(date).let { "${weekdays[it.dayOfWeek.value - 1]} ${it.dayOfMonth}" }
-            }
+            // 024: como la lista de 10 días, «Hoy», «Lun», «Mar»: son 4 días seguidos, el nombre no se repite.
+            val label = if (date == today) todayLabel else weekdays[LocalDate.parse(date).dayOfWeek.value - 1]
             Column(
                 Modifier.weight(1f).testTag("days_sheet_day").semantics(mergeDescendants = true) {},
                 horizontalAlignment = Alignment.CenterHorizontally,

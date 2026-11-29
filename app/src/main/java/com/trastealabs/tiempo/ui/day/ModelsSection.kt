@@ -234,9 +234,9 @@ private fun ModelCard(verdict: ModelVerdict, dimmed: Boolean, modifier: Modifier
                 modelDimmed = dimmed
                 if (dimmed) stateDescription = dimmedState
             }
+            // 024: un fondo muy suave y sin borde: la ficha no se toca y no debe parecer un botón.
             .clip(shape)
-            .background(Color.White.copy(alpha = if (dimmed) 0.09f * DIMMED_ALPHA else 0.09f))
-            .border(1.5.dp, Color.White.copy(alpha = if (dimmed) 0.14f * DIMMED_ALPHA else 0.14f), shape)
+            .background(Color.White.copy(alpha = if (dimmed) 0.05f * DIMMED_ALPHA else 0.05f))
             .padding(start = 11.dp, end = 11.dp, top = 10.dp, bottom = 9.dp),
     ) {
         val main = if (dimmed) OnSheet.Tertiary else OnSheet.Text

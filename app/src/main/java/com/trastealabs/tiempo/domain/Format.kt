@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.domain
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -49,4 +50,83 @@ fun dateTimeLabel(fetchedAt: Long, zone: ZoneId): String =
     longDate.format(Instant.ofEpochSecond(fetchedAt).atZone(zone)).replaceFirstChar { it.uppercase() }
 
 /** "15:10" en la zona del sitio (postales y edad del dato, 006). */
-internal fun clockAt(epochSeconds: Long, zone: ZoneId): String = clock(epochSeconds, zone)
+fun clockAt(epochSeconds: Long, zone: ZoneId): String = clock(epochSeconds, zone)
+
+/** «07:30»: la hora de 24 h con dos cifras siempre (024: una sola forma en toda la app). */
+fun clockOf(minuteOfDay: Int): String = "%02d:%02d".format(Locale.ROOT, minuteOfDay / 60, minuteOfDay % 60)
+
+/** «8/6»: el día y el mes cortos, sin ceros delante (024: una sola forma en toda la app). */
+fun shortDate(date: LocalDate): String = "${date.dayOfMonth}/${date.monthValue}"
+
+/**
+ * Cuándo pasó algo, dicho igual en toda la app (024): «hoy a las 10:15», «ayer a las 22:40» o «el 24/11 a las 09:00».
+ * Lo de otro día que no sea ayer lleva también la hora: sin ella «Último intento el 24/11» no dice si fue de mañana.
+ */
+fun whenText(at: Long, now: Long, zone: ZoneId): String {
+    val time = Instant.ofEpochSecond(at).atZone(zone)
+    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+    val clock = hhmm.format(time)
+    return when (time.toLocalDate()) {
+        today -> "hoy a las $clock"
+        today.minusDays(1) -> "ayer a las $clock"
+        else -> "el ${shortDate(time.toLocalDate())} a las $clock"
+    }
+}
+
+/** «40 %»: el único porcentaje de la app (024), con espacio antes del signo, como manda la RAE. */
+fun percentText(value: Int): String = "$value %"
+
+private val percentRange = Regex("""(\d+)\s*%\s*[-–]\s*(\d+)\s*%""")
+private val percentAlone = Regex("""(\d+)\s*%""")
+
+/** Un porcentaje que llega escrito de fuera (AEMET: «40%-70%») a la forma de la app: «40–70 %»; «10%», «10 %». */
+fun tidyPercent(text: String): String =
+    text.replace(percentRange) { "${it.groupValues[1]}–${it.groupValues[2]} %" }
+        .replace(percentAlone) { "${it.groupValues[1]} %" }
+
+private val numberThenUnit = Regex("""(\d)\s+(?=(?:km/h|mm|cm|h|m|%|°[Cc]|°)(?!\p{L}))""")
+
+/**
+ * Un espacio duro entre la cifra y su unidad (024): «40 mm en 1 h» no se parte dejando la «h» sola en la línea de
+ * abajo. Para lo que llega escrito de fuera (los avisos de AEMET).
+ */
+fun keepUnitsTogether(text: String): String = text.replace(numberThenUnit) { "${it.groupValues[1]} " }
+
+private val spanish = Locale.forLanguageTag("es-ES")
+
+/** "0 mm", "2 mm", "1,2 mm": la única cifra de lluvia (024), la misma en la lista, la franja del día y su resumen. */
+fun mmText(mm: Double): String {
+    val whole = mm.roundToInt()
+    val value = if (kotlin.math.abs(mm - whole) < 0.05) whole.toString() else String.format(spanish, "%.1f", mm)
+    return "$value mm"
+}
+
+/** 024: lo que la lista de 10 días enseña de la lluvia de un día: la probabilidad desde el 20 %, los mm desde 0,05. */
+const val RAIN_PROB_SHOWN = 20
+const val RAIN_MM_SHOWN = 0.05
+
+fun DayPoint.showsRainProbability(): Boolean = (precipProbabilityMax ?: 0) >= RAIN_PROB_SHOWN
+
+fun DayPoint.showsRainMm(): Boolean = precipSumMm >= RAIN_MM_SHOWN
+
+/** El día tiene algo de lluvia que se ve en la lista: si no, en ningún sitio se dice que llueve ese día. */
+fun DayPoint.showsRain(): Boolean = showsRainProbability() || showsRainMm()
+
+/** «10 h 23 min de luz» y, en la hora justa, «10 h de luz» (024). */
+fun daylightText(minutes: Int): String =
+    if (minutes % 60 == 0) "${minutes / 60} h de luz" else "${minutes / 60} h ${minutes % 60} min de luz"
+
+/** De dónde viene el viento, como frase: «Del suroeste» (024: la flecha dice hacia dónde va; el texto, de dónde viene). */
+fun fromCompass(deg: Int): String = "Del " + compassName(deg).lowercase()
+
+/** La forma corta de [whenText] para las filas de una lista: «10:15», «ayer 22:40» o «24/11 09:00». */
+fun shortWhen(at: Long, now: Long, zone: ZoneId): String {
+    val time = Instant.ofEpochSecond(at).atZone(zone)
+    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+    val clock = hhmm.format(time)
+    return when (time.toLocalDate()) {
+        today -> clock
+        today.minusDays(1) -> "ayer $clock"
+        else -> "${shortDate(time.toLocalDate())} $clock"
+    }
+}

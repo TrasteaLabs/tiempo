@@ -53,17 +53,24 @@ fun WhiteButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Button(
         onClick = onClick,
+        // 024: desactivado («Buscando…») se lee en secundario y no responde; el borde y el relleno se quedan.
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(GlassTone.CLEAR.top, GlassTone.CLEAR.bottom)), Pill)
             .testTag("glass_button"),
         // El relleno es un degradado de píldora fija: la forma no cambia al pulsar, para que borde y relleno coincidan.
         shapes = ButtonDefaults.shapes(shape = Pill, pressedShape = Pill),
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color.White,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = com.trastealabs.tiempo.ui.theme.OnScreen.Secondary,
+        ),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = if (enabled) 0.30f else 0.16f)),
         contentPadding = ButtonPadding,
     ) {
         Text(text = text, style = ButtonText)

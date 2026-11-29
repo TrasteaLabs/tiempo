@@ -47,7 +47,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -78,8 +80,17 @@ import com.trastealabs.tiempo.domain.level
 import com.trastealabs.tiempo.domain.longDayLabel
 import com.trastealabs.tiempo.domain.nowIndex
 import com.trastealabs.tiempo.domain.relativeDayLabel
+import com.trastealabs.tiempo.domain.shownDegrees
+import com.trastealabs.tiempo.domain.shownMaxMin
 import com.trastealabs.tiempo.domain.withCurrentAt
+import com.trastealabs.tiempo.domain.showsRainMm
+import com.trastealabs.tiempo.domain.showsRainProbability
 import com.trastealabs.tiempo.ui.HourlyChart
+import com.trastealabs.tiempo.ui.HourlySheetKind
+import com.trastealabs.tiempo.ui.TapHint
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.Role
 import com.trastealabs.tiempo.ui.ReliabilityIcon
 import com.trastealabs.tiempo.ui.SectionTitle
 import com.trastealabs.tiempo.ui.WindArrow
@@ -89,6 +100,7 @@ import com.trastealabs.tiempo.ui.scene.PhotoCache
 import com.trastealabs.tiempo.ui.theme.Tabular
 import com.trastealabs.tiempo.ui.theme.WeatherIcon
 import com.trastealabs.tiempo.ui.theme.millimetres
+import com.trastealabs.tiempo.ui.theme.percent
 import com.trastealabs.tiempo.ui.theme.skyLabel
 import com.trastealabs.tiempo.ui.scene.DAY_BAND_SHADE
 import kotlinx.coroutines.Dispatchers
@@ -162,6 +174,10 @@ fun DayPage(
     ahead: Boolean = false,
     prepare: Boolean = true,
     aiText: String? = null,
+    /** 024: viento y humedad abren su hoja hora a hora con las horas de este día (null: no se tocan). */
+    onHourlySheet: ((HourlySheetKind) -> Unit)? = null,
+    /** 024: el nombre del sitio, el mismo que en la principal (el guardado); sin él, el de la previsión. */
+    placeName: String = snapshot.place.name,
 ) {
     var stage by remember { mutableIntStateOf(if (ahead) 0 else STAGES) }
     LaunchedEffect(prepare) {
@@ -187,13 +203,13 @@ fun DayPage(
             Column(Modifier.testTag("day_date")) {
                 Text(longDayLabel(day.date), color = Color.White, style = sceneText(CristalType.titleMedium))
                 Text(
-                    stringResource(R.string.day_place, relativeDayLabel(day.date, today), snapshot.place.name),
+                    stringResource(R.string.day_place, relativeDayLabel(day.date, today), placeName),
                     color = OnSky.Secondary,  // va sobre la franja de la foto, no sobre la hoja
                     style = sceneText(CristalType.bodySmall),
                     modifier = Modifier.padding(top = 1.dp),
                 )
             }
-            DayPanel(day, snapshot, zone)
+            DayPanel(day, snapshot, zone, nowC = if (isToday) snapshot.current.temperatureC else null)
         }
         if (stage < 2) return@Column
         val rulesSummary = remember(snapshot, day.date, now) { daySummary(snapshot, day.date, now, zone) }
@@ -217,9 +233,15 @@ fun DayPage(
                 HourlyChart(withCurrentAt(hours, nowColumn, snapshot), zone, nowIndex = nowColumn, dst = dst, dryText = stringResource(R.string.hours_dry_day))
             }
             if (dst != null) {
+                // 024: según el día: otro día «de madrugada»; hoy, «esta madrugada» antes del cambio y en pasado después.
+                val changeAt = hours[dst.index].time
+                val text = when {
+                    !isToday -> if (dst.backward) R.string.dst_backward else R.string.dst_forward
+                    now < changeAt -> if (dst.backward) R.string.dst_backward_tonight else R.string.dst_forward_tonight
+                    else -> if (dst.backward) R.string.dst_backward_past else R.string.dst_forward_past
+                }
                 Text(
-                    text = if (dst.backward) stringResource(R.string.dst_backward, dst.before)
-                    else stringResource(R.string.dst_forward, dst.before, dst.after),
+                    text = if (dst.backward) stringResource(text, dst.before) else stringResource(text, dst.before, dst.after),
                     color = OnSheet.Secondary,
                     style = sceneText(CristalType.bodySmall),
                     modifier = Modifier.testTag("day_dst_note").padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 4.dp),
@@ -229,7 +251,13 @@ fun DayPage(
         if (stage < 3) return@Column
         val wind = dayWind(hours, zone)
         val humidity = dayHumidity(hours)
-        if (wind != null || humidity != null) WindHumidityCard(wind, humidity)
+        if (wind != null || humidity != null) {
+            WindHumidityCard(
+                wind, humidity,
+                onWind = onHourlySheet?.let { open -> { open(HourlySheetKind.WIND) } },
+                onHumidity = onHourlySheet?.let { open -> { open(HourlySheetKind.HUMIDITY) } },
+            )
+        }
         val sun = daySun(day, zone)
         val moon = dayMoon(day, zone)
         if (sun != null || moon != null) {
@@ -269,6 +297,8 @@ private fun DayBand(photo: SkyPhoto, photos: PhotoCache, content: @Composable Co
                 .testTag("day_band_photo_${photo.file}")
                 .matchParentSize()
                 .drawBehind {
+                    // 024: mientras la foto se lee (hasta 1,5 s al cambiar de día), un cielo liso en vez de la tarjeta vacía.
+                    if (image == null) drawRect(BandWaiting)
                     image?.let { img ->
                         val w = size.width * BAND_PHOTO_WIDTH
                         val h = w * img.height / img.width
@@ -288,23 +318,32 @@ private fun DayBand(photo: SkyPhoto, photos: PhotoCache, content: @Composable Co
     }
 }
 
+/** El fondo de la franja mientras llega su foto: un azul de cielo apagado que baja a la superficie de la hoja. */
+private val BandWaiting = androidx.compose.ui.graphics.Brush.verticalGradient(
+    listOf(Color(0xFF3B4C70), com.trastealabs.tiempo.ui.theme.CristalColors.SheetSurface),
+)
+
 /** Máxima y mínima grandes, con el tiempo y la lluvia a la derecha (`.dbig` de la maqueta). */
 @Composable
-private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
+private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId, nowC: Double?) {
     val sky = dayIconSky(day.date, snapshot.hourly, zone)
-    val minLabel = stringResource(R.string.day_min, day.minC.roundToInt().toString())
+    // Hoy, la misma máxima y mínima que la cabecera y la lista: nunca por debajo (o encima) de la cifra de ahora.
+    val (max, min) = if (nowC != null) shownMaxMin(day, nowC) else shownDegrees(day.maxC) to shownDegrees(day.minC)
+    val minLabel = stringResource(R.string.day_min, min.toString())
+    val maxLabel = stringResource(R.string.day_max, max.toString())
     Row(
         Modifier.testTag("day_panel").fillMaxWidth().padding(top = 8.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "${day.maxC.roundToInt()}°",
+            text = "$max°",
             color = Color.White,
             style = sceneText(CristalType.displayLarge).merge(Tabular),
+            modifier = Modifier.semantics { contentDescription = maxLabel },
         )
         Text(
-            text = "${day.minC.roundToInt()}°",
+            text = "$min°",
             color = OnSky.Secondary,
             style = sceneText(CristalType.headlineSmall).merge(Tabular),
             modifier = Modifier.padding(bottom = 4.dp).semantics { contentDescription = minLabel },
@@ -312,16 +351,24 @@ private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
         // Si no cabe, el nombre pasa a dos líneas, sin acortarlo.
         Column(Modifier.weight(1f).padding(bottom = 4.dp), horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WeatherIcon(sky, isDay = true, size = 22.dp)
+                // 024: el nombre del cielo ya lo dice el texto de al lado: el icono no se lee dos veces.
+                WeatherIcon(sky, isDay = true, size = 22.dp, modifier = Modifier.clearAndSetSemantics { })
                 Text(
                     text = stringResource(skyLabel(sky)),
                     color = Color.White,
                     style = sceneText(CristalType.titleSmall.copy(textAlign = TextAlign.End)),
                 )
             }
+            // 024: la misma regla que la lista de 10 días: la probabilidad desde el 20 %, los mm desde 0,05; sin nada, «Sin lluvia».
+            val showPct = day.showsRainProbability()
+            val showMm = day.showsRainMm()
             Text(
-                text = day.precipProbabilityMax?.let { stringResource(R.string.day_rain, it, millimetres(day.precipSumMm)) }
-                    ?: stringResource(R.string.day_rain_mm, millimetres(day.precipSumMm)),
+                text = when {
+                    showPct && showMm -> stringResource(R.string.day_rain, percent(day.precipProbabilityMax), millimetres(day.precipSumMm))
+                    showPct -> stringResource(R.string.day_rain_mm, percent(day.precipProbabilityMax))
+                    showMm -> stringResource(R.string.day_rain_mm, millimetres(day.precipSumMm))
+                    else -> stringResource(R.string.day_no_rain)
+                },
                 color = OnSky.Text,  // 019: el azul claro no llega a 4,5:1 sobre el cielo de día
                 style = sceneText(CristalType.bodySmall).merge(Tabular),
             )
@@ -329,14 +376,13 @@ private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
     }
 }
 
-/** Píldora con el anillo y «Fiabilidad media». */
+/** El anillo y «Fiabilidad media», junto al título. 024: sin fondo de píldora: no se toca y no debe parecer un botón. */
 @Composable
 private fun LevelPill(level: ReliabilityLevel) {
     Row(
         Modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.17f))
-            .padding(start = 9.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .testTag("day_level")
+            .padding(start = 9.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -367,24 +413,48 @@ private fun DayCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = title, color = Color.White, style = sceneText(SectionTitle))
+            Text(text = title, color = Color.White, style = sceneText(SectionTitle), modifier = Modifier.semantics { heading() })
             trailing?.invoke()
         }
         content()
     }
 }
 
+/**
+ * 024: una columna de «Viento y humedad» que se toca y abre su hoja: toda la columna es el botón, con la › junto a su
+ * etiqueta. Sin [onClick], no se toca ni lleva la ›.
+ */
+@Composable
+private fun columnClick(onClick: (() -> Unit)?, label: String): Modifier {
+    if (onClick == null) return Modifier
+    return Modifier
+        .clip(RoundedCornerShape(14.dp))
+        .clickable(interactionSource = remember { MutableInteractionSource() }, role = Role.Button, onClickLabel = label, onClick = onClick)
+}
+
 /** «Viento y humedad»: dos columnas con una raya fina entre ellas (solo la que tenga datos). */
 @Composable
-private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?) {
+private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (() -> Unit)?, onHumidity: (() -> Unit)?) {
+    // 024: cada columna se lee como una frase («Viento: 22 km/h. Del suroeste…»), sin cifras sueltas; el clic se queda.
+    val windSpoken = if (wind == null) "" else stringResource(
+        R.string.day_column_description, stringResource(R.string.card_wind), listOfNotNull(wind.speed, wind.detail, wind.gusts).joinToString(". "),
+    )
+    val humiditySpoken = if (humidity == null) "" else stringResource(
+        R.string.day_column_description, stringResource(R.string.card_humidity), humidity.label,
+    )
     DayCard(stringResource(R.string.wind_and_humidity), Modifier.testTag("day_wind_humidity")) {
         Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (wind != null) {
-                Column(Modifier.weight(1f).testTag("day_wind")) {
-                    Label(R.drawable.ic_wx_wind, stringResource(R.string.card_wind))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().testTag("day_wind")
+                        .then(columnClick(onWind, stringResource(R.string.open_wind_day)))
+                        .clearAndSetSemantics { contentDescription = windSpoken }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Label(R.drawable.ic_wx_wind, stringResource(R.string.card_wind), tappable = onWind != null)
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (wind.towardsDeg != null) WindArrow(wind.towardsDeg, 20.dp, Modifier.testTag("wind_arrow"))
                         Text(wind.speed, color = Color.White, style = sceneText(BigValue))
@@ -394,11 +464,16 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?) {
                 }
             }
             if (wind != null && humidity != null) {
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.18f)))
+                Box(Modifier.padding(vertical = 4.dp).width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.18f)))
             }
             if (humidity != null) {
-                Column(Modifier.weight(1f).testTag("day_humidity")) {
-                    Label(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().testTag("day_humidity")
+                        .then(columnClick(onHumidity, stringResource(R.string.open_humidity_day)))
+                        .clearAndSetSemantics { contentDescription = humiditySpoken }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Label(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity), tappable = onHumidity != null)
                     Text(humidity.label, color = Color.White, style = sceneText(BigValue), modifier = Modifier.padding(top = 6.dp))
                     HumidityBar(humidity, Modifier.padding(top = 11.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -414,10 +489,11 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?) {
 private val BigValue = CristalType.headlineSmall.merge(Tabular)
 
 @Composable
-private fun Label(icon: Int, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+private fun Label(icon: Int, text: String, tappable: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Image(painterResource(icon), contentDescription = null, Modifier.size(15.dp))
-        Text(text, color = OnSheet.Secondary, style = sceneText(CristalType.bodySmall))
+        Text(text, color = OnSheet.Secondary, style = sceneText(CristalType.bodySmall), modifier = Modifier.weight(1f))
+        if (tappable) TapHint(tint = OnSheet.Secondary)
     }
 }
 

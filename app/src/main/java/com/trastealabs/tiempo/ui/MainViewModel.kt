@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -272,8 +273,8 @@ class MainViewModel(
     private val vaultLock = Mutex()
 
     private val aiPanel: Flow<AiPanel> = aiSettings?.let { s ->
-        combine(s.provider, s.usage, s.status, aiLocal) { provider, used, status, local ->
-            AiPanel(provider, local.hints, used, status, local.testing, local.testText)
+        combine(s.provider, s.usage, s.status, s.statusProvider, aiLocal) { provider, used, status, statusBy, local ->
+            AiPanel(provider, local.hints, used, status, local.testing, local.testText, statusProvider = statusBy)
         }
     } ?: flowOf(AiPanel())
 
@@ -341,6 +342,22 @@ class MainViewModel(
         }.map { state ->
             if (state is UiState.Content) state.copy(ask = askEntryOf(state)) else state
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+
+    /**
+     * Lo de Ajustes sin depender de que haya previsión (024): sin permiso, sin conexión o sin datos también se abre. Con
+     * un latido por minuto para «hoy» y las horas de los refrescos.
+     */
+    val settingsPanel: StateFlow<SettingsPanel> =
+        combine(usage, refreshLog.onStart { emit(emptyList()) }, aiPanel, morningPanel, minuteTicks()) { calls, refreshes, ai, panel, _ ->
+            SettingsPanel(calls, refreshes, ai, panel, nowSeconds())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsPanel(now = nowSeconds()))
+
+    private fun minuteTicks(): Flow<Unit> = flow {
+        while (true) {
+            emit(Unit)
+            delay(60_000)
+        }
+    }
 
     /**
      * La píldora de la pregunta (018 P4): con clave del proveedor elegido y algo con que contestar. Sin horas por
@@ -597,9 +614,15 @@ class MainViewModel(
 
     /** Las acciones de la sección «IA» de Ajustes (016 P3). */
     fun onAi(action: AiAction) {
+        // 024: el parte de prueba es de un proveedor y una clave: cambiar de proveedor o de clave lo quita.
+        if (action !is AiAction.Test) aiLocal.update { it.copy(testText = null) }
         when (action) {
             is AiAction.Choose -> aiSettings?.setProvider(action.provider)
-            is AiAction.SaveKey -> changeKey { it.put(action.provider, action.key) }
+            // Pegar la clave de un proveedor lo deja elegido: elegir uno sin clave no cambia nada (024).
+            is AiAction.SaveKey -> changeKey {
+                it.put(action.provider, action.key)
+                aiSettings?.setProvider(action.provider)
+            }
             is AiAction.ClearKey -> changeKey { it.clear(action.provider) }
             AiAction.Test -> testReport()
         }

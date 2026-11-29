@@ -58,7 +58,9 @@ class SunInfoTest {
 
     @Test fun `el sol va a mitad del arco a mediodia y no esta de noche`() {
         val day = day(2025, 11, 4, 8 to 0, 18 to 0, daylight = 36000.0)
-        fun fraction(fetchedAt: Long) = sunInfo(snapshot(now, listOf(day), fetchedAt = fetchedAt), now)!!.sunFraction
+        // 024: el sol se coloca con `now`, como la luna; el dato es de las 06:00 y no lo mueve.
+        val fetched = at(2025, 11, 4, 6, 0)
+        fun fraction(at: Long) = sunInfo(snapshot(at, listOf(day), fetchedAt = fetched), at)!!.sunFraction
         assertEquals(0.5f, fraction(at(2025, 11, 4, 13, 0))!!, 0.001f)
         assertEquals(0f, fraction(at(2025, 11, 4, 8, 0))!!, 0.001f)
         assertNull(fraction(at(2025, 11, 4, 7, 0)))
@@ -101,5 +103,12 @@ class SunInfoTest {
         assertEquals("10 h 23 min de luz · 2 min menos que ayer", info.daylight)
         // El dato es de anoche: de noche, sin sol en el arco.
         assertNull(info.sunFraction)
+    }
+
+    @Test fun `024 en la hora justa dice 10 h de luz, sin 0 min`() {
+        val even = day(2025, 11, 4, 8 to 0, 18 to 0, daylight = 36000.0)
+        assertEquals("10 h de luz", sunInfo(snapshot(now, listOf(even)), now)!!.daylight)
+        assertEquals("10 h de luz", daylightText(600))
+        assertEquals("9 h 59 min de luz", daylightText(599))
     }
 }

@@ -10,17 +10,24 @@ class YesterdayPhraseTest {
 
     @Test fun `mas frio que ayer`() {
         val s = TestData.snapshot(now, currentC = 12.0, yesterdayTempC = 15.0)
-        assertEquals("3 °C más frío que ayer a esta hora", yesterdayPhrase(s, now))
+        assertEquals("3° menos que ayer", yesterdayPhrase(s, now))
     }
 
     @Test fun `mas calido que ayer`() {
         val s = TestData.snapshot(now, currentC = 20.0, yesterdayTempC = 17.0)
-        assertEquals("3 °C más cálido que ayer a esta hora", yesterdayPhrase(s, now))
+        assertEquals("3° más que ayer", yesterdayPhrase(s, now))
     }
 
     @Test fun `menos de un grado es igual`() {
         val s = TestData.snapshot(now, currentC = 12.6, yesterdayTempC = 12.0)
-        assertEquals("Igual que ayer a esta hora", yesterdayPhrase(s, now))
+        assertEquals("Igual que ayer", yesterdayPhrase(s, now))
+    }
+
+    // 024: la flecha sigue a la frase nueva («menos» baja, «más» sube); antes buscaba «frío» y salía siempre la plana.
+    @Test fun `la flecha sigue a la frase`() {
+        assertEquals(com.trastealabs.tiempo.R.drawable.ic_wx_trend_down, com.trastealabs.tiempo.ui.trendIcon("3° menos que ayer"))
+        assertEquals(com.trastealabs.tiempo.R.drawable.ic_wx_trend_up, com.trastealabs.tiempo.ui.trendIcon("3° más que ayer"))
+        assertNull(com.trastealabs.tiempo.ui.trendIcon("Igual que ayer"))
     }
 
     @Test fun `sin hora de ayer no hay frase`() {

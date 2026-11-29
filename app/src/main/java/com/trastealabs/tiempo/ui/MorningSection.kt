@@ -48,14 +48,24 @@ import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.data.MorningMark
 import com.trastealabs.tiempo.data.RefreshLogEntry
 import com.trastealabs.tiempo.domain.DEFAULT_MORNING_MINUTE
+import com.trastealabs.tiempo.domain.clockOf
+import com.trastealabs.tiempo.domain.whenText
+import com.trastealabs.tiempo.ui.glass.GlassButton
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.trastealabs.tiempo.ui.glass.sceneText
 import com.trastealabs.tiempo.ui.glass.translucent
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.OnScreen
 import com.trastealabs.tiempo.ui.theme.CristalType
+import com.trastealabs.tiempo.ui.theme.CristalColors
 import com.trastealabs.tiempo.ui.theme.cristalSwitchColors
+import com.trastealabs.tiempo.ui.theme.cristalTimePickerColors
 import com.trastealabs.tiempo.ui.theme.Tabular
-import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -112,8 +122,16 @@ fun rememberNotificationPermission(): NotificationPermission {
 
 private val Warn = Color(0xFFF4C20D)
 
-/** «7:30» (24 h, sin cero delante en la hora). */
-internal fun morningClock(minuteOfDay: Int): String = "%d:%02d".format(minuteOfDay / 60, minuteOfDay % 60)
+/** «07:30»: la misma forma que el resto de la app (024, `clockOf`). */
+internal fun morningClock(minuteOfDay: Int): String = clockOf(minuteOfDay)
+
+/** Los ajustes de notificaciones de Tiempo en el móvil (024): de ahí vuelve con el permiso dado o no. */
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+}
 
 /**
  * La tarjeta de «Parte de la mañana» (018 P2, H13): interruptor, hora y, encendida, la última vez que avisó. Encender pide
@@ -130,6 +148,16 @@ fun MorningSection(
 ) {
     var deniedHere by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // 024: al volver de los ajustes del móvil con el permiso dado, el aviso de «Sin permiso» se va sin tocar nada.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, permission) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && deniedHere && permission.granted()) deniedHere = false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val on = state.enabled && !state.denied
     Column(
         Modifier
@@ -193,17 +221,27 @@ fun MorningSection(
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Apagada, la fila se lee en secundario (019: sin alfa sobre el texto).
-            Text(
-                stringResource(R.string.morning_time),
-                color = if (on) OnScreen.Text else OnScreen.Secondary,
-                style = sceneText(CristalType.titleSmall),
-                modifier = Modifier.weight(1f),
-            )
+            // Apagada, la fila se lee en secundario (019: sin alfa sobre el texto) y 024: la hora baja de tamaño y dice por qué
+            // no se toca, así no parece un botón.
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.morning_time),
+                    color = if (on) OnScreen.Text else OnScreen.Secondary,
+                    style = sceneText(CristalType.titleSmall),
+                )
+                if (!on) {
+                    Text(
+                        stringResource(R.string.morning_time_off),
+                        color = OnScreen.Secondary,
+                        style = sceneText(CristalType.bodySmall),
+                        modifier = Modifier.testTag("morning_time_off"),
+                    )
+                }
+            }
             Text(
                 morningClock(state.minuteOfDay),
                 color = if (on) OnScreen.Text else OnScreen.Secondary,
-                style = sceneText(CristalType.titleLarge.merge(Tabular)),
+                style = sceneText((if (on) CristalType.titleLarge else CristalType.bodyMedium).merge(Tabular)),
                 modifier = Modifier.testTag("morning_time_value"),
             )
         }
@@ -216,17 +254,23 @@ fun MorningSection(
             )
         }
         if (deniedHere || state.denied) {
-            Row(
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .testTag("morning_denied")
                     .padding(vertical = 8.dp)
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
                     .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Image(painterResource(R.drawable.ic_wx_warning), null, Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Warn))
-                Text(stringResource(R.string.morning_denied), color = Color.White, style = sceneText(CristalType.bodyMedium))
+                Row(Modifier.testTag("morning_denied"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(painterResource(R.drawable.ic_wx_warning), null, Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Warn))
+                    Text(stringResource(R.string.morning_denied), color = Color.White, style = sceneText(CristalType.bodyMedium))
+                }
+                GlassButton(
+                    stringResource(R.string.morning_open_settings),
+                    { openNotificationSettings(context) },
+                    Modifier.testTag("morning_open_settings"),
+                )
             }
         }
     }
@@ -242,17 +286,11 @@ fun MorningSection(
     }
 }
 
+/** «Última: hoy a las 07:30, con IA» (024: el cuándo con `whenText`, como en el resto de Ajustes). */
 @Composable
 private fun lastText(at: Long, mark: MorningMark, now: Long, zone: ZoneId): String {
-    val time = Instant.ofEpochSecond(at).atZone(zone)
-    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    val day = when (time.toLocalDate()) {
-        today -> stringResource(R.string.morning_today)
-        today.minusDays(1) -> stringResource(R.string.morning_yesterday)
-        else -> "%02d/%02d".format(time.dayOfMonth, time.monthValue)
-    }
     val how = stringResource(if (mark.withAi) R.string.morning_last_ai else R.string.morning_last_rules)
-    return stringResource(R.string.morning_last, day, morningClock(time.hour * 60 + time.minute), how)
+    return stringResource(R.string.morning_last, whenText(at, now, zone), how)
 }
 
 /** El `TimePicker` de M3 en 24 h, en su diálogo, con «Dejar como está» y «Poner hora» (020: botones con verbo). */
@@ -263,7 +301,9 @@ private fun TimeDialog(minuteOfDay: Int, onDismiss: () -> Unit, onConfirm: (Int)
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("morning_time_dialog"),
-        text = { TimePicker(picker) },
+        containerColor = CristalColors.DialogSurface,
+        textContentColor = Color.White,
+        text = { TimePicker(picker, colors = cristalTimePickerColors()) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.morning_time_cancel)) } },
         confirmButton = {
             TextButton(onClick = { onConfirm(picker.hour * 60 + picker.minute) }) { Text(stringResource(R.string.morning_time_ok)) }

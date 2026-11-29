@@ -57,7 +57,10 @@ import com.trastealabs.tiempo.domain.HourPoint
 import com.trastealabs.tiempo.domain.SheetRow
 import com.trastealabs.tiempo.domain.shownDegrees
 import com.trastealabs.tiempo.domain.humidityRows
+import com.trastealabs.tiempo.domain.humidityRowsOfDay
+import com.trastealabs.tiempo.domain.longDayLabel
 import com.trastealabs.tiempo.domain.windRows
+import com.trastealabs.tiempo.domain.windRowsOfDay
 import com.trastealabs.tiempo.domain.windScaleKmh
 import com.trastealabs.tiempo.ui.theme.Tabular
 import java.time.ZoneId
@@ -78,9 +81,28 @@ private val Muted = OnSheet.Tertiary
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HourlySheet(kind: HourlySheetKind, hourly: List<HourPoint>, now: Long, zone: ZoneId, onDismiss: () -> Unit) {
+fun HourlySheet(
+    kind: HourlySheetKind,
+    hourly: List<HourPoint>,
+    now: Long,
+    zone: ZoneId,
+    onDismiss: () -> Unit,
+    /** 024: abierta desde la ventana del día, las horas de esa fecha (de las 00 a las 24) en vez de las próximas 24 h. */
+    date: String? = null,
+) {
     val wind = kind == HourlySheetKind.WIND
-    val rows = remember(hourly, now, zone, wind) { if (wind) windRows(hourly, now, zone) else humidityRows(hourly, now, zone) }
+    val rows = remember(hourly, now, zone, wind, date) {
+        when {
+            date != null && wind -> windRowsOfDay(hourly, date, now, zone)
+            date != null -> humidityRowsOfDay(hourly, date, zone)
+            wind -> windRows(hourly, now, zone)
+            else -> humidityRows(hourly, now, zone)
+        }
+    }
+    val hint = when {
+        date != null -> stringResource(if (wind) R.string.sheet_wind_hint_day else R.string.sheet_humidity_hint_day, longDayLabel(date))
+        else -> stringResource(if (wind) R.string.sheet_wind_hint else R.string.sheet_humidity_hint)
+    }
     val scale = windScaleKmh(rows)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -118,7 +140,7 @@ fun HourlySheet(kind: HourlySheetKind, hourly: List<HourPoint>, now: Long, zone:
                         .padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
                 ) {
                     Text(
-                        stringResource(if (wind) R.string.sheet_wind_hint else R.string.sheet_humidity_hint),
+                        hint,
                         color = OnSheet.Secondary,
                         style = CristalType.bodySmall,
                         modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),

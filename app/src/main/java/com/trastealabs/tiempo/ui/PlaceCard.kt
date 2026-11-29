@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.PlaceCardModel
 import com.trastealabs.tiempo.domain.PlaceRef
@@ -65,6 +66,9 @@ private val CardShape = RoundedCornerShape(28.dp)
 
 /** Alto de la postal de un guardado y de la de «Donde estoy» (`.pcA` de la maqueta). */
 val PostalHeight = 112.dp
+
+/** Lo menos que baja la letra de un nombre largo (024): con la letra del sistema a 1,3, «Las Palmas de Gran Canaria» cabe. */
+private val NameMinSize = 13.sp
 val HerePostalHeight = 148.dp
 
 /** La tinta del velo (`INK` de la maqueta, #0A1028). */
@@ -85,7 +89,8 @@ private val TextStartEditing = 66.dp
 @Composable
 fun PlaceCard(
     card: PlaceCardModel,
-    onClick: () -> Unit,
+    /** Null: la postal no se toca (024: la de «donde estoy» mientras se borran sitios). */
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null,
     bands: PhotoBands,
@@ -116,6 +121,7 @@ fun PlaceCard(
         }.joinToString(", ")
     }
     val openLabel = stringResource(R.string.card_open, name)
+    val deleteLabel = stringResource(R.string.delete_place, name)
     val height = if (here) HerePostalHeight else PostalHeight
     val editing = onDelete != null
     // El texto se aparta en su capa (011, H9): la caja ya está en su sitio final y solo se mueve el dibujo, sin volver a medir
@@ -139,8 +145,17 @@ fun PlaceCard(
             .clip(CardShape)
             .then(if (photo != null) Modifier.photoBand(photo, here, bands) else Modifier)
             .then(border)
-            // Una sola frase para TalkBack; en «Editar», sin acción (no se abre).
-            .then(if (!editing) Modifier.clickable(interactionSource = press, role = Role.Button, onClickLabel = openLabel, onClick = onClick) else Modifier)
+            // Una sola frase para TalkBack. 024: borrando sitios, tocar la postal entera hace lo mismo que la papelera (abre
+            // la hoja de borrar), y la de «donde estoy» no hace nada.
+            .then(
+                when {
+                    onDelete != null ->
+                        Modifier.clickable(interactionSource = press, role = Role.Button, onClickLabel = deleteLabel, onClick = onDelete)
+                    onClick != null ->
+                        Modifier.clickable(interactionSource = press, role = Role.Button, onClickLabel = openLabel, onClick = onClick)
+                    else -> Modifier
+                },
+            )
             .semantics(mergeDescendants = true) { contentDescription = said },
     ) {
         // Sobre la foto el velo ya da la lectura: sin la sombra de la escena.
@@ -166,12 +181,20 @@ fun PlaceCard(
                             )
                         }
                     }
+                    // 024: un nombre largo («Las Palmas de Gran Canaria») baja de letra hasta 13 sp antes de cortarse; la postal
+                    // no crece, que es de alto fijo.
+                    val nameStyle = if (here) CristalType.headlineSmall else CristalType.titleLarge
                     Text(
                         text = name,
                         color = OnScreen.Text,
-                        style = LocalTextStyle.current.merge(if (here) CristalType.headlineSmall else CristalType.titleLarge),
+                        style = LocalTextStyle.current.merge(nameStyle),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                            minFontSize = NameMinSize,
+                            maxFontSize = nameStyle.fontSize,
+                            stepSize = 1.sp,
+                        ),
                     )
                     val line = when {
                         card.noPermission -> stringResource(R.string.card_no_permission)

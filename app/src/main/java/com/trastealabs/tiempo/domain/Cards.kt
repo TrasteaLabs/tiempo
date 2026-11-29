@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 
 // Fichas bajo los 10 días (H10–H12). `null` = la ficha no aparece (falta el dato principal).
 
-/** Ficha de viento: "12 km/h" y debajo "Suroeste · rachas 45" o "Calma". */
+/** Ficha de viento: "12 km/h" y debajo "Del suroeste · rachas 45 km/h" o "Calma" (024: como la página del día). */
 data class WindInfo(val speed: String, val detail: String?)
 
 /** Por debajo de esto (en la cifra que se ve), «Calma» (H10). La única regla de calma: la usan la ficha y la página del día. */
@@ -20,12 +20,12 @@ fun windInfo(c: CurrentConditions): WindInfo? {
     val detail = if (kmh < CALM_KMH) {
         "Calma"
     } else {
-        val direction = c.windDirectionDeg?.let(::compassName)
+        val direction = c.windDirectionDeg?.let(::fromCompass)
         val gusts = c.windGustsKmh?.roundToInt()
         when {
-            direction != null && gusts != null -> "$direction · rachas $gusts"
+            direction != null && gusts != null -> "$direction · rachas $gusts km/h"
             direction != null -> direction
-            gusts != null -> "Rachas $gusts"
+            gusts != null -> "Rachas $gusts km/h"
             else -> null
         }
     }
@@ -69,7 +69,8 @@ private fun distance(metres: Double): String {
 
 /**
  * Ficha de sol: "07:58 – 18:21", "10 h 23 min de luz · 2 min menos que ayer" y la posición del sol en
- * el arco a la hora del dato (0 al salir, 1 al ponerse; `null` de noche).
+ * el arco a la hora de [now] (0 al salir, 1 al ponerse; `null` de noche). 024: con `now`, como la luna; antes, con la hora
+ * del dato, y con datos de hace horas el sol se quedaba atrás.
  */
 data class SunInfo(val range: String, val daylight: String, val sunFraction: Float?)
 
@@ -92,7 +93,7 @@ fun sunInfo(snapshot: WeatherSnapshot, now: Long): SunInfo? {
     val zone = ZoneId.of(snapshot.zoneId)
     val range = "${clock(sunrise, zone)} – ${clock(sunset, zone)}"
     val minutes = (light / 60).roundToInt()
-    val hours = "${minutes / 60} h ${minutes % 60} min de luz"
+    val hours = daylightText(minutes)
     val previousDate = LocalDate.parse(day.date).minusDays(1).toString()
     val previous = (snapshot.daily + listOfNotNull(snapshot.yesterday)).firstOrNull { it.date == previousDate }
     val comparison = previous?.let(::daylightOf)?.let { before ->
@@ -103,7 +104,7 @@ fun sunInfo(snapshot: WeatherSnapshot, now: Long): SunInfo? {
             else -> "${abs(diff)} min menos que ayer"
         }
     }
-    val fraction = snapshot.fetchedAt
+    val fraction = now
         .takeIf { sunset > sunrise && it in sunrise..sunset }
         ?.let { (it - sunrise).toFloat() / (sunset - sunrise) }
     return SunInfo(range, listOfNotNull(hours, comparison).joinToString(" · "), fraction)

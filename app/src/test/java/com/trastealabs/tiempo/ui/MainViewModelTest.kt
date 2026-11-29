@@ -995,6 +995,12 @@ class MainViewModelTest {
         assertFalse(content(w.vm).ai.testing)
         assertEquals("Hoy máxima de ${facts.today.maxC} grados.", content(w.vm).ai.testText)
         assertEquals(null, content(w.vm).ai.status?.failure)
+        // 024: el parte de prueba es de ese proveedor; al elegir otro se quita, y el último intento recuerda de quién era.
+        assertEquals(AiProvider.CLAUDE, content(w.vm).ai.statusProvider)
+        w.vm.onAi(AiAction.Choose(AiProvider.GEMINI))
+        settle()
+        assertEquals(null, content(w.vm).ai.testText)
+        assertEquals(AiProvider.CLAUDE, content(w.vm).ai.statusProvider)
     }
 
     @Test fun `Probar ahora con un fallo deja el motivo en el estado y ningun texto`() = runTest(main) {

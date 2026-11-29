@@ -36,7 +36,7 @@ fun levelName(level: WarningLevel): String = when (level) {
 }
 
 /** "Aviso naranja · tormentas" */
-fun warningTitle(w: Warning): String = "Aviso ${levelName(w.level)} · ${w.phenomenon}"
+fun warningTitle(w: Warning): String = "Aviso ${levelName(w.level)} · ${keepUnitsTogether(w.phenomenon)}"
 
 /** "hoy 16:00–22:00", "mañana 06:00–12:00", "hoy 22:00–mañana 08:00" */
 fun warningWhenText(w: Warning, now: Long, zone: ZoneId): String {

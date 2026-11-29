@@ -8,8 +8,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.trastealabs.tiempo.R
-import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -114,7 +112,6 @@ object CristalType {
 object AppFigures {
     val mainTemp = style(112, 112, FontWeight.Light)
     val hereTemp = style(68, 70, FontWeight.Light)
-    val usageFigure = style(64, 68, FontWeight.Light)
 }
 
 val cristalTypography: Typography by lazy {
@@ -137,15 +134,11 @@ val cristalTypography: Typography by lazy {
     )
 }
 
-private val spanish = Locale.forLanguageTag("es-ES")
 
 fun degrees(celsius: Double): String = "${celsius.roundToInt()}°"
 
-fun percent(probability: Int?): String = if (probability == null) "–" else "$probability%"
+/** «40 %» (024: el mismo formato en toda la app, `percentText`); sin dato, «–». */
+fun percent(probability: Int?): String = if (probability == null) "–" else com.trastealabs.tiempo.domain.percentText(probability)
 
-/** "0 mm", "2 mm", "1,2 mm". */
-fun millimetres(mm: Double): String {
-    val whole = mm.roundToInt()
-    val value = if (abs(mm - whole) < 0.05) whole.toString() else String.format(spanish, "%.1f", mm)
-    return "$value mm"
-}
+/** "0 mm", "2 mm", "1,2 mm" (`mmText`, la misma cifra que los resúmenes). */
+fun millimetres(mm: Double): String = com.trastealabs.tiempo.domain.mmText(mm)

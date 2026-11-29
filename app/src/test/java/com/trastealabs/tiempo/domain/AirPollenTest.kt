@@ -171,12 +171,29 @@ class AirPollenTest {
         assertEquals(PollenLevel.LOW, pollenToday(s, at(2026, 5, 6, 0, 1))!!.types.single().second)
     }
 
-    @Test fun `H8 si hoy no esta completo no hay ficha aunque manana si`() {
+    @Test fun `024 si hoy no esta completo la ficha dice el primer dia con polen sin decir nada de hoy`() {
         // datos desde las 06:00 de hoy: le faltan sus primeras horas
         val hours = hours(may5, 98) { i, t -> if (i < 6) null else AirHour(t, aqi = 30, olivePollen = 300.0, grassPollen = 0.0) }
         val s = snapshot(noon, hours)
-        assertNull(pollenToday(s, noon))
+        val card = pollenToday(s, noon)!!
+        assertTrue(card.types.isEmpty())
+        assertEquals(false, card.todayKnown)
+        assertEquals("Mañana", card.next!!.label)
+        assertEquals("Polen: Mañana: olivo alto.", card.spoken())
         assertEquals(LocalDate.of(2026, 5, 6).toString(), pollenDays(s, noon).first().date)
+    }
+
+    @Test fun `024 hoy sin polen y otro dia de la hoja con polen, la ficha sale con ese dia`() {
+        // 5 de mayo (martes): nada hasta el jueves 7, olivo bajo.
+        val s = snapshot(noon, pollenHours(olive = { if (it == 2) 30.0 else 0.0 }))
+        val card = pollenToday(s, noon)!!
+        assertTrue(card.types.isEmpty())
+        assertEquals("2026-05-07", card.next!!.date)
+        assertEquals("El jueves", card.next!!.label)
+        assertEquals(listOf(PollenType.OLIVE to PollenLevel.LOW), card.next!!.types)
+        assertEquals("Polen hoy: nada. El jueves: olivo bajo.", card.spoken())
+        // Si hoy ya hay, manda hoy y no se mira el resto.
+        assertNull(pollenToday(snapshot(noon, pollenHours(olive = { 30.0 })), noon)!!.next)
     }
 
     // ---------- H9 ----------
@@ -278,10 +295,10 @@ class AirPollenTest {
     // ---------- TalkBack ----------
 
     @Test fun `frases de TalkBack`() {
-        assertEquals("Calidad del aire: razonablemente buena, índice 35. Por el ozono.", AirNow(35, AirLevel.FAIR, AirCause.OZONE).spoken())
-        assertEquals("Calidad del aire: buena, índice 16.", AirNow(16, AirLevel.GOOD, null).spoken())
+        assertEquals("Calidad del aire ahora: razonablemente buena, índice 35. Por el ozono.", AirNow(35, AirLevel.FAIR, AirCause.OZONE).spoken())
+        assertEquals("Calidad del aire ahora: buena, índice 16.", AirNow(16, AirLevel.GOOD, null).spoken())
         assertEquals(
-            "Calidad del aire: extremadamente desfavorable, índice 134. Por polvo del Sáhara.",
+            "Calidad del aire ahora: extremadamente desfavorable, índice 134. Por polvo del Sáhara.",
             AirNow(134, AirLevel.EXTREMELY_POOR, AirCause.SAHARAN_DUST).spoken(),
         )
         assertEquals("Polen hoy: gramíneas bajo.", PollenToday(listOf(PollenType.GRASS to PollenLevel.LOW)).spoken())

@@ -49,9 +49,11 @@ import com.trastealabs.tiempo.ui.theme.OnScreen
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.Tabular
 import com.trastealabs.tiempo.ui.theme.cristalSwitchColors
-import java.time.Instant
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
+import com.trastealabs.tiempo.domain.whenText
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Lo que se puede hacer con el actualizador (021) desde la principal y desde Ajustes. */
@@ -130,61 +132,84 @@ fun UpdateSection(state: UpdateState, now: Long, zone: ZoneId, onUpdate: (Update
             .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            stringResource(R.string.update_installed, state.installedName, state.installedCode),
-            color = OnScreen.Text,
-            style = sceneText(CristalType.titleSmall.merge(Tabular)),
-        )
-        if (!state.enabled) {
-            Text(
-                stringResource(R.string.update_dev),
-                color = OnScreen.Secondary,
-                style = sceneText(CristalType.bodyMedium),
-                modifier = Modifier.padding(bottom = 8.dp).testTag("update_dev"),
-            )
-            return@Column
-        }
-        val available = state.available
-        if (available != null) {
-            Available(available, state.download, onUpdate)
+        val available = state.available.takeIf { state.enabled }
+        if (available == null) {
+            // 024: al día (o sin comprobar, o sin poder), en una línea con «Buscar ahora» al lado.
+            StatusLine(state, now, zone, onUpdate)
         } else {
-            CheckStatus(state, now, zone)
+            Text(
+                stringResource(R.string.update_installed, state.installedName, state.installedCode),
+                color = OnScreen.Text,
+                style = sceneText(CristalType.titleSmall.merge(Tabular)),
+            )
+            Available(available, state.download, onUpdate)
+            Text(
+                stringResource(R.string.update_checked_at, state.lastCheck.takeIf { it > 0 }?.let { whenText(it, now, zone) }.orEmpty()),
+                color = OnScreen.Secondary,
+                style = sceneText(CristalType.bodySmall),
+            )
+            CheckButton(state.checking, onUpdate, Modifier.fillMaxWidth())
         }
-        if (available != null) CheckStatus(state, now, zone, compact = true)
-        GlassButton(
-            text = stringResource(if (state.checking) R.string.update_checking else R.string.update_check_now),
-            onClick = { if (!state.checking) onUpdate(UpdateAction.CheckNow) },
-            modifier = Modifier.testTag("update_check_now"),
-        )
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
-        BetaSwitch(state.beta) { onUpdate(UpdateAction.SetBeta(it)) }
+        if (state.enabled) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
+            BetaSwitch(state.beta) { onUpdate(UpdateAction.SetBeta(it)) }
+        }
     }
 }
 
-/** Al día, sin comprobar o no se ha podido; con [compact], solo la línea de cuándo (debajo de una versión nueva). */
+/**
+ * «Al día · 1.1.0» y cuándo se comprobó, con «Buscar ahora» a la derecha (024); sin comprobar o sin poder, lo mismo con
+ * su frase. La versión de desarrollo solo dice que no se actualiza.
+ */
 @Composable
-private fun CheckStatus(state: UpdateState, now: Long, zone: ZoneId, compact: Boolean = false) {
-    val whenText = state.lastCheck.takeIf { it > 0 }?.let { checkedAt(it, now, zone) }
-    when {
-        state.lastCheck <= 0 -> if (!compact) {
-            Text(stringResource(R.string.update_never), color = OnScreen.Secondary, style = sceneText(CristalType.bodyMedium), modifier = Modifier.testTag("update_never"))
-        }
-        state.lastFailure != null -> Column(Modifier.testTag("update_failed").semantics(mergeDescendants = true) {}) {
-            Text(stringResource(R.string.update_failed), color = Color.White, style = sceneText(CristalType.bodyLarge))
-            Text(
-                stringResource(R.string.update_failed_hint, whenText.orEmpty()),
-                color = OnScreen.Secondary,
-                style = sceneText(CristalType.bodyMedium),
-            )
-        }
-        compact -> Text(
-            stringResource(R.string.update_checked_at, whenText.orEmpty()),
-            color = OnScreen.Secondary,
-            style = sceneText(CristalType.bodySmall),
+private fun StatusLine(state: UpdateState, now: Long, zone: ZoneId, onUpdate: (UpdateAction) -> Unit) {
+    val checked = state.lastCheck.takeIf { it > 0 }?.let { whenText(it, now, zone) }
+    val (title, detail, tag) = when {
+        !state.enabled -> Triple(
+            stringResource(R.string.update_line_dev, state.installedName),
+            stringResource(R.string.update_dev),
+            "update_dev",
         )
-        else -> Column(Modifier.testTag("update_current").semantics(mergeDescendants = true) {}) {
-            Text(stringResource(R.string.update_up_to_date), color = Color.White, style = sceneText(CristalType.bodyLarge))
-            Text(stringResource(R.string.update_checked_at, whenText.orEmpty()), color = OnScreen.Secondary, style = sceneText(CristalType.bodyMedium))
+        state.lastCheck <= 0 -> Triple(
+            stringResource(R.string.update_line_never, state.installedName),
+            stringResource(R.string.update_never),
+            "update_never",
+        )
+        state.lastFailure != null -> Triple(
+            stringResource(R.string.update_line_failed, state.installedName),
+            stringResource(R.string.update_failed_hint, checked.orEmpty()),
+            "update_failed",
+        )
+        else -> Triple(
+            stringResource(R.string.update_line_current, state.installedName),
+            stringResource(R.string.update_checked_at, checked.orEmpty()),
+            "update_current",
+        )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).testTag(tag).semantics(mergeDescendants = true) {}) {
+            Text(title, color = Color.White, style = sceneText(CristalType.bodyLarge.merge(Tabular)), modifier = Modifier.testTag("update_line"))
+            Text(detail, color = OnScreen.Secondary, style = sceneText(CristalType.bodySmall))
+        }
+        if (state.enabled) CheckButton(state.checking, onUpdate, Modifier.width(IntrinsicSize.Max))
+    }
+}
+
+/** «Buscar ahora»; mientras busca, apagado, con «Buscando…» y la rueda (024: antes parecía que se podía volver a tocar). */
+@Composable
+private fun CheckButton(checking: Boolean, onUpdate: (UpdateAction) -> Unit, modifier: Modifier) {
+    Box(modifier.testTag("update_check_now"), contentAlignment = Alignment.Center) {
+        GlassButton(
+            text = stringResource(if (checking) R.string.update_checking_short else R.string.update_check_now),
+            onClick = { if (!checking) onUpdate(UpdateAction.CheckNow) },
+            enabled = !checking,
+        )
+        if (checking) {
+            CircularProgressIndicator(
+                Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(14.dp).testTag("update_checking"),
+                color = Color.White,
+                strokeWidth = 2.dp,
+            )
         }
     }
 }
@@ -210,15 +235,7 @@ private fun Available(release: AppRelease, download: DownloadState, onUpdate: (U
             )
         }
         if (release.pageUrl.startsWith("https://")) {
-            Text(
-                stringResource(R.string.update_notes_link),
-                color = Color.White,
-                style = sceneText(CristalType.labelLarge),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button) { runCatching { uri.openUri(release.pageUrl) } }
-                    .padding(vertical = 14.dp),
-            )
+            ExternalLink(stringResource(R.string.update_notes_link), "update_notes_link") { runCatching { uri.openUri(release.pageUrl) } }
         }
     }
     when (download) {
@@ -250,7 +267,11 @@ private fun Available(release: AppRelease, download: DownloadState, onUpdate: (U
             Hint(stringResource(R.string.update_installing), "update_installing")
             GlassButton(stringResource(R.string.update_install), { onUpdate(UpdateAction.Install) }, Modifier.testTag("update_install"))
         }
-        is DownloadState.Failed -> {
+        // 024: una versión sin `digest` de GitHub ni se baja (no hay con qué comprobarla): decirlo así, sin «Volver a
+        // intentarlo», que daría lo mismo. Antes salía «El fichero bajado no es…» sin haber bajado nada.
+        is DownloadState.Failed -> if (download.problem == ApkProblem.DIGEST && release.sha256 == null) {
+            Problem(stringResource(R.string.update_no_digest), "update_error")
+        } else {
             Problem(stringResource(if (download.problem == ApkProblem.DOWNLOAD) R.string.update_download_failed else R.string.update_invalid), "update_error")
             WhiteButton(stringResource(R.string.update_retry), { onUpdate(UpdateAction.Retry) }, Modifier.testTag("update_retry"))
         }
@@ -316,21 +337,6 @@ private fun BetaSwitch(on: Boolean, onToggle: (Boolean) -> Unit) {
             },
             colors = cristalSwitchColors(),
         )
-    }
-}
-
-private val CHECK_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm", Locale.ROOT)
-private val CHECK_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d/M", Locale.ROOT)
-
-/** «hoy a las 10:15», «ayer a las 22:40» o «el 24/11». */
-@Composable
-private fun checkedAt(at: Long, now: Long, zone: ZoneId): String {
-    val time = Instant.ofEpochSecond(at).atZone(zone)
-    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    return when (time.toLocalDate()) {
-        today -> stringResource(R.string.update_today_at, CHECK_TIME.format(time))
-        today.minusDays(1) -> stringResource(R.string.update_yesterday_at, CHECK_TIME.format(time))
-        else -> stringResource(R.string.update_on_day, CHECK_DATE.format(time))
     }
 }
 

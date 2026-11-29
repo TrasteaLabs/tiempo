@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.ui.theme.CristalColors
@@ -77,7 +79,7 @@ fun GlassTopBar(
                 .then(if (opaque) Modifier.background(CristalColors.SheetSurface) else Modifier.glass(RectangleShape)),
         )
         LargeTopAppBar(
-            title = { Text(title, color = Color.White) },
+            title = { Text(title, color = Color.White, modifier = Modifier.semantics { heading() }) },
             navigationIcon = { BackButton(onBack) },
             actions = actions,
             windowInsets = WindowInsets(0, 0, 0, 0),

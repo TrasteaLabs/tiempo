@@ -56,6 +56,7 @@ import com.trastealabs.tiempo.domain.otherOffset
 import com.trastealabs.tiempo.domain.skyOf
 import com.trastealabs.tiempo.domain.today
 import com.trastealabs.tiempo.domain.yesterdayPhrase
+import com.trastealabs.tiempo.domain.shownMaxMin
 import com.trastealabs.tiempo.ui.glass.sceneText
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.Tabular
@@ -198,7 +199,9 @@ private fun MainPanel(
         Text(text = stringResource(skyLabel(sky)), color = Color.White, style = sceneText(CristalType.titleLarge))
         Text(
             text = if (day != null) {
-                stringResource(R.string.max_min_feels, day.maxC.deg(), day.minC.deg(), feels)
+                // 024: la máxima que se ve nunca es menor que la cifra grande, ni la mínima mayor (la diaria es de otra fuente).
+                val (max, min) = shownMaxMin(day, snapshot.current.temperatureC)
+                stringResource(R.string.max_min_feels, max.toString(), min.toString(), feels)
             } else {
                 stringResource(R.string.feels_like, feels)
             },
@@ -257,18 +260,29 @@ private const val CHEVRON = "chevron"
 
 private val VeilInk = Color(0xFF0A1028)
 
-/** Píldora redonda con el anillo de hoy (diseño B): 32 dp. Sin clic propio: tocarla es tocar el panel (004). */
+/**
+ * Píldora con el anillo de hoy y su nivel escrito (024: el anillo solo, de rayas, parecía un indicador de carga). Sin
+ * clic propio: tocarla es tocar el panel (004). TalkBack lee el nivel una vez, del anillo.
+ */
 @Composable
 private fun ReliabilityPill(level: ReliabilityLevel) {
-    Box(
+    Row(
         Modifier
             .testTag("reliability_pill")
-            .size(32.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.17f)),
-        contentAlignment = Alignment.Center,
+            .background(Color.White.copy(alpha = 0.17f))
+            .padding(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ReliabilityIcon(level, size = 20.dp)
+        ReliabilityIcon(level, size = 18.dp)
+        Text(
+            text = reliabilityLabel(level),
+            color = Color.White,
+            style = CristalType.bodySmall,
+            maxLines = 1,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
     }
 }
 
@@ -283,15 +297,18 @@ private fun YesterdayPill(phrase: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Image(painterResource(trendIcon(phrase)), contentDescription = null, Modifier.size(16.dp))
+        trendIcon(phrase)?.let { Image(painterResource(it), contentDescription = null, Modifier.size(16.dp)) }
         Text(text = phrase, color = Color.White, style = CristalType.bodySmall)
     }
 }
 
-/** La frase la escribe `yesterdayPhrase`: «más frío», «más cálido» o «Igual». */
+/**
+ * La frase la escribe `yesterdayPhrase` (024): «3° menos que ayer» lleva la flecha que baja y «3° más que ayer», la que
+ * sube. «Igual que ayer» va sin icono.
+ */
 @DrawableRes
-private fun trendIcon(phrase: String): Int = when {
-    "frío" in phrase -> R.drawable.ic_wx_trend_down
-    "cálido" in phrase -> R.drawable.ic_wx_trend_up
-    else -> R.drawable.ic_wx_trend_flat
+internal fun trendIcon(phrase: String): Int? = when {
+    "menos" in phrase -> R.drawable.ic_wx_trend_down
+    "más" in phrase -> R.drawable.ic_wx_trend_up
+    else -> null
 }

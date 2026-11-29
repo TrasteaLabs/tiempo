@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -86,39 +85,49 @@ private fun Timeline(sun: DaySun?, moon: DayMoon?, nowFraction: Float?) {
         val left = 4f * u
         val span = size.width - 8f * u
         fun x(f: Float) = left + f.coerceIn(0f, 1f) * span
+        // 024: «ahora» primero, para saber qué marcas callar: si su texto pisa el de una hora, la hora no se escribe.
+        val now = nowFraction?.let { f ->
+            val nx = x(f)
+            val label = measurer.measure(nowLabel, TickLabel.copy(color = Color.White))
+            Triple(nx, label, nowLabelLeft(nx, label.size.width.toFloat(), 4f * u))
+        }
         listOf(0, 6, 12, 18, 24).forEach { h ->
             val tx = x(h / 24f)
             drawLine(Tick, Offset(tx, 4f * u), Offset(tx, 44f * u), strokeWidth = 1f * u)
-            tickLabel(measurer, "%02d".format(h), tx, 58f * u, when (h) { 0 -> -1; 24 -> 1; else -> 0 })
+            val layout = measurer.measure("%02d".format(h), TickLabel)
+            val w = layout.size.width.toFloat()
+            val tl = when (h) { 0 -> tx; 24 -> tx - w; else -> tx - w / 2 }
+            val hidden = now != null && overlaps(tl, tl + w, now.third, now.third + now.second.size.width, 3f * u)
+            if (!hidden) drawText(layout, topLeft = Offset(tl, 58f * u - layout.size.height * 0.8f))
         }
         fun band(from: Float, to: Float, y: Float, color: Color) {
             val a = x(from)
             val b = maxOf(x(to), a + 9f * u)
             drawRoundRect(color, Offset(a, y * u), Size(b - a, 9f * u), CornerRadius(4.5f * u))
         }
-        sun?.let { band(it.rise, it.set, 10f, SunBand) }
+        sun?.bands?.forEach { band(it.start, it.endInclusive, 10f, SunBand) }
         moon?.bands?.forEach { band(it.start, it.endInclusive, 28f, MoonBand) }
-        if (nowFraction != null) {
-            val nx = x(nowFraction)
+        if (now != null) {
+            val (nx, label, labelLeft) = now
             drawLine(
                 Color.White, Offset(nx, 2f * u), Offset(nx, 46f * u), strokeWidth = 1.6f * u,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * u, 3f * u)),
             )
-            val label = measurer.measure(nowLabel, TickLabel.copy(color = Color.White))
-            drawText(label, topLeft = Offset(nx - 4f * u - label.size.width, 58f * u - label.size.height * 0.8f))
+            drawText(label, topLeft = Offset(labelLeft, 58f * u - label.size.height * 0.8f))
         }
     }
 }
 
-/** Texto centrado en [x] (o pegado a su izquierda o derecha en los extremos), con la línea base cerca de [baseline]. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.tickLabel(
-    measurer: TextMeasurer, text: String, x: Float, baseline: Float, anchor: Int,
-) {
-    val layout = measurer.measure(text, TickLabel)
-    val w = layout.size.width.toFloat()
-    val left = when (anchor) { -1 -> x; 1 -> x - w; else -> x - w / 2 }
-    drawText(layout, topLeft = Offset(left, baseline - layout.size.height * 0.8f))
-}
+/**
+ * Dónde empieza el texto de «ahora» (024): a la izquierda de la raya, a [gap] de ella, si cabe; si no (antes de la
+ * 01:00 se salía por la izquierda), a su derecha.
+ */
+internal fun nowLabelLeft(lineX: Float, labelWidth: Float, gap: Float): Float =
+    if (lineX - gap - labelWidth >= 0f) lineX - gap - labelWidth else lineX + gap
+
+/** Dos textos de la misma fila se pisan (o quedan a menos de [pad]). */
+internal fun overlaps(aLeft: Float, aRight: Float, bLeft: Float, bRight: Float, pad: Float): Boolean =
+    aLeft < bRight + pad && bLeft < aRight + pad
 
 /** Fila de debajo de la línea: icono en su color, cifra principal (16 sp) y detalle (12 sp); a la derecha, [trailing]. */
 @Composable

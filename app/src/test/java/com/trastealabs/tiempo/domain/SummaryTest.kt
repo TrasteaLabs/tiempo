@@ -65,7 +65,10 @@ class SummaryTest {
 
     @Test fun `por debajo de 0,2 mm no cuenta como lluvia`() {
         val s = snap { t, h -> if (t.isAt(today, 16..18)) h.copy(precipMm = 0.1) else h }
-        assertEquals(listOf("Sin lluvia en los próximos 10 días"), texts(s))
+        // No es «lluvia a ratos», pero las 24 h la enseñan (desde 0,05 mm): tampoco «sin lluvia» (024).
+        assertEquals(listOf("Puede caer algo de lluvia hoy"), texts(s))
+        val faint = snap { t, h -> if (t.isAt(today, 16..18)) h.copy(precipMm = 0.04) else h }
+        assertEquals(listOf("Sin lluvia en los próximos 10 días"), texts(faint))
     }
 
     @Test fun `empieza manana`() {
@@ -182,9 +185,10 @@ class SummaryTest {
             if (t.isAt(tomorrow, 20..21)) h.copy(precipMm = 1.0) else h
         }
         assertEquals(SummaryLine(SummaryIcon.RAIN, "Lluvia mañana"), lines(late).first())
-        // Menos de 1 mm en el día no cuenta; y lo que llovió hoy ya no es «más adelante».
+        // Menos de 1 mm en el día no es «Lluvia el viernes» (024: pero sí «puede caer algo»); y lo que llovió hoy ya no es
+        // «más adelante».
         val little = snap(day = { i, d -> if (i == 0) d.copy(precipSumMm = 5.0) else if (i == 3) d.copy(precipSumMm = 0.8) else d })
-        assertEquals(listOf("Sin lluvia en los próximos 10 días"), texts(little))
+        assertEquals(listOf("Puede caer algo de lluvia el viernes"), texts(little))
     }
 
     @Test fun `con lluvia en 24 h no se repite la de mas adelante`() {
@@ -241,12 +245,22 @@ class SummaryTest {
 
     @Test fun `resumen con lluvia a ratos`() {
         val date = today.plusDays(2)
-        val s = snap { t, h -> if (t.isAt(date, 6..6) || t.isAt(date, 21..21)) h.copy(precipMm = 1.5) else h }
+        // 024: un día entero dice la cifra de la lista (la del día), no lo que suman sus horas.
+        val s = snap(day = { i, d -> if (i == 2) d.copy(precipSumMm = 3.0) else d }) { t, h -> if (t.isAt(date, 6..6) || t.isAt(date, 21..21)) h.copy(precipMm = 1.5) else h }
         assertEquals("Lluvia a ratos de 06:00 a 22:00 · 3 mm", daySummary(s, date.toString(), now, zone))
     }
 
+    // 024: la lluvia que llega hasta la última hora acaba «a medianoche», no «a 00:00».
+    @Test fun `resumen con lluvia hasta el final del dia dice medianoche`() {
+        val date = today.plusDays(2)
+        val s = snap(day = { i, d -> if (i == 2) d.copy(precipSumMm = 3.0) else d }) { t, h -> if (t.isAt(date, 6..6) || t.isAt(date, 23..23)) h.copy(precipMm = 1.5) else h }
+        assertEquals("Lluvia a ratos de 06:00 a medianoche · 3 mm", daySummary(s, date.toString(), now, zone))
+    }
+
     @Test fun `resumen de manana con lluvia todo el dia`() {
-        val s = snap { t, h -> if (t.toLocalDate() == tomorrow) h.copy(precipMm = 1.0, weatherCode = 63) else h }
+        val s = snap(day = { i, d -> if (i == 1) d.copy(precipSumMm = 24.0, precipProbabilityMax = 90) else d }) { t, h ->
+            if (t.toLocalDate() == tomorrow) h.copy(precipMm = 1.0, weatherCode = 63) else h
+        }
         assertEquals("Lluvia todo el día · 24 mm", daySummary(s, tomorrow.toString(), now, zone))
     }
 
@@ -268,5 +282,67 @@ class SummaryTest {
     @Test fun `hora de los avisos guardados`() {
         assertEquals("Avisos guardados · datos de las 08:15", savedWarningsLabel(TestData.at(2025, 6, 10, 8, 15), now, zone))
         assertEquals("Avisos guardados · datos de ayer, 21:40", savedWarningsLabel(TestData.at(2025, 6, 9, 21, 40), now, zone))
+    }
+
+    // ---------- 024: cifras y textos coherentes ----------
+
+    @Test fun `024 hoy por la tarde habla del resto del dia y no llama maxima a lo que queda`() {
+        val afternoon = TestData.at(2025, 6, 10, 17, 20)
+        val s = snap(afternoon) { t, h -> if (t.isAt(today, 18..18)) h.copy(temperatureC = 19.4) else h }
+        assertEquals("Sin lluvia el resto del día; hasta 19° hacia las 18:00", daySummary(s, today.toString(), afternoon, zone))
+        val rainy = snap(afternoon) { t, h -> if (t.toLocalDate() == today) h.copy(precipMm = 0.5) else h }
+        assertEquals("Lluvia el resto del día · 3,5 mm", daySummary(rainy, today.toString(), afternoon, zone))
+    }
+
+    @Test fun `024 un dia entero dice la lluvia con el decimal de la lista`() {
+        val date = today.plusDays(2)
+        val s = snap(day = { i, d -> if (i == 2) d.copy(precipSumMm = 3.2, precipProbabilityMax = 80) else d }) { t, h ->
+            if (t.isAt(date, 10..12)) h.copy(precipMm = 1.0) else h
+        }
+        assertEquals("Lluvia de 10:00 a 13:00 · 3,2 mm", daySummary(s, date.toString(), now, zone))
+    }
+
+    @Test fun `024 un dia sin horas mojadas pero con lluvia en la lista no dice sin lluvia`() {
+        val date = today.plusDays(3)
+        val s = snap(day = { i, d -> if (i == 3) d.copy(precipProbabilityMax = 60) else d })
+        assertEquals("Poca lluvia o ninguna; máxima de 15° hacia las 00:00", daySummary(s, date.toString(), now, zone))
+    }
+
+    @Test fun `024 con llovizna por debajo de 1 mm en la lista no sale sin lluvia en 10 dias`() {
+        val drizzle = snap(day = { i, d -> if (i == 2) d.copy(precipSumMm = 0.4) else d })
+        assertEquals(listOf(SummaryLine(SummaryIcon.RAIN, "Puede caer algo de lluvia el jueves")), lines(drizzle))
+        val likely = snap(day = { i, d -> if (i == 1) d.copy(precipProbabilityMax = 60) else d })
+        assertEquals(listOf("Puede caer algo de lluvia mañana"), texts(likely))
+        // Por debajo de lo que enseña la lista (19 %, 0,04 mm), sigue sin lluvia.
+        val faint = snap(day = { i, d -> if (i == 4) d.copy(precipProbabilityMax = 19, precipSumMm = 0.04) else d })
+        assertEquals(listOf("Sin lluvia en los próximos 10 días"), texts(faint))
+    }
+
+    @Test fun `024 si la lluvia de hoy ya paso dice sin mas lluvia`() {
+        val s = snap(day = { i, d -> if (i == 0) d.copy(precipSumMm = 2.0, precipProbabilityMax = 70) else d })
+        assertEquals(listOf("Sin más lluvia en los próximos 10 días"), texts(s))
+    }
+
+    @Test fun `024 con un 40 por ciento esta tarde no dice sin mas lluvia`() {
+        val s = snap(
+            day = { i, d -> if (i == 0) d.copy(precipSumMm = 2.0, precipProbabilityMax = 70) else d },
+            hour = { t, h -> if (t.isAt(today, 20..20)) h.copy(precipProbability = 40) else h },
+        )
+        assertEquals(listOf(SummaryLine(SummaryIcon.RAIN, "Puede caer algo de lluvia hoy")), lines(s))
+        // La llovizna de esta mañana, ya pasada, no cuenta.
+        val past = snap(
+            day = { i, d -> if (i == 0) d.copy(precipSumMm = 2.0, precipProbabilityMax = 70) else d },
+            hour = { t, h -> if (t.isAt(today, 6..8)) h.copy(precipProbability = 60, precipMm = 0.1) else h },
+        )
+        assertEquals(listOf("Sin más lluvia en los próximos 10 días"), texts(past))
+    }
+
+    @Test fun `024 la helada a las 08 30 es de esta manana`() {
+        val morning = TestData.at(2025, 6, 10, 8, 30)
+        val s = snap(morning) { t, h -> if (t.isAt(today, 8..9)) h.copy(temperatureC = -1.2) else h }
+        assertEquals("Helada esta mañana: -1°", texts(s, morning).first())
+        val dawn = TestData.at(2025, 6, 10, 5, 30)
+        val early = snap(dawn) { t, h -> if (t.isAt(today, 6..7)) h.copy(temperatureC = -1.2) else h }
+        assertEquals("Helada esta noche: -1°", texts(early, dawn).first())
     }
 }

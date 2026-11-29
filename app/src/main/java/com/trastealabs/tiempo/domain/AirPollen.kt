@@ -62,9 +62,12 @@ fun airCause(hour: AirHour): AirCause? {
 
 /** H6. La cifra de la hora de ahora. */
 data class AirNow(val aqi: Int, val level: AirLevel, val cause: AirCause?) {
-    /** "Calidad del aire: razonablemente buena, índice 35. Por el ozono." (sin la causa si es null). */
+    /**
+     * "Calidad del aire ahora: razonablemente buena, índice 35. Por el ozono." (sin la causa si es null). 024: «ahora»,
+     * porque la hoja da de cada día su peor hora y puede decir otro nivel.
+     */
     fun spoken(): String =
-        "Calidad del aire: ${level.label.lowercase()}, índice $aqi." + (cause?.let { " ${it.label}." } ?: "")
+        "Calidad del aire ahora: ${level.label.lowercase()}, índice $aqi." + (cause?.let { " ${it.label}." } ?: "")
 }
 
 /**
@@ -129,22 +132,53 @@ fun pollenDays(snapshot: WeatherSnapshot, now: Long): List<PollenDay> {
     }
 }
 
-/** H8. Los tipos de hoy que llegan a «bajo», olivo primero. */
-data class PollenToday(val types: List<Pair<PollenType, PollenLevel>>) {
-    /** "Polen hoy: olivo alto, gramíneas moderado." */
-    fun spoken(): String =
-        "Polen hoy: " + types.joinToString(", ") { (type, level) -> "${type.label.lowercase()} ${level.label.lowercase()}" } + "."
+/**
+ * H8. Los tipos de hoy que llegan a «bajo», olivo primero. 024: si hoy no llega ninguno (o hoy no está completo) pero otro
+ * día de la hoja sí, [types] va vacía y [next] dice cuál es el primero ([nextLabel]: «Mañana», «El jueves») y con qué.
+ */
+data class PollenToday(
+    val types: List<Pair<PollenType, PollenLevel>>,
+    val next: PollenNext? = null,
+    /** false si hoy no está completo (no se sabe): la ficha no dice «nada». */
+    val todayKnown: Boolean = true,
+) {
+    /** "Polen hoy: olivo alto, gramíneas moderado." o "Polen hoy: nada. Mañana: olivo bajo." */
+    fun spoken(): String = if (types.isNotEmpty()) {
+        "Polen hoy: " + types.levels() + "."
+    } else {
+        (if (todayKnown) "Polen hoy: nada. " else "Polen: ") + "${next?.label}: ${next?.types?.levels()}."
+    }
 }
 
+/** El primer día de la hoja con polen, si hoy no llega a «bajo». */
+data class PollenNext(val date: String, val label: String, val types: List<Pair<PollenType, PollenLevel>>)
+
+/** "olivo alto, gramíneas moderado". */
+fun List<Pair<PollenType, PollenLevel>>.levels(): String =
+    joinToString(", ") { (type, level) -> "${type.label.lowercase()} ${level.label.lowercase()}" }
+
+private val weekdayNames = listOf("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+
+/** "Mañana" o "El jueves" (los días de la hoja son hoy y los 3 siguientes: no se repite el nombre). */
+internal fun nextDayLabel(date: LocalDate, today: LocalDate): String =
+    if (date == today.plusDays(1)) "Mañana" else "El " + weekdayNames[date.dayOfWeek.value - 1]
+
+private fun PollenDay.present(): List<Pair<PollenType, PollenLevel>> =
+    listOf(PollenType.OLIVE to olive, PollenType.GRASS to grass).filter { it.second != PollenLevel.NONE }
+
 /**
- * H8. Sale del primer día de [pollenDays] si es hoy, así la ficha y la hoja dicen siempre lo mismo. null si ningún
- * tipo llega a «bajo» o si hoy no está completo.
+ * H8. Sale de [pollenDays], así la ficha y la hoja dicen siempre lo mismo. 024: la ficha sale si **algún** día de la hoja
+ * llega a «bajo», no solo hoy (la hoja ya enseñaba esos días); null si ninguno.
  */
 fun pollenToday(snapshot: WeatherSnapshot, now: Long): PollenToday? {
-    val today = Instant.ofEpochSecond(now).atZone(ZoneId.of(snapshot.zoneId)).toLocalDate().toString()
-    val day = pollenDays(snapshot, now).firstOrNull()?.takeIf { it.date == today } ?: return null
-    val types = listOf(PollenType.OLIVE to day.olive, PollenType.GRASS to day.grass).filter { it.second != PollenLevel.NONE }
-    return if (types.isEmpty()) null else PollenToday(types)
+    val todayDate = Instant.ofEpochSecond(now).atZone(ZoneId.of(snapshot.zoneId)).toLocalDate()
+    val days = pollenDays(snapshot, now)
+    val today = days.firstOrNull()?.takeIf { it.date == todayDate.toString() }
+    val types = today?.present().orEmpty()
+    if (types.isNotEmpty()) return PollenToday(types)
+    val later = days.firstOrNull { it.date > todayDate.toString() && it.present().isNotEmpty() } ?: return null
+    val next = PollenNext(later.date, nextDayLabel(LocalDate.parse(later.date), todayDate), later.present())
+    return PollenToday(emptyList(), next, todayKnown = today != null)
 }
 
 private const val HOUR_S = 3600L

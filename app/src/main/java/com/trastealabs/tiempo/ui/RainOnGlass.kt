@@ -104,10 +104,16 @@ private fun DrawScope.drawWet(wet: WetGlass, clip: Path) {
 
 /**
  * La lluvia contra el cristal de una tarjeta (H8b): sin lluvia en [effects], nada. Gotas fijas (012 P6: ni gotas que
- * escurren ni salpicaduras, nada pide fotogramas). Va encima de lo de dentro de la tarjeta. [seed] distingue unas
- * tarjetas de otras.
+ * escurren ni salpicaduras, nada pide fotogramas). Va encima de lo de dentro de la tarjeta; con [overContent] en
+ * false (024: la tarjeta con avisos), debajo, para que las gotas no tapen el aviso. [seed] distingue unas tarjetas de
+ * otras.
  */
-fun Modifier.rainOnGlass(effects: SkyEffects, seed: Int, shape: Shape = RoundedCornerShape(CORNER_DP.dp)): Modifier {
+fun Modifier.rainOnGlass(
+    effects: SkyEffects,
+    seed: Int,
+    shape: Shape = RoundedCornerShape(CORNER_DP.dp),
+    overContent: Boolean = true,
+): Modifier {
     if (effects.rain == 0f) return this
     val storm = effects.rain > 1f
     return this
@@ -115,8 +121,13 @@ fun Modifier.rainOnGlass(effects: SkyEffects, seed: Int, shape: Shape = RoundedC
             val wet = WetGlass(size.width / density, size.height / density, storm, seed)
             val clip = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
             onDrawWithContent {
-                drawContent()
-                drawWet(wet, clip)
+                if (overContent) {
+                    drawContent()
+                    drawWet(wet, clip)
+                } else {
+                    drawWet(wet, clip)
+                    drawContent()
+                }
             }
         }
         .graphicsLayer()
@@ -129,7 +140,7 @@ val LocalGlassRain: ProvidableCompositionLocal<GlassRain?> = compositionLocalOf 
 
 /** [rainOnGlass] con la lluvia de [LocalGlassRain]; sin ella, nada. */
 @Composable
-fun Modifier.rainOnGlass(seed: Int, shape: Shape = RoundedCornerShape(CORNER_DP.dp)): Modifier {
+fun Modifier.rainOnGlass(seed: Int, shape: Shape = RoundedCornerShape(CORNER_DP.dp), overContent: Boolean = true): Modifier {
     val rain = LocalGlassRain.current ?: return this
-    return rainOnGlass(rain.effects, seed, shape)
+    return rainOnGlass(rain.effects, seed, shape, overContent)
 }

@@ -205,7 +205,7 @@ class GlassTopBarTest {
         rule.onNodeWithTag("glass_top_bar").assertIsDisplayed()
         rule.onAllNodesWithText("Sitios").onFirst().assertIsDisplayed()
         rule.onNode(hasContentDescription("Volver")).assertIsDisplayed()
-        rule.onNodeWithText("Editar").assertIsDisplayed()
+        rule.onNodeWithText("Borrar sitios").assertIsDisplayed()
     }
 
     @Test fun `Sitios con la letra al 200 - Sitios no se corta`() {
@@ -215,7 +215,7 @@ class GlassTopBarTest {
 
     @Test fun `Sitios con la letra al 200 - Editar sigue a la vista`() {
         showPlaces(fontScale = 2f)
-        val edit = rule.onNodeWithText("Editar").fetchSemanticsNode().boundsInRoot
+        val edit = rule.onNodeWithText("Borrar sitios").fetchSemanticsNode().boundsInRoot
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         assertTrue("Editar $edit se sale de $root", edit.right <= root.right + 0.5f && edit.left >= root.left - 0.5f)
     }

@@ -350,12 +350,12 @@ class ScreenHostTest {
     @Test fun `atras con la lista en Editar sale de Editar y no de Sitios`() {
         showApp(initialPlaces = true)
         rule.waitForIdle()
-        rule.onNodeWithText("Editar").performClick()
+        rule.onNodeWithText("Borrar sitios").performClick()
         rule.waitForIdle()
         rule.runOnUiThread { dispatcher.onBackPressed() }
         rule.waitForIdle()
         rule.onNodeWithTag("places_screen").assertIsDisplayed()
-        rule.onNodeWithText("Editar").assertExists()
+        rule.onNodeWithText("Borrar sitios").assertExists()
     }
 
     @Test fun `tocar una postal mientras Sitios aun entra abre ese sitio sin saltos`() {

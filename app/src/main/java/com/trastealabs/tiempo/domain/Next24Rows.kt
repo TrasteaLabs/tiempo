@@ -31,7 +31,8 @@ private const val WIND_BLOCKS = 8
 /** Partes del día de la humedad: 4 de 6 horas. */
 private const val PART_H = 6
 private const val PARTS = 4
-private val partNames = listOf("Madrugada", "Mañana", "Tarde", "Noche")
+// 024: «Por la mañana», no «Mañana», que se confunde con el día de mañana.
+private val partNames = listOf("De madrugada", "Por la mañana", "Por la tarde", "Por la noche")
 
 /**
  * Las horas desde la de [now] (como `next24Hours`), agrupadas por fecha local y tramo de [size] horas en punto, en
@@ -40,8 +41,13 @@ private val partNames = listOf("Madrugada", "Mañana", "Tarde", "Noche")
  */
 private fun groups(hourly: List<HourPoint>, now: Long, zone: ZoneId, size: Int, count: Int): List<Pair<Pair<LocalDate, Int>, List<HourPoint>>> {
     val start = hourly.indexOfLast { it.time <= now }.coerceAtLeast(0)
+    return groupsOf(hourly.drop(start), zone, size, count)
+}
+
+/** [points] (ya en orden) agrupadas por fecha local y tramo de [size] horas en punto, hasta [count] grupos. */
+private fun groupsOf(points: List<HourPoint>, zone: ZoneId, size: Int, count: Int): List<Pair<Pair<LocalDate, Int>, List<HourPoint>>> {
     val result = mutableListOf<Pair<Pair<LocalDate, Int>, MutableList<HourPoint>>>()
-    for (point in hourly.drop(start)) {
+    for (point in points) {
         val local = Instant.ofEpochSecond(point.time).atZone(zone)
         val key = local.toLocalDate() to local.hour / size
         if (result.lastOrNull()?.first != key) {
@@ -64,28 +70,51 @@ private fun <T> MutableList<SheetRow>.addWithBreaks(groups: List<Pair<Pair<Local
     }
 }
 
+private fun windRow(label: String, hours: List<HourPoint>): SheetRow.Wind {
+    val strongest = hours.filter { it.windKmh != null }.maxByOrNull { it.windKmh!! }
+    return SheetRow.Wind(
+        label = label,
+        windKmh = strongest?.windKmh?.roundToInt(),
+        gustKmh = hours.mapNotNull { it.windGustsKmh }.maxOrNull()?.roundToInt(),
+        fromDeg = strongest?.windDirectionDeg,
+    )
+}
+
+private fun blockLabel(block: Int): String = (block * WIND_BLOCK_H).let { "%02d–%02d".format(it, it + WIND_BLOCK_H) }
+
+/** La hora en curso (time ≤ now < time + 1 h) está en [hours]. */
+private fun holdsNow(hours: List<HourPoint>, now: Long): Boolean = hours.any { it.time <= now && now < it.time + 3600 }
+
+private fun humidityRow(part: Int, hours: List<HourPoint>): SheetRow.Humidity? {
+    val values = hours.mapNotNull { it.humidityPct }
+    if (values.isEmpty()) return null
+    return SheetRow.Humidity(partNames[part], values.min(), values.max(), hours.mapNotNull { it.dewPointC }.maxOrNull())
+}
+
 /** El viento de la hoja: tramos de 3 horas desde el de [now], con la raya del día nuevo. */
 fun windRows(hourly: List<HourPoint>, now: Long, zone: ZoneId): List<SheetRow> = buildList {
     addWithBreaks(groups(hourly, now, zone, WIND_BLOCK_H, WIND_BLOCKS)) { i, (_, block), hours ->
-        val strongest = hours.filter { it.windKmh != null }.maxByOrNull { it.windKmh!! }
-        val from = block * WIND_BLOCK_H
-        SheetRow.Wind(
-            label = if (i == 0) "Ahora" else "%02d–%02d".format(from, from + WIND_BLOCK_H),
-            windKmh = strongest?.windKmh?.roundToInt(),
-            gustKmh = hours.mapNotNull { it.windGustsKmh }.maxOrNull()?.roundToInt(),
-            fromDeg = strongest?.windDirectionDeg,
-        )
+        windRow(if (i == 0) "Ahora" else blockLabel(block), hours)
     }
 }
 
 /** La humedad de la hoja: 4 partes del día desde la de [now]. Una parte sin ninguna humedad no sale. */
 fun humidityRows(hourly: List<HourPoint>, now: Long, zone: ZoneId): List<SheetRow> = buildList {
-    addWithBreaks(groups(hourly, now, zone, PART_H, PARTS)) { _, (_, part), hours ->
-        val values = hours.mapNotNull { it.humidityPct }
-        if (values.isEmpty()) return@addWithBreaks null
-        SheetRow.Humidity(partNames[part], values.min(), values.max(), hours.mapNotNull { it.dewPointC }.maxOrNull())
-    }
+    addWithBreaks(groups(hourly, now, zone, PART_H, PARTS)) { _, (_, part), hours -> humidityRow(part, hours) }
 }
+
+/**
+ * 024: el viento de un día ([date], en hora local) para la hoja que se abre desde la ventana del día: sus tramos de 3 horas
+ * de las 00 a las 24, sin raya de día nuevo. «Ahora» solo en el tramo de la hora en curso, si cae en ese día.
+ */
+fun windRowsOfDay(hourly: List<HourPoint>, date: String, now: Long, zone: ZoneId): List<SheetRow> =
+    groupsOf(hoursOfDay(hourly, date, zone), zone, WIND_BLOCK_H, Int.MAX_VALUE).map { (key, hours) ->
+        windRow(if (holdsNow(hours, now)) "Ahora" else blockLabel(key.second), hours)
+    }
+
+/** 024: la humedad de un día ([date]) por sus cuatro partes, de la madrugada a la noche. Una parte sin humedad no sale. */
+fun humidityRowsOfDay(hourly: List<HourPoint>, date: String, zone: ZoneId): List<SheetRow> =
+    groupsOf(hoursOfDay(hourly, date, zone), zone, PART_H, Int.MAX_VALUE).mapNotNull { (key, hours) -> humidityRow(key.second, hours) }
 
 /** La racha (o, sin ella, el viento) más fuerte de los tramos, hacia arriba a la decena; como poco, 10. */
 fun windScaleKmh(rows: List<SheetRow>): Int {

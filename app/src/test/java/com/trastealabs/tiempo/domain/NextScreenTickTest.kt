@@ -23,27 +23,36 @@ class NextScreenTickTest {
         return base.copy(daily = daily)
     }
 
-    @Test fun `el que llegue antes de amanecer, anochecer, luna y medianoche`() {
+    @Test fun `el que llegue antes de amanecer, anochecer, luna, medianoche y la hora en punto`() {
         val s = snapshot()
-        assertEquals(at(2026, 11, 3, 14, 50), nextScreenTick(at(2026, 11, 3, 12, 0), madrid, s))   // puesta de la luna
-        assertEquals(at(2026, 11, 3, 18, 21), nextScreenTick(at(2026, 11, 3, 14, 50), madrid, s))  // anochecer
-        assertEquals(at(2026, 11, 4, 0, 0), nextScreenTick(at(2026, 11, 3, 18, 21), madrid, s))    // medianoche
-        assertEquals(at(2026, 11, 4, 2, 45), nextScreenTick(at(2026, 11, 4, 0, 0), madrid, s))     // salida de la luna
-        assertEquals(at(2026, 11, 4, 7, 58), nextScreenTick(at(2026, 11, 4, 2, 45), madrid, s))    // amanecer
+        assertEquals(at(2026, 11, 3, 14, 50), nextScreenTick(at(2026, 11, 3, 14, 20), madrid, s))  // puesta de la luna
+        assertEquals(at(2026, 11, 3, 18, 21), nextScreenTick(at(2026, 11, 3, 18, 5), madrid, s))   // anochecer
+        assertEquals(at(2026, 11, 4, 0, 0), nextScreenTick(at(2026, 11, 3, 23, 30), madrid, s))    // medianoche
+        assertEquals(at(2026, 11, 4, 2, 45), nextScreenTick(at(2026, 11, 4, 2, 20), madrid, s))    // salida de la luna
+        assertEquals(at(2026, 11, 4, 7, 58), nextScreenTick(at(2026, 11, 4, 7, 30), madrid, s))    // amanecer
+    }
+
+    // 024: sin ningún otro instante, la pantalla cambia igual en cada hora en punto («Ahora» y las horas pasadas).
+    @Test fun `024 entre dos instantes late en la hora en punto`() {
+        val s = snapshot()
+        assertEquals(at(2026, 11, 3, 13, 0), nextScreenTick(at(2026, 11, 3, 12, 0), madrid, s))
+        assertEquals(at(2026, 11, 3, 15, 0), nextScreenTick(at(2026, 11, 3, 14, 50), madrid, s))
+        assertEquals(at(2026, 11, 3, 19, 0), nextScreenTick(at(2026, 11, 3, 18, 21), madrid, s))
     }
 
     @Test fun `siempre despues de now, aunque now caiga justo en un evento`() {
         val s = snapshot()
         assertEquals(at(2026, 11, 3, 18, 21), nextScreenTick(at(2026, 11, 3, 18, 21) - 1, madrid, s))
-        assertEquals(at(2026, 11, 4, 0, 0), nextScreenTick(at(2026, 11, 3, 18, 21), madrid, s))
+        assertEquals(at(2026, 11, 3, 19, 0), nextScreenTick(at(2026, 11, 3, 18, 21), madrid, s))
+        assertEquals(at(2026, 11, 3, 20, 0), nextScreenTick(at(2026, 11, 3, 19, 0), madrid, s))
     }
 
     @Test fun `la medianoche del movil y la de la prevision cuentan las dos`() {
         val s = snapshot()
         // El móvil en Canarias: su medianoche es la 01:00 de Madrid, pero la de la previsión llega antes.
-        assertEquals(at(2026, 11, 4, 0, 0), nextScreenTick(at(2026, 11, 3, 18, 30), ZoneId.of("Atlantic/Canary"), s))
-        // El móvil en Atenas: su medianoche es a las 23:00 de Madrid.
-        assertEquals(at(2026, 11, 3, 23, 0), nextScreenTick(at(2026, 11, 3, 18, 30), ZoneId.of("Europe/Athens"), s))
+        assertEquals(at(2026, 11, 4, 0, 0), nextScreenTick(at(2026, 11, 3, 23, 30), ZoneId.of("Atlantic/Canary"), s))
+        // El móvil en la India: su medianoche es a las 19:30 de Madrid, antes de la hora en punto.
+        assertEquals(at(2026, 11, 3, 19, 30), nextScreenTick(at(2026, 11, 3, 19, 10), ZoneId.of("Asia/Kolkata"), s))
     }
 
     /** Aire por horas desde las 00:00 del 3-nov, [count] horas. */
@@ -62,16 +71,16 @@ class NextScreenTickTest {
     }
 
     @Test fun `con el aire acabado, como antes`() {
-        // Aire solo hasta las 05:00: a las 12:00 manda la puesta de la luna
-        assertEquals(at(2026, 11, 3, 14, 50), nextScreenTick(at(2026, 11, 3, 12, 0), madrid, withAir(6)))
+        // Aire solo hasta las 05:00: a las 14:20 manda la puesta de la luna
+        assertEquals(at(2026, 11, 3, 14, 50), nextScreenTick(at(2026, 11, 3, 14, 20), madrid, withAir(6)))
     }
 
     @Test fun `sin snapshot, la medianoche del movil`() {
         assertEquals(at(2026, 11, 4, 0, 0), nextScreenTick(at(2026, 11, 3, 18, 30), madrid, null))
     }
 
-    @Test fun `con datos de antes (sin luna ni sol), medianoche`() {
+    @Test fun `con datos de antes (sin luna ni sol), la hora en punto`() {
         val old = TestData.snapshot(at(2026, 11, 3, 12, 0))
-        assertEquals(at(2026, 11, 4, 0, 0), nextScreenTick(at(2026, 11, 3, 12, 0), madrid, old))
+        assertEquals(at(2026, 11, 3, 13, 0), nextScreenTick(at(2026, 11, 3, 12, 0), madrid, old))
     }
 }

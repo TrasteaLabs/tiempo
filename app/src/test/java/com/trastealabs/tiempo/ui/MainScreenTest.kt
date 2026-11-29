@@ -32,6 +32,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertHasClickAction
 import com.trastealabs.tiempo.domain.AirHour
 import com.trastealabs.tiempo.domain.AirQuality
 import com.trastealabs.tiempo.domain.ApiUsage
@@ -130,7 +131,7 @@ class MainScreenTest {
         headerNode("12°").assertIsDisplayed()
         // 009 (H11): la línea de datos de la cabecera sin tarjeta junta máxima, mínima y sensación.
         rule.onNodeWithText("Máx 18° · Mín 9° · Sensación 10°").assertIsDisplayed()
-        rule.onNodeWithText("3 °C más frío que ayer a esta hora").assertIsDisplayed()
+        rule.onNodeWithText("3° menos que ayer").assertIsDisplayed()
         rule.onNodeWithText("Martes, 10 de junio · 10:20").assertIsDisplayed()
         rule.onNodeWithText("Buscando dónde estás…").assertDoesNotExist()
     }
@@ -238,8 +239,8 @@ class MainScreenTest {
     @Test fun `sin dato de ayer no sale la frase (H2)`() {
         show(content(yesterdayTempC = null))
         rule.onNodeWithText("Villa Ejemplo").assertIsDisplayed()
-        rule.onNodeWithText("3 °C más frío que ayer a esta hora").assertDoesNotExist()
-        rule.onNodeWithText("Igual que ayer a esta hora").assertDoesNotExist()
+        rule.onNodeWithText("3° menos que ayer").assertDoesNotExist()
+        rule.onNodeWithText("Igual que ayer").assertDoesNotExist()
     }
 
     @Test fun `sin conexion se ve lo guardado con la antiguedad del dato (H13)`() {
@@ -303,7 +304,7 @@ class MainScreenTest {
         val shown = hourly.filter { it.time >= TestData.at(2025, 6, 10, 10, 0) }.take(24).count { (it.precipProbability ?: 0) >= 20 }
         assertEquals(shown, hours.count { "% de lluvia" in texts(it) })
         assertTrue(shown < 24)
-        rule.onAllNodesWithText("0%", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("0 %", useUnmergedTree = true).assertCountEquals(0)
         rule.onNodeWithTag("hours_dry").assertDoesNotExist()
     }
 
@@ -311,16 +312,31 @@ class MainScreenTest {
         val base = content()
         val hourly = base.snapshot.hourly.map { it.copy(precipProbability = if (it.precipProbability == null) null else 10, precipMm = 0.0) }
         show(base.copy(snapshot = base.snapshot.copy(hourly = hourly)))
-        rule.onNodeWithTag("hours_dry").assertTextEquals("Sin lluvia en las próximas 24 h")
+        // 024: la tarjeta se toca entera y junta lo que no es una hora; la frase sigue en el árbol sin juntar.
+        rule.onNodeWithTag("hours_dry", useUnmergedTree = true).assertTextEquals("Sin lluvia en las próximas 24 h")
         rule.onAllNodesWithText("Sin lluvia en las próximas 24 h").assertCountEquals(1)
-        rule.onAllNodesWithText("10%", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("10 %", useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag("hour").fetchSemanticsNodes().forEach { assertTrue(texts(it), "lluvia" !in texts(it)) }
     }
 
-    @Test fun `con datos de otra hora, Ahora se queda con la prevision horaria`() {
+    // 024: sin lluvia, la tarjeta de 24 h no guarda el sitio de las barras (antes, media tarjeta vacía bajo la línea).
+    @Test fun `sin lluvia en 24 h las horas son mas bajas`() {
+        val base = content()
+        val state = androidx.compose.runtime.mutableStateOf<UiState>(base)
+        rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
+        val wet = rule.onAllNodesWithTag("hour").fetchSemanticsNodes().first().size.height
+        val dryHours = base.snapshot.hourly.map { it.copy(precipProbability = 0, precipMm = 0.0) }
+        rule.runOnIdle { state.value = base.copy(snapshot = base.snapshot.copy(hourly = dryHours)) }
+        rule.onNodeWithTag("hours_dry", useUnmergedTree = true).assertExists()
+        val low = rule.onAllNodesWithTag("hour").fetchSemanticsNodes().first().size.height
+        assertTrue("$low < $wet", low < wet - 20)
+    }
+
+    // 024: «Ahora» dice siempre la cifra grande, también con datos de otra hora (antes, la previsión de esa hora).
+    @Test fun `con datos de otra hora, Ahora sigue diciendo la cifra de la cabecera`() {
         show(content(fetchedAt = TestData.at(2025, 6, 10, 8, 15), offline = true))
         val first = rule.onAllNodesWithTag("hour").fetchSemanticsNodes().first()
-        assertTrue(texts(first), texts(first).startsWith("Ahora, 10 grados"))
+        assertTrue(texts(first), texts(first).startsWith("Ahora, 12 grados"))
     }
 
     @Test fun `tocar una fila abre la ventana del dia sobre la principal y cerrar la quita (009, H13)`() {
@@ -381,7 +397,7 @@ class MainScreenTest {
         days.forEachIndexed { i, node ->
             val t = texts(node)
             assertTrue(t, t.contains("${18 + i}°") && t.contains("${9 + i}°"))
-            assertTrue(t, t.contains("30%") && t.contains("1,5 mm"))
+            assertTrue(t, t.contains("30 %") && t.contains("1,5 mm"))
             assertTrue(t, t.contains("Nublado"))   // icono con su descripción (código 3)
         }
     }
@@ -513,7 +529,7 @@ class MainScreenTest {
         rule.onNodeWithTag("warning_sheet").assertIsDisplayed()
         rule.onNodeWithText("Llanura de Ejemplo").assertIsDisplayed()
         rule.onNodeWithText("martes 10 jun, de 16:00 a 22:00").assertIsDisplayed()
-        rule.onNodeWithText("40%-70%").assertIsDisplayed()
+        rule.onNodeWithText("40–70 %").assertIsDisplayed()  // 024: el porcentaje de AEMET, en la forma de la app
         rule.onNodeWithText("Tormentas con granizo y rachas muy fuertes.").assertIsDisplayed()
         // La hoja se desliza si no cabe (la ventana de Robolectric es pequeña).
         rule.onNodeWithText("Evite zonas inundables.").performScrollTo().assertIsDisplayed()
@@ -541,7 +557,7 @@ class MainScreenTest {
             headerTop("12°"),
             sky,
             top("Máx 18° · Mín 9° · Sensación 10°"),
-            top("3 °C más frío que ayer a esta hora"),
+            top("3° menos que ayer"),
             top("Resumen"),
             top("Aviso naranja · tormentas"),
             top("Lluvia mañana"),
@@ -723,6 +739,19 @@ class MainScreenTest {
         rule.onNodeWithText("modelos", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
+    // 024: el anillo solo parecía cargar; la píldora lleva su nivel escrito (más ancha que el anillo de 32 dp) y TalkBack
+    // lo dice una vez.
+    @Test fun `la pildora de fiabilidad lleva su nivel escrito y se lee una vez`() {
+        show(withReliability())
+        val width = rule.onNodeWithTag("reliability_pill", useUnmergedTree = true).fetchSemanticsNode().size.width
+        val density = rule.density.density
+        assertTrue("$width px", width / density > 40f)  // el anillo solo medía 32
+        assertEquals(1, rule.onAllNodes(hasContentDescription("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
+            .fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(hasText("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
+            .fetchSemanticsNodes().size)
+    }
+
     @Test fun `con fiabilidad sale el anillo en el panel y en cada dia con su texto de TalkBack (H3)`() {
         show(withReliability())
         pill("Fiabilidad muy alta").assertIsDisplayed()
@@ -772,15 +801,16 @@ class MainScreenTest {
         rule.onNodeWithTag("wind_card").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Viento").assertIsDisplayed()
         rule.onNodeWithText("12 km/h").assertIsDisplayed()
-        rule.onNodeWithText("Suroeste · rachas 45").assertIsDisplayed()
+        rule.onNodeWithText("Del suroeste · rachas 45 km/h").assertIsDisplayed()
         rule.onNodeWithTag("humidity_card").assertIsDisplayed()
         rule.onNodeWithText("Humedad").assertIsDisplayed()
         rule.onNodeWithText("68 %").assertIsDisplayed()
         rule.onNodeWithText("Rocío 10°").assertIsDisplayed()
         rule.onNodeWithTag("sun_card").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Sol").assertIsDisplayed()
-        rule.onNodeWithText("06:44 – 21:43").assertIsDisplayed()
-        rule.onNodeWithText("14 h 59 min de luz · 1 min más que ayer").assertIsDisplayed()
+        // 024: la ficha del sol se lee como una frase (como la luna); los textos siguen en el árbol sin juntar.
+        rule.onNodeWithText("Sol", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("06:44 – 21:43", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("14 h 59 min de luz · 1 min más que ayer", useUnmergedTree = true).assertIsDisplayed()
 
         // Orden (H4): 10 días, viento y humedad en la misma fila, sol debajo y el pie al final.
         val days = top("Próximos 10 días")
@@ -831,8 +861,31 @@ class MainScreenTest {
     @Test fun `de dia sigue la ficha del sol (H7)`() {
         show(moonContent(TestData.at(2026, 11, 3, 12, 0)))
         rule.onNodeWithTag("sun_card").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("07:58 – 18:21").assertIsDisplayed()
+        rule.onNodeWithText("07:58 – 18:21", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("moon_card").assertDoesNotExist()
+    }
+
+    @Test fun `024 la ficha del sol se lee como una frase y conserva su clic`() {
+        show(withCards())
+        rule.onNode(hasTestTag("sun_card") and hasContentDescription("Sol, 06:44 – 21:43, 14 h 59 min de luz · 1 min más que ayer"))
+            .assertExists()
+        assertEquals("Abre el día de hoy", rule.onNodeWithTag("sun_card").fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+    }
+
+    @Test fun `024 los titulos de las fichas y tarjetas de la principal son encabezados`() {
+        show(withCards())
+        val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        for (title in listOf("Resumen", "Viento", "Humedad", "Sol", "Próximos 10 días")) {
+            rule.onNode(hasText(title) and heading, useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test fun `024 viento y humedad cuando se tocan son botones y no encabezados`() {
+        show(withHourlyData())
+        for (tag in listOf("wind_card", "humidity_card")) {
+            val node = rule.onNodeWithTag(tag).assertHasClickAction().fetchSemanticsNode()
+            assertFalse(tag, node.config.contains(SemanticsProperties.Heading))
+        }
     }
 
     @Test fun `de noche con datos de antes sigue la ficha del sol de antes (caso limite)`() {
@@ -887,10 +940,10 @@ class MainScreenTest {
         rule.onNodeWithText("Próximas 24 horas por partes del día", substring = true).assertExists()
         val rows = sheetRows().map(::texts)
         assertEquals(4, rows.size)
-        assertTrue(rows[0], rows[0].startsWith("Mañana") && rows[0].contains("40–41 %") && rows[0].contains("11°"))
-        assertTrue(rows[1], rows[1].startsWith("Tarde") && rows[1].contains("42–47 %"))
-        assertTrue(rows[2], rows[2].startsWith("Noche") && rows[2].contains("48–53 %"))
-        assertTrue(rows[3], rows[3].startsWith("Madrugada") && rows[3].contains("30–35 %"))
+        assertTrue(rows[0], rows[0].startsWith("Por la mañana") && rows[0].contains("40–41 %") && rows[0].contains("11°"))
+        assertTrue(rows[1], rows[1].startsWith("Por la tarde") && rows[1].contains("42–47 %"))
+        assertTrue(rows[2], rows[2].startsWith("Por la noche") && rows[2].contains("48–53 %"))
+        assertTrue(rows[3], rows[3].startsWith("De madrugada") && rows[3].contains("30–35 %"))
         rule.onNodeWithText("Miércoles, 11 de junio").assertExists()
     }
 
@@ -954,6 +1007,81 @@ class MainScreenTest {
         rule.onNodeWithTag("hourly_sheet").assertDoesNotExist()
     }
 
+    // ---------- 024: todo lo que parece tocable hace algo ----------
+
+    @Test fun `024 tocar la tarjeta de 24 horas abre el dia de hoy y lleva la senal`() {
+        show(content())
+        rule.onNode(hasTestTag("tap_hint") and hasAnyAncestor(hasTestTag("next24_card")), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("next24_card").performScrollTo().performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, 20f)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        rule.onNodeWithTag("day_page_2025-06-10").assertExists()
+    }
+
+    @Test fun `024 tocar una hora pasada la medianoche abre manana`() {
+        show(content())
+        // Son las 10:20: la columna 14 es la de las 00:00 del 11 de junio.
+        val hour = rule.onAllNodesWithTag("hour")[14]
+        assertTrue(texts(hour.fetchSemanticsNode()), texts(hour.fetchSemanticsNode()).startsWith("00:00"))
+        // Primero la tarjeta (desplazamiento vertical) y luego la hora (el de lado): uno solo no mueve los dos.
+        rule.onNodeWithTag("next24_card").performScrollTo()
+        hour.performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        rule.onNodeWithTag("day_page_2025-06-11").assertExists()
+    }
+
+    @Test fun `024 cada hora dice a TalkBack que abre su dia`() {
+        show(content())
+        val node = rule.onAllNodesWithTag("hour")[3].fetchSemanticsNode()
+        assertEquals("Abre ese día", node.config[SemanticsActions.OnClick].label)
+    }
+
+    @Test fun `024 tocar el sol abre el dia de hoy`() {
+        show(withCards())
+        rule.onNode(hasTestTag("tap_hint") and hasAnyAncestor(hasTestTag("sun_card")), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("sun_card").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_page_2025-06-10").assertExists()
+    }
+
+    @Test fun `024 viento y humedad sin nada que abrir van sin senal y con algo que abrir la llevan`() {
+        show(withCards())
+        listOf("wind_card", "humidity_card").forEach {
+            rule.onNode(hasTestTag("tap_hint") and hasAnyAncestor(hasTestTag(it)), useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    @Test fun `024 con algo que abrir viento y humedad llevan la senal`() {
+        show(withHourlyData())
+        listOf("wind_card", "humidity_card").forEach {
+            rule.onNode(hasTestTag("tap_hint") and hasAnyAncestor(hasTestTag(it)), useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test fun `024 en el dia, viento y humedad abren su hoja con las horas de ese dia`() {
+        show(withHourlyData())
+        rule.onAllNodesWithTag("day")[1].performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(hasTestTag("day_wind") and hasAnyAncestor(hasTestTag("day_page_2025-06-11"))).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("hourly_sheet").assertExists()
+        rule.onNodeWithText("Miércoles, 11 de junio, de 3 en 3", substring = true).assertExists()
+        val rows = sheetRows().map(::texts)
+        // El día entero, de 00 a 24, y sin «Ahora» (no es hoy).
+        assertEquals(8, rows.size)
+        assertTrue(rows[0], rows[0].startsWith("00–03"))
+        assertTrue(rows.none { it.startsWith("Ahora") })
+        pressSystemBack(rule)
+        rule.waitForIdle()
+        rule.onNodeWithTag("hourly_sheet").assertDoesNotExist()
+        rule.onNodeWithTag("day_window").assertExists()
+        rule.onNode(hasTestTag("day_humidity") and hasAnyAncestor(hasTestTag("day_page_2025-06-11"))).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Miércoles, 11 de junio, por partes del día", substring = true).assertExists()
+        assertEquals(listOf("De madrugada", "Por la mañana", "Por la tarde", "Por la noche"), sheetRows().map { Regex("""^\D+""").find(texts(it))!!.value.trim() })
+    }
+
     @Test fun `la demo abre la hoja de viento`() {
         rule.setContent { MainScreen(withHourlyData(), {}, {}, {}, initialHourlySheet = HourlySheetKind.WIND) }
         rule.waitForIdle()
@@ -966,7 +1094,7 @@ class MainScreenTest {
         val snapshot = Json { ignoreUnknownKeys = true }.decodeFromString(StoredState.serializer(), json).snapshot!!
         show(UiState.Content(snapshot = snapshot, now = snapshot.fetchedAt, offline = false, refreshing = false))
         rule.onNodeWithText("Villa Ejemplo").assertIsDisplayed()
-        rule.onNodeWithText("Próximos 10 días").assertExists()
+        rule.onNodeWithText("Próximos ", substring = true).assertExists()  // 024: con los días que traiga
         rule.onNodeWithText("Datos del tiempo de Open-Meteo.com", substring = true).assertExists()
         rule.onNodeWithTag("wind_card").assertDoesNotExist()
         rule.onNodeWithTag("humidity_card").assertDoesNotExist()
@@ -1014,10 +1142,19 @@ class MainScreenTest {
         rule.waitForIdle()
     }
 
-    @Test fun `la pildora Ajustes abre el consumo de Open-Meteo y nada mas (H11)`() {
+    /** 024: el consumo está en «Datos técnicos», que se abre desde «Widget y refrescos». */
+    private fun openTech() {
+        rule.onNodeWithTag("refresh_line_card").performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun `la pildora Ajustes abre Ajustes y Widget y refrescos el consumo de Open-Meteo (H11, 024)`() {
         show(withUsage())
         openSettings()
         rule.onNodeWithTag("settings_screen").assertIsDisplayed()
+        rule.onAllNodesWithText("Consumo de Open-Meteo", ignoreCase = true).assertCountEquals(0)
+        openTech()
+        rule.onNodeWithTag("tech_screen").assertIsDisplayed()
         rule.onNodeWithText("Consumo de Open-Meteo", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText("Hoy", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText("214 llamadas").assertIsDisplayed()
@@ -1026,14 +1163,47 @@ class MainScreenTest {
         rule.onNodeWithText("1.046 llamadas").assertIsDisplayed()
         rule.onNodeWithText("de 300.000 · 0,3 % · vuelve a 0 el día 1").assertIsDisplayed()
         rule.onNodeWithText("Estimación de esta app", substring = true).performScrollTo().assertIsDisplayed()
-        // Una sola sección: ni la previsión ni otros ajustes.
+        // Una sola tarjeta de consumo, y la previsión fuera.
         rule.onNodeWithTag("main_scroll").assertDoesNotExist()
         rule.onAllNodesWithTag("settings_section").assertCountEquals(1)
+    }
+
+    // 024: atrás desde «Datos técnicos» vuelve a Ajustes; otro atrás, a la principal.
+    @Test fun `atras desde Datos tecnicos vuelve a Ajustes y otro atras a la principal`() {
+        lateinit var back: OnBackPressedDispatcher
+        rule.setContent {
+            back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            MainScreen(withUsage(), {}, {}, {}, phoneZone = TestData.zone)
+        }
+        openSettings()
+        openTech()
+        rule.onNodeWithTag("tech_screen").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("tech_screen").assertCountEquals(0)
+        rule.onNodeWithTag("settings_screen").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("settings_screen").assertDoesNotExist()
+        rule.onNodeWithTag("main_scroll").assertExists()
+    }
+
+    // 024: sin datos (sin permiso, buscando, sin red) también se llega a Ajustes, con el panel que le pasa la app.
+    @Test fun `sin permiso tambien se abre Ajustes desde el mensaje`() {
+        val panel = SettingsPanel(usage = withUsage().usage, now = now)
+        rule.setContent { MainScreen(UiState.NeedsPermission, {}, {}, {}, phoneZone = TestData.zone, settings = panel) }
+        rule.onNodeWithTag("message_settings").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("settings_screen").assertIsDisplayed()
+        rule.onNodeWithText("Parte de la mañana").assertExists()
+        openTech()
+        rule.onNodeWithText("214 llamadas").assertExists()
     }
 
     @Test fun `tras reinstalar Ajustes sale con 0 de 10_000 y 0 de 300_000`() {
         show(content())
         openSettings()
+        openTech()
         rule.onAllNodesWithText("0 llamadas").assertCountEquals(2)
         rule.onNodeWithText("de 10.000 · 0 % · vuelve a 0 a medianoche").assertIsDisplayed()
     }
@@ -1118,19 +1288,19 @@ class MainScreenTest {
     @Test fun `la ficha del aire dice nivel, cifra y causa (H6)`() {
         show(withAir())
         airCard().assertIsDisplayed()
-        assertEquals("Calidad del aire: razonablemente buena, índice 35. Por el ozono.", description("air_card"))
+        assertEquals("Calidad del aire ahora: razonablemente buena, índice 35. Por el ozono.", description("air_card"))
     }
 
     @Test fun `con aire bueno la ficha va sin causa (H5)`() {
         show(withAir(nowAqi = 16, worst = listOf(18, 23, 16, 19)))
         airCard().assertIsDisplayed()
-        assertEquals("Calidad del aire: buena, índice 16.", description("air_card"))
+        assertEquals("Calidad del aire ahora: buena, índice 16.", description("air_card"))
     }
 
     @Test fun `con 134 y calima la ficha dice extremadamente desfavorable y polvo del Sahara (indice muy alto)`() {
         show(withAir(nowAqi = 134, worst = listOf(134, 112, 81, 55), cause = "dust"))
         airCard().assertIsDisplayed()
-        assertEquals("Calidad del aire: extremadamente desfavorable, índice 134. Por polvo del Sáhara.", description("air_card"))
+        assertEquals("Calidad del aire ahora: extremadamente desfavorable, índice 134. Por polvo del Sáhara.", description("air_card"))
     }
 
     @Test fun `sin aire guardado no sale ninguna de las dos fichas (datos de antes)`() {
@@ -1188,7 +1358,8 @@ class MainScreenTest {
         rule.onNodeWithText("Hoy y los 3 días siguientes · índice europeo de calidad del aire").assertExists()
         val days = sheetDays("air_sheet").map(::texts)
         assertEquals(4, days.size)
-        listOf("Hoy" to 42, "Mañana" to 38, "Jue 12" to 45, "Vie 13" to 31).forEachIndexed { i, (label, aqi) ->
+        // 024: los días como en la lista de 10 días: «Hoy», «Mié», «Jue», «Vie».
+        listOf("Hoy" to 42, "Mié" to 38, "Jue" to 45, "Vie" to 31).forEachIndexed { i, (label, aqi) ->
             assertTrue(days[i], days[i].startsWith(label) && days[i].contains("índice $aqi"))
         }
         assertTrue(days[0], days[0].contains("Regular"))
@@ -1211,8 +1382,8 @@ class MainScreenTest {
         rule.onNodeWithText("Hoy y los 3 días siguientes · olivo y gramíneas").assertExists()
         val olive = sheetDays("pollen_sheet", "pollen_block_olive").map(::texts)
         val grass = sheetDays("pollen_sheet", "pollen_block_grass").map(::texts)
-        assertEquals(listOf("Hoy Alto", "Mañana Moderado", "Jue 12 Bajo", "Vie 13 Nada"), olive)
-        assertEquals(listOf("Hoy Moderado", "Mañana Alto", "Jue 12 Nada", "Vie 13 Bajo"), grass)
+        assertEquals(listOf("Hoy Alto", "Mié Moderado", "Jue Bajo", "Vie Nada"), olive)
+        assertEquals(listOf("Hoy Moderado", "Mié Alto", "Jue Nada", "Vie Bajo"), grass)
         rule.onNodeWithText("Red Española de Aerobiología", substring = true).assertExists()
     }
 
@@ -1283,11 +1454,6 @@ class MainScreenTest {
         // Solo hasta las 12 de hoy: hay cifra de ahora, pero ningún día completo.
         show(withAir(hours = 12))
         airCard().assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
-    }
-
-    @Test fun `el pie cita CAMS`() {
-        show(withAir())
-        rule.onNodeWithText("Aire y polen: CAMS (Copernicus), vía Open-Meteo", substring = true).assertExists()
     }
 
     @Test fun `la demo abre la hoja del aire`() {
@@ -1622,12 +1788,24 @@ class MainScreenTest {
         }
     }
 
-    @Test fun `el pie acaba en Luna NASA (H12)`() {
-        show(content())
-        rule.onNodeWithText("Datos del tiempo de Open-Meteo.com", substring = true).performScrollTo()
-            .assert(SemanticsMatcher("acaba en · Luna: NASA") { node ->
-                node.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().any { it.text.endsWith("· Luna: NASA") }
-            })
+    // 024: el pie es una línea corta, entera es el enlace a Open-Meteo (48 dp) y los créditos completos van a Acerca de.
+    @Test fun `el pie es corto y entero abre Open-Meteo`() {
+        val opened = mutableListOf<String>()
+        val handler = object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) { opened += uri }
+        }
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides handler) {
+                MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone)
+            }
+        }
+        val footer = rule.onNodeWithTag("footer").performScrollTo()
+        footer.assert(hasText("Datos del tiempo de Open-Meteo.com · Avisos: AEMET"))
+        rule.onNodeWithText("Luna: NASA", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("GeoNames", substring = true).assertDoesNotExist()
+        footer.assertTouchAtLeast48()
+        footer.performClick()
+        assertEquals(listOf("https://open-meteo.com/"), opened)
     }
 
     // ---------- 018 P4 · la pregunta ----------
@@ -1660,15 +1838,17 @@ class MainScreenTest {
         rule.onNodeWithTag("ask_sheet").assertDoesNotExist()
     }
 
-    @Test fun `con clave y sin frases ni avisos la tarjeta sale con la pildora`() {
+    // 024: una tarjeta «Resumen» con solo la píldora parecía rota: sin frases ni avisos, la píldora va sola, fuera.
+    @Test fun `con clave y sin frases ni avisos la pildora va sola, sin tarjeta`() {
         val base = content()
         val old = base.copy(snapshot = base.snapshot.copy(hourly = emptyList()), ask = AskEntry.Open)
         assertTrue(com.trastealabs.tiempo.domain.summaryLines(old.snapshot, old.now, TestData.zone).isEmpty())
         show(old)
-        rule.onNodeWithTag("summary_card").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("ask_pill").assertIsDisplayed()
-        // Sin la píldora, esa misma tarjeta no sale.
-        rule.runOnUiThread { }
+        rule.onNodeWithTag("summary_card").assertDoesNotExist()
+        // La píldora lleva la etiqueta de fuera («ask_alone») y abre la pregunta como siempre.
+        rule.onNodeWithTag("ask_alone").performScrollTo().assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("ask_sheet").assertExists()
     }
 
     @Test fun `sin clave y sin frases ni avisos no hay tarjeta`() {

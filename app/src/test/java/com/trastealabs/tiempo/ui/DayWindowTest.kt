@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -253,7 +254,40 @@ class DayWindowTest {
         rule.onNodeWithText("Viernes, 13 de junio").assertIsDisplayed()
         rule.onAllNodesWithTag("day_chip")[3].assertIsSelected()
         assertTrue(texts(rule.onAllNodesWithTag("day_chip")[0].fetchSemanticsNode()).startsWith("Hoy"))
-        assertTrue(texts(rule.onAllNodesWithTag("day_chip")[1].fetchSemanticsNode()), texts(rule.onAllNodesWithTag("day_chip")[1].fetchSemanticsNode()) == "X 11")
+        assertTrue(texts(rule.onAllNodesWithTag("day_chip")[1].fetchSemanticsNode()), texts(rule.onAllNodesWithTag("day_chip")[1].fetchSemanticsNode()) == "X 11 Miércoles, 11 de junio")
+    }
+
+    @Test fun `024 cada pestana de dia lee el dia largo y conserva el papel de pestana y su estado`() {
+        show(content(), initialDayDate = "2025-06-10")
+        val chips = rule.onAllNodesWithTag("day_chip")
+        chips[1].assertContentDescriptionEquals("Miércoles, 11 de junio")
+        chips[3].assertContentDescriptionEquals("Viernes, 13 de junio")
+        chips[0].assertIsSelected()
+        for (i in 0..3) {
+            assertEquals(androidx.compose.ui.semantics.Role.Tab, chips[i].fetchSemanticsNode().config[SemanticsProperties.Role])
+        }
+    }
+
+    @Test fun `024 la pagina del dia lee titulos como encabezados, la maxima con su palabra y el cielo una vez`() {
+        show(content(reliability = reliability), initialDayDate = "2025-06-10")
+        val d = "2025-06-10"
+        val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        for (title in listOf("Resumen del día", "Hora a hora", "Viento y humedad", "Sol y luna", "Modelos")) {
+            inPage(d, hasText(title) and heading).assertExists()
+        }
+        inPage(d, hasText("18°") and hasContentDescription("Máxima 18°")).assertExists()
+        // «Nublado» lo dice el texto; el icono de al lado no lo repite.
+        val inPanel = hasAnyAncestor(hasTestTag("day_panel"))
+        rule.onAllNodes(hasContentDescription("Nublado") and inPanel and page(d), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodes(hasText("Nublado") and inPanel and page(d), useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test fun `024 viento y humedad del dia se leen cada uno como una frase y conservan su clic`() {
+        show(content(), initialDayDate = "2025-06-10")
+        val d = "2025-06-10"
+        inPage(d, hasTestTag("day_wind_humidity")).performScrollTo()
+        inPage(d, hasTestTag("day_wind") and hasContentDescription("Viento: 22 km/h. Del suroeste · máximo a las 17:00. Rachas 41 km/h")).assertExists()
+        inPage(d, hasTestTag("day_humidity") and hasContentDescription("Humedad: 55–93 %")).assertExists()
     }
 
     @Test fun `la demo abre el dia n`() {
@@ -286,11 +320,13 @@ class DayWindowTest {
 
         inPage(d, hasTestTag("day_wind_humidity")).performScrollTo()
         inPage(d, hasText("Viento y humedad")).assertIsDisplayed()
-        inPage(d, hasText("22 km/h")).assertIsDisplayed()
-        inPage(d, hasText("Suroeste · 17:00")).assertIsDisplayed()
-        inPage(d, hasText("Rachas de 41")).assertIsDisplayed()
-        inPage(d, hasTestTag("wind_arrow")).assertExists()
-        inPage(d, hasText("55–93 %")).assertIsDisplayed()
+        // 024: cada columna se lee como una frase y la flecha está en el árbol sin juntar; los textos, también.
+        inPage(d, hasContentDescription("Viento: 22 km/h. Del suroeste · máximo a las 17:00. Rachas 41 km/h")).assertIsDisplayed()
+        rule.onNode(hasText("22 km/h") and page(d), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("Del suroeste · máximo a las 17:00") and page(d), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("Rachas 41 km/h") and page(d), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasTestTag("wind_arrow") and page(d), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("55–93 %") and page(d), useUnmergedTree = true).assertIsDisplayed()
 
         inPage(d, hasTestTag("day_models")).performScrollTo()
         inPage(d, hasText("Modelos")).assertIsDisplayed()
@@ -335,18 +371,18 @@ class DayWindowTest {
         inPage(d, hasTestTag("day_line")).assertExists()
         inPage(d, hasText("06:44 – 21:43")).assertIsDisplayed()
         inPage(d, hasText("14 h 59 min de luz")).assertIsDisplayed()
-        inPage(d, hasText("Sale 01:44 · se pone 15:12")).assertIsDisplayed()
+        inPage(d, hasText("Sale a las 01:44 · se pone a las 15:12")).assertIsDisplayed()
         inPage(d, hasText("Menguante · 23 %")).assertIsDisplayed()
     }
 
     @Test fun `un dia en que la luna no sale lo dice (caso limite)`() {
         show(content(), initialDayDate = "2025-06-11")
-        inPage("2025-06-11", hasText("No sale este día · se pone 18:39")).assertExists()
+        inPage("2025-06-11", hasText("No sale este día · se pone a las 18:39")).assertExists()
     }
 
     @Test fun `si la luna se pone antes de salir, en el orden del dia`() {
         show(content(), initialDayDate = "2025-06-12")
-        inPage("2025-06-12", hasText("Se pone 10:29 · sale 19:52")).assertExists()
+        inPage("2025-06-12", hasText("Se pone a las 10:29 · sale a las 19:52")).assertExists()
     }
 
     @Test fun `en hoy Ahora va marcado y las horas pasadas atenuadas`() {
@@ -370,7 +406,8 @@ class DayWindowTest {
     @Test fun `la nota del cambio de hora solo sale esos dos dias`() {
         val autumn = TestData.at(2026, 10, 24, 12, 0)
         show(content(now = autumn), initialDayDate = "2026-10-25")
-        inPage("2026-10-25", hasText("Esta noche se atrasa la hora: las 02 salen dos veces")).assertExists()
+        // 024: visto desde otro día, «de madrugada»; no «esta noche», que no lo es.
+        inPage("2026-10-25", hasText("De madrugada se atrasa la hora: las 02 salen dos veces")).assertExists()
         assertEquals(25, rule.onAllNodes(hasTestTag("hour") and page("2026-10-25")).fetchSemanticsNodes().size)
         inPage("2026-10-24", hasTestTag("day_dst_note")).assertDoesNotExist()
         inPage("2026-10-26", hasTestTag("day_dst_note")).assertDoesNotExist()
@@ -379,7 +416,7 @@ class DayWindowTest {
     @Test fun `al adelantar la hora la nota dice de las 01 a las 03`() {
         val spring = TestData.at(2027, 3, 27, 12, 0)
         show(content(now = spring), initialDayDate = "2027-03-28")
-        inPage("2027-03-28", hasText("Esta noche se adelanta la hora: de las 01 se pasa a las 03")).assertExists()
+        inPage("2027-03-28", hasText("De madrugada se adelanta la hora: de las 01 se pasa a las 03")).assertExists()
         assertEquals(23, rule.onAllNodes(hasTestTag("hour") and page("2027-03-28")).fetchSemanticsNodes().size)
     }
 
@@ -419,8 +456,8 @@ class DayWindowTest {
         inPage(d, hasTestTag("day_models")).performScrollTo()
         inPage(d, hasText("Fiabilidad media") and hasAnyAncestor(hasTestTag("day_models"))).assertIsDisplayed()
         inPage(d, hasTestTag("model_board")).assertExists()
-        inPage(d, hasText("Lo que te enseño")).assertExists()
-        inPage(d, hasText("La previsión de siempre")).assertExists()
+        inPage(d, hasText("La previsión que ves")).assertExists()
+        inPage(d, hasText("La de la lista de 10 días")).assertExists()
         assertEquals(3, rule.onAllNodes(hasTestTag("model_card") and page(d)).fetchSemanticsNodes().size)
         listOf("Europeo", "Americano", "Canadiense").forEach { inPage(d, hasText(it)).assertExists() }
         listOf("Alemán", "Francés", "Británico").forEach { inPage(d, hasText(it)).assertDoesNotExist() }
@@ -711,5 +748,47 @@ class DayWindowTest {
         rule.waitForIdle()
         rule.onNodeWithTag("day_window").assertDoesNotExist()
         assertEquals(before, rule.onAllNodesWithTag("day")[3].fetchSemanticsNode().positionInRoot.y, 1f)
+    }
+
+    // ---------- 024: cifras y textos coherentes ----------
+
+    @Test fun `024 el dia del cambio, hoy, dice esta madrugada antes y lo cuenta en pasado despues`() {
+        show(content(now = TestData.at(2026, 10, 25, 1, 0)), initialDayDate = "2026-10-25")
+        inPage("2026-10-25", hasText("Esta madrugada se atrasa la hora: las 02 salen dos veces")).assertExists()
+    }
+
+    @Test fun `024 pasado el cambio, la nota de hoy va en pasado`() {
+        show(content(now = TestData.at(2026, 10, 25, 12, 0)), initialDayDate = "2026-10-25")
+        inPage("2026-10-25", hasText("Esta madrugada se ha atrasado la hora: las 02 salieron dos veces")).assertExists()
+    }
+
+    @Test fun `024 con poca probabilidad y sin mm la franja dice sin lluvia, como la lista`() {
+        val base = content()
+        val dry = base.copy(snapshot = base.snapshot.copy(daily = base.snapshot.daily.map { it.copy(precipProbabilityMax = 5, precipSumMm = 0.0) }))
+        show(dry, initialDayDate = "2025-06-11")
+        inPage("2025-06-11", hasText("Sin lluvia")).assertExists()
+        rule.onAllNodes(hasText("5 %", substring = true) and page("2025-06-11")).assertCountEquals(0)
+    }
+
+    @Test fun `024 la franja lleva el nombre guardado del sitio, el mismo que la principal`() {
+        show(content().copy(savedName = "Mi pueblo"), initialDayDate = "2025-06-11")
+        inPage("2025-06-11", hasText("Mañana · Mi pueblo")).assertExists()
+    }
+
+    /** La máxima diaria (18°) por debajo de la cifra de ahora (24,6): la cabecera dice 25 y la lista y el día, también. */
+    private fun warmNow(): UiState.Content {
+        val base = content()
+        return base.copy(snapshot = base.snapshot.copy(current = base.snapshot.current.copy(temperatureC = 24.6)))
+    }
+
+    @Test fun `024 hoy la maxima del dia no es menor que la cifra de ahora`() {
+        show(warmNow(), initialDayDate = "2025-06-10")
+        inPage("2025-06-10", hasText("25°") and hasContentDescription("Máxima 25°")).assertIsDisplayed()
+    }
+
+    @Test fun `024 hoy la fila de la lista dice la misma maxima que la cabecera`() {
+        show(warmNow())
+        assertTrue(texts(dayRow(0).fetchSemanticsNode()), texts(dayRow(0).fetchSemanticsNode()).contains("25°"))
+        rule.onNode(hasText("Máx 25°", substring = true)).assertExists()
     }
 }

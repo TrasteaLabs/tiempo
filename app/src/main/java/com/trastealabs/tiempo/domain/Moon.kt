@@ -121,7 +121,8 @@ private fun phrase(e: MoonEvent, zone: ZoneId, capital: Boolean): String {
 /**
  * H8. Siguiente instante (> [now]) en que la pantalla cambia sin datos nuevos: la medianoche del móvil y la de la
  * previsión, cualquier amanecer, anochecer, salida o puesta de la luna del snapshot y, desde la 005, la siguiente
- * hora del aire guardado (la cifra de la ficha es la de la hora de ahora, H6). Sin snapshot, medianoche.
+ * hora del aire guardado (la cifra de la ficha es la de la hora de ahora, H6). Sin snapshot, medianoche. 024: y cada
+ * hora en punto de la previsión: la columna «Ahora» y las horas pasadas cambian aunque no haya ningún otro instante.
  */
 fun nextScreenTick(now: Long, phoneZone: ZoneId, snapshot: WeatherSnapshot?): Long {
     val phoneMidnight = now + secondsToNextMidnight(now, phoneZone)
@@ -131,7 +132,9 @@ fun nextScreenTick(now: Long, phoneZone: ZoneId, snapshot: WeatherSnapshot?): Lo
         listOfNotNull(it.sunrise, it.sunset, it.moonrise, it.moonset)
     }
     val nextAirHour = snapshot.air?.hours?.filter { it.time > now }?.minOfOrNull { it.time }
-    return (events.filter { it > now } + listOfNotNull(nextAirHour) + phoneMidnight + forecastMidnight).min()
+    val nextHour = Instant.ofEpochSecond(now).atZone(ZoneId.of(snapshot.zoneId))
+        .truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1).toEpochSecond()
+    return (events.filter { it > now } + listOfNotNull(nextAirHour) + phoneMidnight + forecastMidnight + nextHour).min()
 }
 
 /** 007, H12. La fase de hoy para dibujar la luna; sin dato (datos de antes), llena (0,5). */

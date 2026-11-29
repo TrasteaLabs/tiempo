@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,20 +62,21 @@ fun SummaryCard(
     /** El nombre del sitio que sale en la píldora. */
     askPlace: String = "",
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(28.dp)
     Column(
         modifier
             .testTag("summary_card")
             .fillMaxWidth()
             .translucent(shape)
-            .rainOnGlass(8, shape)
+            // 024: con avisos, las gotas van por debajo: encima tapaban el texto del aviso.
+            .rainOnGlass(8, shape, overContent = warnings.isEmpty())
             .padding(top = 12.dp, bottom = 8.dp),
     ) {
         Text(
             text = stringResource(R.string.summary_title),
             color = Color.White,
             style = sceneText(SectionTitle),
-            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 6.dp),
+            modifier = Modifier.semantics { heading() }.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 6.dp),
         )
         if (warnings.isNotEmpty()) {
             Column(Modifier.padding(horizontal = 8.dp).padding(top = 2.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
