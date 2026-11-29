@@ -222,7 +222,9 @@ fun daySummary(snapshot: WeatherSnapshot, date: String, now: Long, zone: ZoneId)
             val first = hours.indexOf(wet.first())
             val last = hours.indexOf(wet.last())
             val gaps = last - first + 1 > wet.size
-            "$noun ${if (gaps) "a ratos " else ""}de ${hhmm(wet.first().time, zone)} a ${hhmm(wet.last().time + HOUR, zone)}"
+            // 024: lo que acaba con el día dice «a medianoche», no «de 01:00 a 00:00».
+            val end = hhmm(wet.last().time + HOUR, zone).let { if (it == "00:00") "medianoche" else it }
+            "$noun ${if (gaps) "a ratos " else ""}de ${hhmm(wet.first().time, zone)} a $end"
         }
     }
     // El día entero, con la cifra de la lista; el resto de hoy, lo que suman sus horas.

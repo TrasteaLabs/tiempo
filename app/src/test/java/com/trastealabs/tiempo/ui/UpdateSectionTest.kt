@@ -93,6 +93,20 @@ class UpdateSectionTest {
         assertEquals(listOf<UpdateAction>(UpdateAction.Retry), actions)
     }
 
+    // 024: sin `digest` no se baja nada; no se dice que el fichero bajado estaba mal ni se ofrece repetir lo mismo.
+    @Test fun `una version sin digest lo dice sin volver a intentarlo`() {
+        show(base.copy(available = release, download = DownloadState.Failed(ApkProblem.DIGEST)))
+        rule.onNodeWithText("GitHub no da con qué comprobar esta versión", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("El fichero bajado", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag("update_retry").assertDoesNotExist()
+    }
+
+    @Test fun `un digest que no cuadra sigue diciendo que el fichero no vale`() {
+        show(base.copy(available = release.copy(sha256 = "ab".repeat(32)), download = DownloadState.Failed(ApkProblem.DIGEST)))
+        rule.onNodeWithText("El fichero bajado", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("update_retry").assertExists()
+    }
+
     @Test fun `sin permiso de instalar explica que hacer`() {
         show(base.copy(available = release, download = DownloadState.NeedsPermission(File("x.apk"))))
         rule.onNodeWithTag("update_permission").assertIsDisplayed()

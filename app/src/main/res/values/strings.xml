@@ -168,6 +168,7 @@
     <string name="update_permission">Android pide permiso para que Tiempo instale apps. Actívalo en la pantalla que se ha abierto, vuelve aquí y pulsa «Instalar».</string>
     <string name="update_installing">Confirma la instalación en la ventana de Android. Tus sitios y ajustes se quedan como están.</string>
     <string name="update_download_failed">No se ha podido bajar entera. Comprueba la conexión y vuelve a intentarlo.</string>
+    <string name="update_no_digest">GitHub no da con qué comprobar esta versión, así que no se baja. Saldrá la siguiente.</string>
     <string name="update_invalid">El fichero bajado no es el que tenía que ser y se ha borrado. No se ha instalado nada.</string>
     <string name="update_install_failed">Android no ha podido instalarla.</string>
     <string name="update_retry">Volver a intentarlo</string>

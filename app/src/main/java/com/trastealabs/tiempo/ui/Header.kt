@@ -260,18 +260,29 @@ private const val CHEVRON = "chevron"
 
 private val VeilInk = Color(0xFF0A1028)
 
-/** Píldora redonda con el anillo de hoy (diseño B): 32 dp. Sin clic propio: tocarla es tocar el panel (004). */
+/**
+ * Píldora con el anillo de hoy y su nivel escrito (024: el anillo solo, de rayas, parecía un indicador de carga). Sin
+ * clic propio: tocarla es tocar el panel (004). TalkBack lee el nivel una vez, del anillo.
+ */
 @Composable
 private fun ReliabilityPill(level: ReliabilityLevel) {
-    Box(
+    Row(
         Modifier
             .testTag("reliability_pill")
-            .size(32.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.17f)),
-        contentAlignment = Alignment.Center,
+            .background(Color.White.copy(alpha = 0.17f))
+            .padding(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ReliabilityIcon(level, size = 20.dp)
+        ReliabilityIcon(level, size = 18.dp)
+        Text(
+            text = reliabilityLabel(level),
+            color = Color.White,
+            style = CristalType.bodySmall,
+            maxLines = 1,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
     }
 }
 
@@ -293,7 +304,7 @@ private fun YesterdayPill(phrase: String, modifier: Modifier = Modifier) {
 
 /**
  * La frase la escribe `yesterdayPhrase` (024): «3° menos que ayer» lleva la flecha que baja y «3° más que ayer», la que
- * sube. «Igual que ayer» va sin icono: el círculo de rayas de antes parecía un indicador de carga.
+ * sube. «Igual que ayer» va sin icono.
  */
 @DrawableRes
 internal fun trendIcon(phrase: String): Int? = when {

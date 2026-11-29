@@ -267,7 +267,11 @@ private fun Available(release: AppRelease, download: DownloadState, onUpdate: (U
             Hint(stringResource(R.string.update_installing), "update_installing")
             GlassButton(stringResource(R.string.update_install), { onUpdate(UpdateAction.Install) }, Modifier.testTag("update_install"))
         }
-        is DownloadState.Failed -> {
+        // 024: una versión sin `digest` de GitHub ni se baja (no hay con qué comprobarla): decirlo así, sin «Volver a
+        // intentarlo», que daría lo mismo. Antes salía «El fichero bajado no es…» sin haber bajado nada.
+        is DownloadState.Failed -> if (download.problem == ApkProblem.DIGEST && release.sha256 == null) {
+            Problem(stringResource(R.string.update_no_digest), "update_error")
+        } else {
             Problem(stringResource(if (download.problem == ApkProblem.DOWNLOAD) R.string.update_download_failed else R.string.update_invalid), "update_error")
             WhiteButton(stringResource(R.string.update_retry), { onUpdate(UpdateAction.Retry) }, Modifier.testTag("update_retry"))
         }

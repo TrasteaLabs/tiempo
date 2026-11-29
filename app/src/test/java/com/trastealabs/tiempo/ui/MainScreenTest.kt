@@ -738,6 +738,19 @@ class MainScreenTest {
         rule.onNodeWithText("modelos", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
+    // 024: el anillo solo parecía cargar; la píldora lleva su nivel escrito (más ancha que el anillo de 32 dp) y TalkBack
+    // lo dice una vez.
+    @Test fun `la pildora de fiabilidad lleva su nivel escrito y se lee una vez`() {
+        show(withReliability())
+        val width = rule.onNodeWithTag("reliability_pill", useUnmergedTree = true).fetchSemanticsNode().size.width
+        val density = rule.density.density
+        assertTrue("$width px", width / density > 40f)  // el anillo solo medía 32
+        assertEquals(1, rule.onAllNodes(hasContentDescription("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
+            .fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(hasText("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
+            .fetchSemanticsNodes().size)
+    }
+
     @Test fun `con fiabilidad sale el anillo en el panel y en cada dia con su texto de TalkBack (H3)`() {
         show(withReliability())
         pill("Fiabilidad muy alta").assertIsDisplayed()

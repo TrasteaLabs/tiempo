@@ -247,6 +247,13 @@ class SummaryTest {
         assertEquals("Lluvia a ratos de 06:00 a 22:00 · 3 mm", daySummary(s, date.toString(), now, zone))
     }
 
+    // 024: la lluvia que llega hasta la última hora acaba «a medianoche», no «a 00:00».
+    @Test fun `resumen con lluvia hasta el final del dia dice medianoche`() {
+        val date = today.plusDays(2)
+        val s = snap(day = { i, d -> if (i == 2) d.copy(precipSumMm = 3.0) else d }) { t, h -> if (t.isAt(date, 6..6) || t.isAt(date, 23..23)) h.copy(precipMm = 1.5) else h }
+        assertEquals("Lluvia a ratos de 06:00 a medianoche · 3 mm", daySummary(s, date.toString(), now, zone))
+    }
+
     @Test fun `resumen de manana con lluvia todo el dia`() {
         val s = snap(day = { i, d -> if (i == 1) d.copy(precipSumMm = 24.0, precipProbabilityMax = 90) else d }) { t, h ->
             if (t.toLocalDate() == tomorrow) h.copy(precipMm = 1.0, weatherCode = 63) else h
