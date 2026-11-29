@@ -571,3 +571,44 @@ fun demoWarnings(count: Int, long: Boolean, now: Long): List<Warning> {
         w("demo-o", WarningLevel.ORANGE, "tormentas", now + 4 * 3600, 6),
     ).take(count.coerceIn(0, 3))
 }
+
+/**
+ * 025: la lluvia de las próximas horas de `--es rain <tipo>`, encima de la escena: `none` (24 h secas), `later` (llueve de
+ * dentro de 6 h a dentro de 9 h), `now` (llueve ahora y para dentro de 3 h), `allday` (las 24 h), `chance` (40 % sin
+ * milímetros) y `full` (100 % y 4 mm por hora dentro de 2 h, 3 h). Recalcula la lluvia de los días con sus horas.
+ */
+fun demoRain(state: StoredState, kind: String?, now: Long): StoredState {
+    val snapshot = state.snapshot ?: return state
+    if (kind == null) return state
+    val zone = ZoneId.of(snapshot.zoneId)
+    val startHour = now - now.mod(3600L)
+    fun wet(at: Long): Pair<Int, Double>? {
+        val h = (at - startHour) / 3600
+        return when (kind) {
+            "later" -> if (h in 6..8) 80 to 1.2 else null
+            "now" -> if (h in 0..2) 90 to 1.5 else null
+            "allday" -> if (h in 0..23) 85 to 0.8 else null
+            "chance" -> if (h in 4..7) 40 to 0.0 else null
+            "full" -> if (h in 2..4) 100 to 4.0 else null
+            else -> null
+        }
+    }
+    val hourly = snapshot.hourly.map { hour ->
+        val ahead = (hour.time - startHour) / 3600
+        if (ahead !in 0..23) return@map hour
+        when (val w = wet(hour.time)) {
+            null -> hour.copy(precipProbability = 0, precipMm = 0.0, weatherCode = if (hour.weatherCode in 51..99) 3 else hour.weatherCode)
+            else -> hour.copy(precipProbability = w.first, precipMm = w.second, weatherCode = if (w.second > 0) 61 else 3)
+        }
+    }
+    val daily = snapshot.daily.map { day ->
+        val ofDay = hourly.filter { Instant.ofEpochSecond(it.time).atZone(zone).toLocalDate().toString() == day.date }
+        if (ofDay.isEmpty()) day else day.copy(
+            precipSumMm = Math.round(ofDay.sumOf { it.precipMm } * 10) / 10.0,
+            precipProbabilityMax = ofDay.maxOf { it.precipProbability ?: 0 },
+        )
+    }
+    val nowWet = wet(startHour)?.second?.let { it > 0 } == true
+    val current = snapshot.current.copy(weatherCode = if (nowWet) 61 else if (snapshot.current.weatherCode in 51..99) 3 else snapshot.current.weatherCode)
+    return state.copy(snapshot = snapshot.copy(hourly = hourly, daily = daily, current = current))
+}
