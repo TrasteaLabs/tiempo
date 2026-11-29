@@ -37,8 +37,8 @@ private val TIME_LAS = Regex(
 )
 // 024: con su signo, «-3» o «−3» (el menos tipográfico): con una mínima de −3, un «3°» no cuadra. El guion pegado a
 // una cifra, una letra o un «%» («12-18», «40%-70%») no es signo, es un tramo. Tras un espacio (también el duro), «(»,
-// «/» o «« » sí lo es («8°/−3°»).
-private val NUMBER = Regex("""(?:(?<![^\s (/«])[-−])?\d+(?:[.,]\d+)?""")
+// «/» o «« » sí lo es («8°/−3°»), y tras «:» («mínimas:-6»).
+private val NUMBER = Regex("""(?:(?<![^\s (/«:])[-−])?\d+(?:[.,]\d+)?""")
 private val LINE_BREAKS = charArrayOf('\n', '\r', '\u0085', ' ', ' ')
 
 /** Cifras y horas que un texto puede nombrar. */
@@ -113,7 +113,8 @@ internal fun timesIn(s: String): List<String> = timeHits(s).map { it.value }
 /** Los números que no son parte de una hora, con su signo; `7`, `07` y `7,0` son el mismo, y `-0` es `0`. */
 internal fun numbersIn(s: String): List<String> {
     val chars = s.toCharArray()
-    timeHits(s).forEach { hit -> hit.range.forEach { chars[it] = ' ' } }
+    // Tapadas con «_», no con espacios: en «12:00-14 h» el guion sigue pegado a algo y no se lee como «−14».
+    timeHits(s).forEach { hit -> hit.range.forEach { chars[it] = '_' } }
     return NUMBER.findAll(String(chars)).map { normalized(it.value) }.toList()
 }
 

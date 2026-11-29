@@ -96,6 +96,10 @@ class ReportCheckTest {
         assertEquals(listOf("40", "70"), numbersIn("40%-70%"))
         assertEquals(listOf("-2", "-5"), numbersIn("entre -2 y (−5)"))
         assertEquals(listOf("0"), numbersIn("−0°"))
+        assertEquals(listOf("-6"), numbersIn("mínimas:-6 ºC"))
+        // Tras una hora, el guion es un tramo de horas, no un signo.
+        assertEquals(listOf("14"), numbersIn("de 12:00-14 h"))
+        assertEquals(listOf("9"), numbersIn("7:00-9"))
         assertEquals(listOf("8", "-3", "-3", "-1"), numbersIn("8°/−3°, «−3°» y −1°"))
     }
 
