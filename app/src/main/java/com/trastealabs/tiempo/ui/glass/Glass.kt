@@ -38,6 +38,7 @@ import com.trastealabs.tiempo.domain.SkyPhoto
 import com.trastealabs.tiempo.ui.scene.PHOTO_LOOKS
 import com.trastealabs.tiempo.ui.scene.LocalBackdrop
 import com.trastealabs.tiempo.ui.scene.LocalGlassTone
+import com.trastealabs.tiempo.ui.scene.screenTone
 
 /**
  * Tonos del cristal (diseño, «Componentes»): relleno de arriba abajo y difuminado (desviación típica,
@@ -58,32 +59,36 @@ class GlassTone(val top: Color, val bottom: Color, val blur: Dp, val shadow: Boo
         /** Uno por foto, hechos una vez: el mismo objeto cada vez (no recompone de más). */
         internal val byPhoto: Map<SkyPhoto, GlassTone> by lazy {
             SkyPhoto.entries.associateWith { photo ->
-                val tint = cardVeil(PHOTO_LOOKS.getValue(photo).glassTint)
-                GlassTone(
-                    PhotoInk.copy(alpha = tint - 0.06f),
-                    PhotoInk.copy(alpha = minOf(1f, tint + 0.06f)),
-                    18.dp,
-                    shadow = true,
-                )
+                val tint = PHOTO_LOOKS.getValue(photo).glassTint
+                if (tint < FROST_BELOW) {
+                    screenTone(FROST_INK)
+                } else {
+                    GlassTone(
+                        PhotoInk.copy(alpha = tint - 0.06f),
+                        PhotoInk.copy(alpha = minOf(1f, tint + 0.06f)),
+                        18.dp,
+                        shadow = true,
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * El velo de las tarjetas nunca baja de [MIN_CARD_VEIL] (024, retoque): con el que pedía solo el contraste, de noche y con
- * tormenta (0–0,10) las tarjetas casi no se veían. Las fotos de día piden más (0,34–0,62) y no cambian.
+ * Fotos oscuras (noche y tormenta, `glassTint` < [FROST_BELOW]): su velo de contraste era 0–0,10 y las tarjetas casi no se
+ * veían; un velo de tinta más fuerte tampoco, porque es del color del cielo (024, retoque). Llevan el cristal de Ajustes
+ * ([screenTone]): blanco sobre tinta [FROST_INK], un panel más claro que el cielo, como Álvaro ve bien en Ajustes.
  */
-internal const val MIN_CARD_VEIL = 0.36f
-
-internal fun cardVeil(glassTint: Float): Float = maxOf(MIN_CARD_VEIL, glassTint)
+internal const val FROST_BELOW = 0.30f
+internal const val FROST_INK = 0.55f
 
 /** La tinta del cristal velado de las fotos (`rgb(16,22,46)` de la maqueta). */
 private val PhotoInk = Color(16, 22, 46)
 
 /**
  * El cristal de las tarjetas sobre [photo] (009, H5): velado en tinta de `v − 0,06` arriba a `v + 0,06` abajo, como
- * `glassVars` de la maqueta, con `v` = [cardVeil] (el `glassTint` de la foto, como poco [MIN_CARD_VEIL]).
+ * `glassVars` de la maqueta, con `v` = `glassTint`; las fotos oscuras, con el cristal de Ajustes ([FROST_BELOW]).
  */
 fun GlassTone.Companion.forPhoto(photo: SkyPhoto): GlassTone = byPhoto.getValue(photo)
 
