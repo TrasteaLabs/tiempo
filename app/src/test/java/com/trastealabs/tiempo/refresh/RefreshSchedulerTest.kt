@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -75,6 +76,21 @@ class RefreshSchedulerTest {
             setOf(RefreshAlarmReceiver.ACTION_REFRESH, RefreshAlarmReceiver.ACTION_MIDNIGHT),
             scheduledActions(),
         )
+    }
+
+    @Test fun `la alarma de respaldo repinta los widgets aunque el refresco no pueda correr sin red (024)`() {
+        val repainted = CountDownLatch(1)
+        val before = RefreshAlarmReceiver.repaintWidgets
+        RefreshAlarmReceiver.repaintWidgets = { repainted.countDown() }
+        try {
+            RefreshAlarmReceiver().onReceive(context, Intent(RefreshAlarmReceiver.ACTION_REFRESH))
+            assertTrue(repainted.await(5, TimeUnit.SECONDS))
+            // Y el refresco sigue encolado, esperando a la red.
+            val infos = WorkManager.getInstance(context).getWorkInfosForUniqueWork(RefreshScheduler.ONE_TIME_WORK).get()
+            assertEquals(NetworkType.CONNECTED, infos.single().constraints.requiredNetworkType)
+        } finally {
+            RefreshAlarmReceiver.repaintWidgets = before
+        }
     }
 
     @Test fun `la alarma de respaldo encola un refresco unico`() {

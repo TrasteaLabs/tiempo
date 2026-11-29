@@ -36,6 +36,9 @@ class SavedPlacesRepository(
         data class Saved(val place: SavedPlace) : SaveResult
         data class AlreadySaved(val place: SavedPlace) : SaveResult
         data object Full : SaveResult
+
+        /** 024: la lista guardada no se pudo leer; no se guarda nada para no pisarla. */
+        data object Unavailable : SaveResult
     }
 
     suspend fun list(): List<SavedPlace> = store.read().places
@@ -46,7 +49,7 @@ class SavedPlacesRepository(
     internal suspend fun containsLocked(id: String): Boolean = list().any { it.id == id }
 
     suspend fun save(name: String, region: String, countryCode: String, position: LatLon): SaveResult = lock.withLock {
-        val current = store.read().places
+        val current = store.readOrNull()?.places ?: return SaveResult.Unavailable
         current.firstOrNull { it.sameSpot(name, countryCode, position) }?.let { return SaveResult.AlreadySaved(it) }
         if (current.size >= MAX_SAVED) return SaveResult.Full
         val savedAt = nowSeconds()
@@ -57,9 +60,9 @@ class SavedPlacesRepository(
         SaveResult.Saved(place)
     }
 
-    /** La quita de la lista y luego borra su carpeta (H7). */
-    suspend fun delete(id: String) = lock.withLock {
-        val current = store.read().places
+    /** La quita de la lista y luego borra su carpeta (H7). Con la lista sin leer (024), nada: ni la lista ni la carpeta. */
+    suspend fun delete(id: String): Unit = lock.withLock {
+        val current = store.readOrNull()?.places ?: return@withLock
         if (current.any { it.id == id }) store.write(SavedPlaces(current.filterNot { it.id == id }))
         stores.delete(id)
     }

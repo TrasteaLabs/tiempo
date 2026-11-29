@@ -50,7 +50,9 @@ class MorningWorkerTest {
     private val strings = MorningStrings(
         title = { min, max -> "Hoy $min° a $max°" },
         warning = { level, phenomenon -> "Aviso $level por $phenomenon" },
+        warningTomorrow = { level, phenomenon -> "Aviso $level por $phenomenon mañana" },
         dataAt = { time -> "Datos de las $time" },
+        dataFrom = { day, time -> "Datos $day, $time" },
     )
 
     private lateinit var settings: MorningSettings

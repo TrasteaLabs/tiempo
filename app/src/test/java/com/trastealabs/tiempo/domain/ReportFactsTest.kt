@@ -286,6 +286,42 @@ class ReportFactsTest {
         assertEquals(listOf("amarillo-id", "naranja-id"), f.basis.warningIds) // ordenados
     }
 
+    @Test fun `de la descripcion de AEMET solo van las cifras, nunca la zona (024)`() {
+        // Descripciones inventadas con el formato de los CAP de AEMET: cifra con su etiqueta y, a veces, dónde.
+        assertEquals(
+            "Rachas máximas: 80 km/h",
+            descriptionForModel("Rachas máximas: 80 km/h. Probables en cumbres y zonas expuestas de Sierra Inventada."),
+        )
+        assertEquals(
+            "Temperaturas máximas: 39 ºC",
+            descriptionForModel("Temperaturas máximas: 39 ºC. En la Vega Inventada y la Campiña de Prueba."),
+        )
+        assertEquals(
+            "Acumulación de precipitación en una hora: 20 mm. Acumulación de precipitación en doce horas: 60 mm",
+            descriptionForModel(
+                "Acumulación de precipitación en una hora: 20 mm. Acumulación de precipitación en doce horas: 60 mm. " +
+                    "Más probables en el Valle Inventado.",
+            ),
+        )
+        assertEquals("Altura de ola: 4-5 m", descriptionForModel("Altura de ola: 4-5 m. Mar combinada del noroeste en Costa Inventada."))
+        // Cifras bajo cero y etiquetas con cifra también van.
+        assertEquals("Temperaturas mínimas: -6 ºC", descriptionForModel("Temperaturas mínimas: -6 ºC. En la Paramera Inventada."))
+        assertEquals("Temperaturas mínimas: −6 ºC", descriptionForModel("Temperaturas mínimas: −6 ºC."))
+        assertEquals(
+            "Acumulación de precipitación en 12 horas: 60 mm",
+            descriptionForModel("Acumulación de precipitación en 12 horas: 60 mm. Más probables en el Valle Inventado."),
+        )
+        // Una etiqueta que ya nombra el sitio, o una frase sin cifras, no va.
+        assertEquals("", descriptionForModel("Viento del oeste en el litoral de Puerto Inventado: 70 km/h"))
+        assertEquals("", descriptionForModel("Tormentas con granizo en la Sierra Inventada."))
+        assertEquals("", descriptionForModel(""))
+
+        val w = warning().copy(description = "Rachas máximas: 80 km/h. Probables en Sierra Inventada.", areaName = "Sierra Inventada")
+        val sent = facts(reportSnap(now, warnings = listOf(w))).warnings.single()
+        assertEquals("Rachas máximas: 80 km/h", sent.description)
+        assertTrue("Inventada" !in sent.description)
+    }
+
     @Test fun `un aviso que acaba mañana lo dice`() {
         val w = warning(onset = now - 3600, expires = madridAt(2026, 11, 13, 8, 0))
         assertEquals("mañana 08:00", facts(reportSnap(now, warnings = listOf(w))).warnings[0].to)

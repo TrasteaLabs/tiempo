@@ -2,6 +2,7 @@ package com.trastealabs.tiempo.data
 
 import com.trastealabs.tiempo.domain.StoredState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -34,11 +35,12 @@ class SnapshotStore(private val file: File) {
         return cache.value ?: fromDisk
     }
 
+    /** Disco y memoria a la vez (024): cancelado a medias, el disco tendría lo nuevo y la memoria lo de antes. */
     suspend fun write(s: StoredState) {
-        withContext(Dispatchers.IO) {
+        withContext(NonCancellable + Dispatchers.IO) {
             AtomicFile.write(file, json.encodeToString(StoredState.serializer(), s))
+            cache.value = s
         }
-        cache.value = s
     }
 
     private suspend fun readFromDisk(): StoredState = withContext(Dispatchers.IO) {

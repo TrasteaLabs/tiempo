@@ -24,7 +24,9 @@ object MorningNotifier {
     fun strings(context: Context): MorningStrings = MorningStrings(
         title = { min, max -> context.getString(R.string.morning_title, min, max) },
         warning = { level, phenomenon -> context.getString(R.string.morning_warning, level, phenomenon) },
+        warningTomorrow = { level, phenomenon -> context.getString(R.string.morning_warning_tomorrow, level, phenomenon) },
         dataAt = { time -> context.getString(R.string.morning_data_at, time) },
+        dataFrom = { day, time -> context.getString(R.string.morning_data_from, day, time) },
     )
 
     /** ¿Se puede publicar? Falso sin el permiso (o con las notificaciones de la app apagadas en el sistema). */

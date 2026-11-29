@@ -77,6 +77,32 @@ class ReportCheckTest {
 
     // ---------- H7 ----------
 
+    @Test fun `el signo cuenta, con minima de -3 los 3 grados no valen y los -3 si (024)`() {
+        val f = factsOf(day(minC = -3, minAt = "07:00", maxC = 8, maxAt = "15:00"))
+        assertNull(check(reply("Hoy entre 3° a las 07:00 y 8° hacia las 15:00. Sin lluvia."), f)!!.today)
+        assertEquals(
+            "Hoy entre −3° a las 07:00 y 8° hacia las 15:00. Sin lluvia.",
+            check(reply("Hoy entre −3° a las 07:00 y 8° hacia las 15:00. Sin lluvia."), f)!!.today,
+        )
+        assertNotNull(check(reply("Hoy entre -3° a las 07:00 y 8° hacia las 15:00."), f)!!.today)
+        // Y al revés: con mínima de 3, un «−3°» tampoco.
+        val warm = factsOf(day(minC = 3, minAt = "07:00", maxC = 8, maxAt = "15:00"))
+        assertNull(check(reply("Hoy entre −3° a las 07:00 y 8° hacia las 15:00."), warm)!!.today)
+        assertNotNull(check(reply("Hoy entre 3° a las 07:00 y 8° hacia las 15:00."), warm)!!.today)
+    }
+
+    @Test fun `un guion entre cifras es un tramo, no un signo (024)`() {
+        assertEquals(listOf("12", "18"), numbersIn("de 12-18°"))
+        assertEquals(listOf("40", "70"), numbersIn("40%-70%"))
+        assertEquals(listOf("-2", "-5"), numbersIn("entre -2 y (−5)"))
+        assertEquals(listOf("0"), numbersIn("−0°"))
+        assertEquals(listOf("-6"), numbersIn("mínimas:-6 ºC"))
+        // Tras una hora, el guion es un tramo de horas, no un signo.
+        assertEquals(listOf("14"), numbersIn("de 12:00-14 h"))
+        assertEquals(listOf("9"), numbersIn("7:00-9"))
+        assertEquals(listOf("8", "-3", "-3", "-1"), numbersIn("8°/−3°, «−3°» y −1°"))
+    }
+
     @Test fun `una cifra que no existe descarta el hoy`() {
         val r = check(reply("Hoy entre 6° y 25° hacia las 16:00. Sin lluvia.", days = listOf("2026-11-12" to "Máxima de 19°.")), factsOf(day()))!!
         assertNull(r.today)

@@ -5,6 +5,9 @@ import com.trastealabs.tiempo.domain.SavedPlace
 import com.trastealabs.tiempo.domain.SavedPlaces
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -30,11 +33,50 @@ class SavedPlacesStoreTest {
         assertEquals(SavedPlaces(), SavedPlacesStore(tmp.newFolder().resolve("saved_places.json")).read())
     }
 
-    @Test fun `un fichero roto da la lista vacia`() = runTest {
+    @Test fun `un fichero roto se aparta y se sigue con la lista vacia (024)`() = runTest {
+        val dir = tmp.newFolder()
+        val file = dir.resolve("saved_places.json")
+        SavedPlacesStore(file).write(list)
+        val broken = file.readText().take(40)
+        file.writeText(broken)
+        val store = SavedPlacesStore(file)
+
+        assertEquals(SavedPlaces(), store.read())
+        assertEquals(broken, dir.resolve("saved_places.json.roto").readText())
+        store.write(SavedPlaces(listOf(list.places.first())))
+        assertEquals(1, SavedPlacesStore(file).read().places.size)
+    }
+
+    @Test fun `un fichero que el disco no deja leer no se pisa al escribir (024)`() = runTest {
+        val file = tmp.newFolder().resolve("saved_places.json")
+        file.mkdir() // una carpeta en su sitio: leerla falla como un fallo del disco
+        val store = SavedPlacesStore(file)
+
+        assertEquals(SavedPlaces(), store.read())
+        assertNull(store.readOrNull())
+        try {
+            store.write(SavedPlaces(listOf(list.places.first())))
+            fail("no debía escribir encima")
+        } catch (e: UnreadableSavedPlaces) {
+            // lo esperado
+        }
+        assertTrue(file.isDirectory)
+    }
+
+    @Test fun `un fallo al leer no se queda en memoria y la siguiente lectura vuelve al disco (024)`() = runTest {
         val file = tmp.newFolder().resolve("saved_places.json")
         SavedPlacesStore(file).write(list)
-        file.writeText(file.readText().take(40))
-        assertEquals(SavedPlaces(), SavedPlacesStore(file).read())
+        val good = file.readText()
+        file.delete()
+        file.mkdir()
+        val store = SavedPlacesStore(file)
+        assertNull(store.readOrNull())
+
+        file.delete()
+        file.writeText(good) // el disco vuelve a responder
+        assertEquals(list, store.read())
+        store.write(SavedPlaces(list.places + list.places.first().copy(id = "p3000")))
+        assertEquals(3, SavedPlacesStore(file).read().places.size)
     }
 
     @Test fun `escribir no deja ficheros temporales`() = runTest {

@@ -77,9 +77,9 @@ class WidgetFrameTest {
     }
 
     @Test fun `la etiqueta es la hora del dato, y sin conexion la nube tachada`() {
-        assertEquals(WidgetBadge.Updated("10:20"), frame().badge)
+        assertEquals(WidgetBadge.Updated(DataTime("10:20", "de las 10:20")), frame().badge)
         val offline = StoredState(TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 10, 8, 15)), true)
-        assertEquals(WidgetBadge.Offline("08:15"), frame(offline).badge)
+        assertEquals(WidgetBadge.Offline(DataTime("08:15", "de las 08:15")), frame(offline).badge)
     }
 
     @Test fun `con varios avisos sale el mas grave, con su hora de fin si el fenomeno es corto`() {
@@ -157,7 +157,7 @@ class WidgetFrameTest {
         assertNull(frame(layout = WidgetLayout.MEDIUM).badge)
         assertNull(frame(layout = WidgetLayout.SMALL).badge)
         val offline = StoredState(TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 10, 8, 15)), true)
-        assertEquals(WidgetBadge.Offline("08:15"), frame(offline, layout = WidgetLayout.SMALL).badge)
+        assertEquals(WidgetBadge.Offline(DataTime("08:15", "de las 08:15")), frame(offline, layout = WidgetLayout.SMALL).badge)
     }
 
     @Test fun `sin datos, los tres tamanos piden abrir la app con la foto de nubes`() {
