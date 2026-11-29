@@ -32,6 +32,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertHasClickAction
 import com.trastealabs.tiempo.domain.AirHour
 import com.trastealabs.tiempo.domain.AirQuality
 import com.trastealabs.tiempo.domain.ApiUsage
@@ -876,6 +877,14 @@ class MainScreenTest {
         val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
         for (title in listOf("Resumen", "Viento", "Humedad", "Sol", "Próximos 10 días")) {
             rule.onNode(hasText(title) and heading, useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test fun `024 viento y humedad cuando se tocan son botones y no encabezados`() {
+        show(withHourlyData())
+        for (tag in listOf("wind_card", "humidity_card")) {
+            val node = rule.onNodeWithTag(tag).assertHasClickAction().fetchSemanticsNode()
+            assertFalse(tag, node.config.contains(SemanticsProperties.Heading))
         }
     }
 

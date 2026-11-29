@@ -133,7 +133,7 @@ private fun Tile(@DrawableRes icon: Int, title: String, value: String, detail: S
     }
     Column(modifier.translucent(TileShape).rainOnGlass(seed, TileShape).then(click).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { TileTitle(icon, title) }
+            Box(Modifier.weight(1f)) { TileTitle(icon, title, heading = onClick == null) }
             if (onClick != null) TapHint()
         }
         Text(text = value, color = Color.White, style = sceneText(TileValue), modifier = Modifier.padding(top = 6.dp))
@@ -149,7 +149,7 @@ private fun Tile(@DrawableRes icon: Int, title: String, value: String, detail: S
 }
 
 @Composable
-internal fun TileTitle(@DrawableRes icon: Int, title: String) {
+internal fun TileTitle(@DrawableRes icon: Int, title: String, heading: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Image(
             painterResource(icon),
@@ -157,7 +157,10 @@ internal fun TileTitle(@DrawableRes icon: Int, title: String) {
             modifier = Modifier.size(15.dp),
             colorFilter = ColorFilter.tint(OnSky.Secondary),
         )
-        Text(text = title, color = OnSky.Secondary, style = sceneText(TileTitle), modifier = Modifier.semantics { heading() })
+        Text(text = title, color = OnSky.Secondary, style = sceneText(TileTitle),
+            // Dentro de una ficha que es botón, la marca se juntaría con él («encabezado, botón»): solo si no se toca.
+            modifier = if (heading) Modifier.semantics { heading() } else Modifier,
+        )
     }
 }
 

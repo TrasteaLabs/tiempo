@@ -48,11 +48,12 @@ import com.trastealabs.tiempo.domain.HourPoint
 import com.trastealabs.tiempo.domain.dayIconSky
 import com.trastealabs.tiempo.domain.level
 import com.trastealabs.tiempo.domain.longDayLabel
+import com.trastealabs.tiempo.domain.shownDegrees
+import com.trastealabs.tiempo.domain.shownMaxMin
 import com.trastealabs.tiempo.ui.glass.sceneText
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.Tabular
 import com.trastealabs.tiempo.ui.theme.WeatherIcon
-import com.trastealabs.tiempo.ui.theme.degrees
 import com.trastealabs.tiempo.ui.theme.millimetres
 import com.trastealabs.tiempo.ui.theme.percent
 import com.trastealabs.tiempo.ui.theme.tempColor
@@ -150,8 +151,10 @@ private fun DayRow(
                 Text(millimetres(day.precipSumMm), color = OnSky.Secondary, style = sceneText(CristalType.labelMedium.merge(Tabular)))
             }
         }
+        // Hoy, la misma máxima y mínima que la cabecera: nunca por debajo (o encima) de la cifra de ahora.
+        val (max, min) = if (nowC != null) shownMaxMin(day, nowC) else shownDegrees(day.maxC) to shownDegrees(day.minC)
         Text(
-            degrees(day.minC),
+            "$min°",
             Modifier.width(columns.temp * k),
             color = OnSky.Secondary,
             textAlign = TextAlign.End,
@@ -159,7 +162,7 @@ private fun DayRow(
         )
         RangeBar(day.minC, day.maxC, low, high, nowC, Modifier.weight(1f))
         Text(
-            degrees(day.maxC),
+            "$max°",
             Modifier.width(columns.temp * k),
             color = OnSky.Text,
             textAlign = TextAlign.End,

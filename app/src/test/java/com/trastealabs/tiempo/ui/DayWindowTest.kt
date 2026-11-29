@@ -774,4 +774,21 @@ class DayWindowTest {
         show(content().copy(savedName = "Mi pueblo"), initialDayDate = "2025-06-11")
         inPage("2025-06-11", hasText("Mañana · Mi pueblo")).assertExists()
     }
+
+    /** La máxima diaria (18°) por debajo de la cifra de ahora (24,6): la cabecera dice 25 y la lista y el día, también. */
+    private fun warmNow(): UiState.Content {
+        val base = content()
+        return base.copy(snapshot = base.snapshot.copy(current = base.snapshot.current.copy(temperatureC = 24.6)))
+    }
+
+    @Test fun `024 hoy la maxima del dia no es menor que la cifra de ahora`() {
+        show(warmNow(), initialDayDate = "2025-06-10")
+        inPage("2025-06-10", hasText("25°") and hasContentDescription("Máxima 25°")).assertIsDisplayed()
+    }
+
+    @Test fun `024 hoy la fila de la lista dice la misma maxima que la cabecera`() {
+        show(warmNow())
+        assertTrue(texts(dayRow(0).fetchSemanticsNode()), texts(dayRow(0).fetchSemanticsNode()).contains("25°"))
+        rule.onNode(hasText("Máx 25°", substring = true)).assertExists()
+    }
 }

@@ -75,6 +75,8 @@ class WhenTextTest {
         assertEquals("Lluvias de 40 mm en 1 h", keepUnitsTogether("Lluvias de 40 mm en 1 h"))
         assertEquals("Rachas de 70 km/h", keepUnitsTogether("Rachas de 70 km/h"))
         assertEquals("Máximas de 39 °C", keepUnitsTogether("Máximas de 39 °C"))
+        // AEMET pasa el fenómeno a minúsculas: «°c» también.
+        assertEquals("temperaturas máximas de 39 °c", keepUnitsTogether("temperaturas máximas de 39 °c"))
         assertEquals("Costeros: olas de 3 m", keepUnitsTogether("Costeros: olas de 3 m"))
         // Una palabra que empieza como una unidad no se pega: «2 horas», «5 metros».
         assertEquals("En 2 horas y 5 metros", keepUnitsTogether("En 2 horas y 5 metros"))

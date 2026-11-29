@@ -71,6 +71,11 @@ fun summaryLines(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): List<Summa
 private fun quietLine(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): SummaryLine {
     val today = local(now, zone).toLocalDate()
     val days = daysFrom(snapshot, now)
+    // Lo que queda de hoy enseña lluvia en las 24 h (20 %, 0,05 mm) aunque no llegue a mojar: ni «sin lluvia» ni «sin más».
+    val laterToday = snapshot.hourly.filter { it.time + HOUR > now && sameDay(it.time, now, zone) }
+    if (laterToday.any { (it.precipProbability ?: 0) >= RAIN_PROB_SHOWN || it.precipMm >= RAIN_MM_SHOWN }) {
+        return SummaryLine(SummaryIcon.RAIN, "Puede caer algo de lluvia hoy")
+    }
     days.firstOrNull { it.date > today.toString() && it.showsRain() }?.let { day ->
         return SummaryLine(SummaryIcon.RAIN, "Puede caer algo de lluvia ${dayPhrase(LocalDate.parse(day.date), today)}")
     }

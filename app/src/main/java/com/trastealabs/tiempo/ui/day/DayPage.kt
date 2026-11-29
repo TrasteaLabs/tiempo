@@ -80,6 +80,8 @@ import com.trastealabs.tiempo.domain.level
 import com.trastealabs.tiempo.domain.longDayLabel
 import com.trastealabs.tiempo.domain.nowIndex
 import com.trastealabs.tiempo.domain.relativeDayLabel
+import com.trastealabs.tiempo.domain.shownDegrees
+import com.trastealabs.tiempo.domain.shownMaxMin
 import com.trastealabs.tiempo.domain.withCurrentAt
 import com.trastealabs.tiempo.domain.showsRainMm
 import com.trastealabs.tiempo.domain.showsRainProbability
@@ -207,7 +209,7 @@ fun DayPage(
                     modifier = Modifier.padding(top = 1.dp),
                 )
             }
-            DayPanel(day, snapshot, zone)
+            DayPanel(day, snapshot, zone, nowC = if (isToday) snapshot.current.temperatureC else null)
         }
         if (stage < 2) return@Column
         val rulesSummary = remember(snapshot, day.date, now) { daySummary(snapshot, day.date, now, zone) }
@@ -323,23 +325,25 @@ private val BandWaiting = androidx.compose.ui.graphics.Brush.verticalGradient(
 
 /** Máxima y mínima grandes, con el tiempo y la lluvia a la derecha (`.dbig` de la maqueta). */
 @Composable
-private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
+private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId, nowC: Double?) {
     val sky = dayIconSky(day.date, snapshot.hourly, zone)
-    val minLabel = stringResource(R.string.day_min, day.minC.roundToInt().toString())
-    val maxLabel = stringResource(R.string.day_max, day.maxC.roundToInt().toString())
+    // Hoy, la misma máxima y mínima que la cabecera y la lista: nunca por debajo (o encima) de la cifra de ahora.
+    val (max, min) = if (nowC != null) shownMaxMin(day, nowC) else shownDegrees(day.maxC) to shownDegrees(day.minC)
+    val minLabel = stringResource(R.string.day_min, min.toString())
+    val maxLabel = stringResource(R.string.day_max, max.toString())
     Row(
         Modifier.testTag("day_panel").fillMaxWidth().padding(top = 8.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "${day.maxC.roundToInt()}°",
+            text = "$max°",
             color = Color.White,
             style = sceneText(CristalType.displayLarge).merge(Tabular),
             modifier = Modifier.semantics { contentDescription = maxLabel },
         )
         Text(
-            text = "${day.minC.roundToInt()}°",
+            text = "$min°",
             color = OnSky.Secondary,
             style = sceneText(CristalType.headlineSmall).merge(Tabular),
             modifier = Modifier.padding(bottom = 4.dp).semantics { contentDescription = minLabel },

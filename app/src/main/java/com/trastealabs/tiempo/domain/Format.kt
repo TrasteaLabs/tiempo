@@ -84,7 +84,7 @@ fun tidyPercent(text: String): String =
     text.replace(percentRange) { "${it.groupValues[1]}–${it.groupValues[2]} %" }
         .replace(percentAlone) { "${it.groupValues[1]} %" }
 
-private val numberThenUnit = Regex("""(\d)\s+(?=(?:km/h|mm|cm|h|m|%|°C|°)(?!\p{L}))""")
+private val numberThenUnit = Regex("""(\d)\s+(?=(?:km/h|mm|cm|h|m|%|°[Cc]|°)(?!\p{L}))""")
 
 /**
  * Un espacio duro entre la cifra y su unidad (024): «40 mm en 1 h» no se parte dejando la «h» sola en la línea de
