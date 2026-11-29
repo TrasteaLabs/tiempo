@@ -46,8 +46,9 @@ fun AskPill(entry: AskEntry, place: String, onClick: () -> Unit, modifier: Modif
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.12f), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            // 024: con el tope gastado se apaga el dibujo de la píldora (sin relleno y con el borde muy suave), no solo el icono.
+            .background(Color.White.copy(alpha = if (capped == null) 0.12f else 0f), shape)
+            .border(1.dp, Color.White.copy(alpha = if (capped == null) 0.18f else 0.08f), shape)
             .then(if (capped == null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

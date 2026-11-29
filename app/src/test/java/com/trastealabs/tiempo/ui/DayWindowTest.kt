@@ -289,7 +289,8 @@ class DayWindowTest {
         inPage(d, hasText("22 km/h")).assertIsDisplayed()
         inPage(d, hasText("Suroeste · 17:00")).assertIsDisplayed()
         inPage(d, hasText("Rachas de 41")).assertIsDisplayed()
-        inPage(d, hasTestTag("wind_arrow")).assertExists()
+        // 024: la columna del viento es un botón y junta lo de dentro; la flecha está en el árbol sin juntar.
+        rule.onNode(hasTestTag("wind_arrow") and page(d), useUnmergedTree = true).assertExists()
         inPage(d, hasText("55–93 %")).assertIsDisplayed()
 
         inPage(d, hasTestTag("day_models")).performScrollTo()

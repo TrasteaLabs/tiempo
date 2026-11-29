@@ -30,6 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,6 +64,7 @@ import com.trastealabs.tiempo.domain.airDays
 import com.trastealabs.tiempo.domain.pollenDays
 import com.trastealabs.tiempo.domain.level
 import com.trastealabs.tiempo.domain.daysFrom
+import com.trastealabs.tiempo.domain.dateOfHour
 import com.trastealabs.tiempo.domain.next24Hours
 import com.trastealabs.tiempo.domain.withCurrentAt
 import com.trastealabs.tiempo.ui.day.DayWindow
@@ -500,7 +504,6 @@ private fun ContentScreen(
     // Hojas de los próximos días (005, H9): solo si hay algún día completo que enseñar.
     val airDays = remember(snapshot, state.now) { airDays(snapshot, state.now) }
     val pollenDays = remember(snapshot, state.now) { pollenDays(snapshot, state.now) }
-    val localToday = Instant.ofEpochSecond(state.now).atZone(zone).toLocalDate().toString()
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -551,8 +554,10 @@ private fun ContentScreen(
                     askPlace = state.savedName ?: snapshot.place.name,
                 )
             }
-            GlassCard(stringResource(R.string.next_24_hours), Modifier, seed = 1) {
-                HourlyChart(withCurrentAt(next24, 0, snapshot), zone)
+            // 024: la tarjeta entera abre hoy y cada hora, su día (las 03:00 de la madrugada son mañana).
+            val openToday = { (todayDate ?: daysFrom(snapshot, state.now).firstOrNull()?.date)?.let(onOpenDay); Unit }
+            GlassCard(stringResource(R.string.next_24_hours), Modifier.testTag("next24_card"), seed = 1, onClick = openToday) {
+                HourlyChart(withCurrentAt(next24, 0, snapshot), zone, onHourClick = { onOpenDay(dateOfHour(it.time, zone)) })
             }
             GlassCard(stringResource(R.string.next_10_days), Modifier, seed = 2) {
                 DailyList(
@@ -573,6 +578,7 @@ private fun ContentScreen(
                 onHumidityClick = { onHourly(HourlySheetKind.HUMIDITY) }.takeIf { hasHumidity },
                 onAirClick = { onDays(DaysSheetKind.AIR) }.takeIf { airDays.isNotEmpty() },
                 onPollenClick = { onDays(DaysSheetKind.POLLEN) }.takeIf { pollenDays.isNotEmpty() },
+                onSkyClick = openToday,
             )
             // 021: la versión nueva, en una línea discreta al pie, junto a Ajustes, adonde lleva.
             val newRelease = update?.available
@@ -664,22 +670,37 @@ private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Tarjeta de cristal (24 horas, 10 días), con su título tal cual (009, H11); con lluvia, el agua encima ([seed]). */
+/**
+ * Tarjeta de cristal (24 horas, 10 días), con su título tal cual (009, H11); con lluvia, el agua encima ([seed]). Con
+ * [onClick] (024) la tarjeta entera se toca, lleva la › junto al título y TalkBack dice que abre el día de hoy.
+ */
 @Composable
-private fun GlassCard(title: String, modifier: Modifier = Modifier, seed: Int = 0, content: @Composable () -> Unit) {
+private fun GlassCard(title: String, modifier: Modifier = Modifier, seed: Int = 0, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    val latest by rememberUpdatedState(onClick)
+    // Un toque en cualquier sitio de la tarjeta que no sea una hora abre hoy; sin `clickable` en la tarjeta, que juntaría
+    // sus horas y su desplazamiento en un solo nodo para TalkBack. El botón con su lectura es la fila del título.
+    val tap = if (onClick != null) Modifier.pointerInput(Unit) { detectTapGestures { latest?.invoke() } } else Modifier
+    val titleClick = if (onClick != null) {
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(interactionSource = remember { MutableInteractionSource() }, role = Role.Button, onClickLabel = stringResource(R.string.open_today), onClick = onClick)
+    } else {
+        Modifier
+    }
     Column(
         modifier
             .fillMaxWidth()
-            .translucent(RoundedCornerShape(26.dp))
-            .rainOnGlass(seed, RoundedCornerShape(26.dp))
+            .translucent(shape)
+            .rainOnGlass(seed, shape)
+            .then(tap)
             .padding(top = 12.dp, bottom = 10.dp),
     ) {
-        Text(
-            text = title,
-            color = Color.White,
-            style = sceneText(SectionTitle),
-            modifier = Modifier.padding(horizontal = 18.dp).padding(top = 2.dp, bottom = 6.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp).then(titleClick).padding(start = 8.dp, end = 8.dp).padding(top = 2.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = title, color = Color.White, style = sceneText(SectionTitle), modifier = Modifier.weight(1f))
+            if (onClick != null) TapHint()
+        }
         content()
     }
 }

@@ -193,17 +193,27 @@ fun MorningSection(
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Apagada, la fila se lee en secundario (019: sin alfa sobre el texto).
-            Text(
-                stringResource(R.string.morning_time),
-                color = if (on) OnScreen.Text else OnScreen.Secondary,
-                style = sceneText(CristalType.titleSmall),
-                modifier = Modifier.weight(1f),
-            )
+            // Apagada, la fila se lee en secundario (019: sin alfa sobre el texto) y 024: la hora baja de tamaño y dice por qué
+            // no se toca, así no parece un botón.
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.morning_time),
+                    color = if (on) OnScreen.Text else OnScreen.Secondary,
+                    style = sceneText(CristalType.titleSmall),
+                )
+                if (!on) {
+                    Text(
+                        stringResource(R.string.morning_time_off),
+                        color = OnScreen.Secondary,
+                        style = sceneText(CristalType.bodySmall),
+                        modifier = Modifier.testTag("morning_time_off"),
+                    )
+                }
+            }
             Text(
                 morningClock(state.minuteOfDay),
                 color = if (on) OnScreen.Text else OnScreen.Secondary,
-                style = sceneText(CristalType.titleLarge.merge(Tabular)),
+                style = sceneText((if (on) CristalType.titleLarge else CristalType.bodyMedium).merge(Tabular)),
                 modifier = Modifier.testTag("morning_time_value"),
             )
         }

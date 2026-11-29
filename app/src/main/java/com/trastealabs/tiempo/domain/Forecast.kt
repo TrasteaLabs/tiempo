@@ -35,6 +35,9 @@ fun withCurrentAt(hours: List<HourPoint>, index: Int?, snapshot: WeatherSnapshot
     }
 }
 
+/** 024: la fecha local ("2026-11-30") de la hora que empieza en [time], en la zona de la previsión: las 03:00 de la madrugada ya son mañana. */
+fun dateOfHour(time: Long, zone: ZoneId): String = Instant.ofEpochSecond(time).atZone(zone).toLocalDate().toString()
+
 /** Los días desde hoy en la zona de la previsión (a medianoche empieza el siguiente), como mucho 10. */
 fun daysFrom(snapshot: WeatherSnapshot, now: Long): List<DayPoint> {
     val date = Instant.ofEpochSecond(now).atZone(zoneOf(snapshot)).toLocalDate().toString()

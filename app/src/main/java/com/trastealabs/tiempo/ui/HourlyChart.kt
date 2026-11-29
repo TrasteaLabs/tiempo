@@ -3,6 +3,9 @@ package com.trastealabs.tiempo.ui
 import com.trastealabs.tiempo.ui.theme.CristalType
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -95,6 +98,8 @@ fun HourlyChart(
     nowIndex: Int? = 0,
     dst: DstShift? = null,
     dryText: String = stringResource(R.string.hours_dry_24h),
+    /** 024: tocar una hora (null: no se tocan). Un toque abre; deslizar de lado sigue moviendo las horas. */
+    onHourClick: ((HourPoint) -> Unit)? = null,
 ) {
     if (hours.isEmpty()) return
     val k = LocalDensity.current.fontScale.coerceIn(1f, 2f)
@@ -193,7 +198,10 @@ fun HourlyChart(
             }
             Row {
                 hours.forEachIndexed { i, h ->
-                    HourColumn(h, now = i == nowIndex, past = i < past, showRain = rain.shown[i], zone = zone, dotY = dotY(h.temperatureC))
+                    HourColumn(
+                        h, now = i == nowIndex, past = i < past, showRain = rain.shown[i], zone = zone, dotY = dotY(h.temperatureC),
+                        onClick = onHourClick?.let { click -> { click(h) } },
+                    )
                 }
             }
         }
@@ -211,7 +219,7 @@ fun HourlyChart(
 }
 
 @Composable
-private fun HourColumn(hour: HourPoint, now: Boolean, past: Boolean, showRain: Boolean, zone: ZoneId, dotY: Dp) {
+private fun HourColumn(hour: HourPoint, now: Boolean, past: Boolean, showRain: Boolean, zone: ZoneId, dotY: Dp, onClick: (() -> Unit)? = null) {
     val k = LocalDensity.current.fontScale.coerceIn(1f, 2f)
     val ColumnWidth = BaseColumnWidth * k
     val IconTop = BaseIconTop * k
@@ -231,11 +239,18 @@ private fun HourColumn(hour: HourPoint, now: Boolean, past: Boolean, showRain: B
         if (hasMm) add(millimetres(hour.precipMm))
     }.joinToString(", ")
     val ink = if (past) OnSky.Tertiary else OnSky.Text
+    // El clic va antes que `clearAndSetSemantics`: así la columna se queda su papel de botón, su acción y su lectura propia.
+    val click = if (onClick != null) {
+        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, role = Role.Button, onClickLabel = stringResource(R.string.open_hour_day), onClick = onClick)
+    } else {
+        Modifier
+    }
     Box(
         Modifier
             .width(ColumnWidth)
             .height(ChartHeight)
             .testTag("hour")
+            .then(click)
             .clearAndSetSemantics {
                 contentDescription = spoken
                 if (past) pastHour = true

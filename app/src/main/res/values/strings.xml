@@ -224,6 +224,7 @@
     <string name="morning_switch">Notificación cada mañana</string>
     <string name="morning_switch_hint">El parte de hoy de donde estés, con la mínima, la máxima y los avisos</string>
     <string name="morning_time">Hora</string>
+    <string name="morning_time_off">Enciende el parte para elegirla</string>
     <string name="morning_last">Última: %1$s a las %2$s, %3$s</string>
     <string name="morning_last_ai">con IA</string>
     <string name="morning_last_rules">con reglas</string>
@@ -288,6 +289,14 @@
     <string name="sheet_wind_column">Viento · rachas</string>
     <string name="sheet_kmh">km/h</string>
     <string name="sheet_dew">Rocío</string>
+    <!-- 024 · toques: la hoja de un día, la hora de la gráfica, el sol -->
+    <string name="sheet_wind_hint_day">%1$s, de 3 en 3 · el viento y la racha más fuertes de cada tramo; la flecha apunta hacia donde sopla</string>
+    <string name="sheet_humidity_hint_day">%1$s, por partes del día · humedad mínima y máxima, y el punto de rocío más alto</string>
+    <string name="open_hour_day">Abre ese día</string>
+    <string name="open_wind_day">Abre el viento hora a hora</string>
+    <string name="open_humidity_day">Abre la humedad hora a hora</string>
+    <string name="pollen_today_none">Hoy, nada</string>
+    <string name="pollen_today_unknown">Hoy, sin dato</string>
     <!-- 005 · aire y polen -->
     <string name="card_air">Aire</string>
     <string name="card_pollen">Polen</string>

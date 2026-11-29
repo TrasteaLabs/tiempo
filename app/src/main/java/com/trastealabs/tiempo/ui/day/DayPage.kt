@@ -80,6 +80,11 @@ import com.trastealabs.tiempo.domain.nowIndex
 import com.trastealabs.tiempo.domain.relativeDayLabel
 import com.trastealabs.tiempo.domain.withCurrentAt
 import com.trastealabs.tiempo.ui.HourlyChart
+import com.trastealabs.tiempo.ui.HourlySheetKind
+import com.trastealabs.tiempo.ui.TapHint
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.Role
 import com.trastealabs.tiempo.ui.ReliabilityIcon
 import com.trastealabs.tiempo.ui.SectionTitle
 import com.trastealabs.tiempo.ui.WindArrow
@@ -162,6 +167,8 @@ fun DayPage(
     ahead: Boolean = false,
     prepare: Boolean = true,
     aiText: String? = null,
+    /** 024: viento y humedad abren su hoja hora a hora con las horas de este día (null: no se tocan). */
+    onHourlySheet: ((HourlySheetKind) -> Unit)? = null,
 ) {
     var stage by remember { mutableIntStateOf(if (ahead) 0 else STAGES) }
     LaunchedEffect(prepare) {
@@ -229,7 +236,13 @@ fun DayPage(
         if (stage < 3) return@Column
         val wind = dayWind(hours, zone)
         val humidity = dayHumidity(hours)
-        if (wind != null || humidity != null) WindHumidityCard(wind, humidity)
+        if (wind != null || humidity != null) {
+            WindHumidityCard(
+                wind, humidity,
+                onWind = onHourlySheet?.let { open -> { open(HourlySheetKind.WIND) } },
+                onHumidity = onHourlySheet?.let { open -> { open(HourlySheetKind.HUMIDITY) } },
+            )
+        }
         val sun = daySun(day, zone)
         val moon = dayMoon(day, zone)
         if (sun != null || moon != null) {
@@ -329,14 +342,13 @@ private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
     }
 }
 
-/** Píldora con el anillo y «Fiabilidad media». */
+/** El anillo y «Fiabilidad media», junto al título. 024: sin fondo de píldora: no se toca y no debe parecer un botón. */
 @Composable
 private fun LevelPill(level: ReliabilityLevel) {
     Row(
         Modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.17f))
-            .padding(start = 9.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .testTag("day_level")
+            .padding(start = 9.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -374,17 +386,33 @@ private fun DayCard(
     }
 }
 
+/**
+ * 024: una columna de «Viento y humedad» que se toca y abre su hoja: toda la columna es el botón, con la › junto a su
+ * etiqueta. Sin [onClick], no se toca ni lleva la ›.
+ */
+@Composable
+private fun columnClick(onClick: (() -> Unit)?, label: String): Modifier {
+    if (onClick == null) return Modifier
+    return Modifier
+        .clip(RoundedCornerShape(14.dp))
+        .clickable(interactionSource = remember { MutableInteractionSource() }, role = Role.Button, onClickLabel = label, onClick = onClick)
+}
+
 /** «Viento y humedad»: dos columnas con una raya fina entre ellas (solo la que tenga datos). */
 @Composable
-private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?) {
+private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (() -> Unit)?, onHumidity: (() -> Unit)?) {
     DayCard(stringResource(R.string.wind_and_humidity), Modifier.testTag("day_wind_humidity")) {
         Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (wind != null) {
-                Column(Modifier.weight(1f).testTag("day_wind")) {
-                    Label(R.drawable.ic_wx_wind, stringResource(R.string.card_wind))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().testTag("day_wind")
+                        .then(columnClick(onWind, stringResource(R.string.open_wind_day)))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Label(R.drawable.ic_wx_wind, stringResource(R.string.card_wind), tappable = onWind != null)
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (wind.towardsDeg != null) WindArrow(wind.towardsDeg, 20.dp, Modifier.testTag("wind_arrow"))
                         Text(wind.speed, color = Color.White, style = sceneText(BigValue))
@@ -394,11 +422,15 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?) {
                 }
             }
             if (wind != null && humidity != null) {
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.18f)))
+                Box(Modifier.padding(vertical = 4.dp).width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.18f)))
             }
             if (humidity != null) {
-                Column(Modifier.weight(1f).testTag("day_humidity")) {
-                    Label(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().testTag("day_humidity")
+                        .then(columnClick(onHumidity, stringResource(R.string.open_humidity_day)))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Label(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity), tappable = onHumidity != null)
                     Text(humidity.label, color = Color.White, style = sceneText(BigValue), modifier = Modifier.padding(top = 6.dp))
                     HumidityBar(humidity, Modifier.padding(top = 11.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -414,10 +446,11 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?) {
 private val BigValue = CristalType.headlineSmall.merge(Tabular)
 
 @Composable
-private fun Label(icon: Int, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+private fun Label(icon: Int, text: String, tappable: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Image(painterResource(icon), contentDescription = null, Modifier.size(15.dp))
-        Text(text, color = OnSheet.Secondary, style = sceneText(CristalType.bodySmall))
+        Text(text, color = OnSheet.Secondary, style = sceneText(CristalType.bodySmall), modifier = Modifier.weight(1f))
+        if (tappable) TapHint(tint = OnSheet.Secondary)
     }
 }
 

@@ -311,7 +311,8 @@ class MainScreenTest {
         val base = content()
         val hourly = base.snapshot.hourly.map { it.copy(precipProbability = if (it.precipProbability == null) null else 10, precipMm = 0.0) }
         show(base.copy(snapshot = base.snapshot.copy(hourly = hourly)))
-        rule.onNodeWithTag("hours_dry").assertTextEquals("Sin lluvia en las próximas 24 h")
+        // 024: la tarjeta se toca entera y junta lo que no es una hora; la frase sigue en el árbol sin juntar.
+        rule.onNodeWithTag("hours_dry", useUnmergedTree = true).assertTextEquals("Sin lluvia en las próximas 24 h")
         rule.onAllNodesWithText("Sin lluvia en las próximas 24 h").assertCountEquals(1)
         rule.onAllNodesWithText("10%", useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag("hour").fetchSemanticsNodes().forEach { assertTrue(texts(it), "lluvia" !in texts(it)) }
@@ -952,6 +953,81 @@ class MainScreenTest {
             rule.onNodeWithTag(it).performScrollTo().assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         }
         rule.onNodeWithTag("hourly_sheet").assertDoesNotExist()
+    }
+
+    // ---------- 024: todo lo que parece tocable hace algo ----------
+
+    @Test fun `024 tocar la tarjeta de 24 horas abre el dia de hoy y lleva la senal`() {
+        show(content())
+        rule.onNode(hasTestTag("tap_hint") and hasAnyAncestor(hasTestTag("next24_card")), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("next24_card").performScrollTo().performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, 20f)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        rule.onNodeWithTag("day_page_2025-06-10").assertExists()
+    }
+
+    @Test fun `024 tocar una hora pasada la medianoche abre manana`() {
+        show(content())
+        // Son las 10:20: la columna 14 es la de las 00:00 del 11 de junio.
+        val hour = rule.onAllNodesWithTag("hour")[14]
+        assertTrue(texts(hour.fetchSemanticsNode()), texts(hour.fetchSemanticsNode()).startsWith("00:00"))
+        // Primero la tarjeta (desplazamiento vertical) y luego la hora (el de lado): uno solo no mueve los dos.
+        rule.onNodeWithTag("next24_card").performScrollTo()
+        hour.performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        rule.onNodeWithTag("day_page_2025-06-11").assertExists()
+    }
+
+    @Test fun `024 cada hora dice a TalkBack que abre su dia`() {
+        show(content())
+        val node = rule.onAllNodesWithTag("hour")[3].fetchSemanticsNode()
+        assertEquals("Abre ese día", node.config[SemanticsActions.OnClick].label)
+    }
+
+    @Test fun `024 tocar el sol abre el dia de hoy`() {
+        show(withCards())
+        rule.onNode(hasTestTag("tap_hint") and hasAnyAncestor(hasTestTag("sun_card")), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("sun_card").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_page_2025-06-10").assertExists()
+    }
+
+    @Test fun `024 viento y humedad sin nada que abrir van sin senal y con algo que abrir la llevan`() {
+        show(withCards())
+        listOf("wind_card", "humidity_card").forEach {
+            rule.onNode(hasTestTag("tap_hint") and hasAnyAncestor(hasTestTag(it)), useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    @Test fun `024 con algo que abrir viento y humedad llevan la senal`() {
+        show(withHourlyData())
+        listOf("wind_card", "humidity_card").forEach {
+            rule.onNode(hasTestTag("tap_hint") and hasAnyAncestor(hasTestTag(it)), useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test fun `024 en el dia, viento y humedad abren su hoja con las horas de ese dia`() {
+        show(withHourlyData())
+        rule.onAllNodesWithTag("day")[1].performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(hasTestTag("day_wind") and hasAnyAncestor(hasTestTag("day_page_2025-06-11"))).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("hourly_sheet").assertExists()
+        rule.onNodeWithText("Miércoles, 11 de junio, de 3 en 3", substring = true).assertExists()
+        val rows = sheetRows().map(::texts)
+        // El día entero, de 00 a 24, y sin «Ahora» (no es hoy).
+        assertEquals(8, rows.size)
+        assertTrue(rows[0], rows[0].startsWith("00–03"))
+        assertTrue(rows.none { it.startsWith("Ahora") })
+        pressSystemBack(rule)
+        rule.waitForIdle()
+        rule.onNodeWithTag("hourly_sheet").assertDoesNotExist()
+        rule.onNodeWithTag("day_window").assertExists()
+        rule.onNode(hasTestTag("day_humidity") and hasAnyAncestor(hasTestTag("day_page_2025-06-11"))).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Miércoles, 11 de junio, por partes del día", substring = true).assertExists()
+        assertEquals(listOf("Madrugada", "Mañana", "Tarde", "Noche"), sheetRows().map { texts(it).substringBefore(" ") })
     }
 
     @Test fun `la demo abre la hoja de viento`() {

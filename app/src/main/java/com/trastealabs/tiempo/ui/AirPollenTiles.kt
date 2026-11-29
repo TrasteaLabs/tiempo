@@ -56,6 +56,7 @@ import com.trastealabs.tiempo.domain.PollenLevel
 import com.trastealabs.tiempo.domain.PollenToday
 import com.trastealabs.tiempo.domain.PollenType
 import com.trastealabs.tiempo.domain.airLevel
+import com.trastealabs.tiempo.domain.levels
 import com.trastealabs.tiempo.ui.glass.translucent
 import com.trastealabs.tiempo.ui.glass.sceneText
 import com.trastealabs.tiempo.ui.theme.Tabular
@@ -98,7 +99,7 @@ private val PollenLine = CristalType.bodyLarge
 internal fun AirTile(air: AirNow, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     WideTile(air.spoken(), onClick, modifier.testTag("air_card")) {
         AirGauge(air.aqi)
-        Column {
+        Column(Modifier.weight(1f)) {
             TileTitle(R.drawable.ic_wx_air, stringResource(R.string.card_air))
             Text(air.level.label, color = Color.White, style = sceneText(LevelText), modifier = Modifier.padding(top = 6.dp))
             air.cause?.let {
@@ -116,15 +117,17 @@ internal fun AirTile(air: AirNow, onClick: (() -> Unit)?, modifier: Modifier = M
 /** H8. Un círculo por tipo que llega a «bajo» y «Olivo **alto**». */
 @Composable
 internal fun PollenTile(pollen: PollenToday, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    // 024: hoy sin polen, los dos círculos apagados de hoy y debajo el primer día que sí («Mañana: olivo bajo»).
+    val discs = pollen.types.ifEmpty { listOf(PollenType.OLIVE to PollenLevel.NONE, PollenType.GRASS to PollenLevel.NONE) }
     WideTile(pollen.spoken(), onClick, modifier.testTag("pollen_card")) {
         Row(
             Modifier.width(100.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            pollen.types.forEach { (type, level) -> PlantDisc(type, level, 44.dp) }
+            discs.forEach { (type, level) -> PlantDisc(type, level, 44.dp) }
         }
-        Column {
+        Column(Modifier.weight(1f)) {
             TileTitle(R.drawable.ic_wx_pollen, stringResource(R.string.card_pollen))
             pollen.types.forEach { (type, level) ->
                 val line = buildAnnotatedString {
@@ -133,6 +136,21 @@ internal fun PollenTile(pollen: PollenToday, onClick: (() -> Unit)?, modifier: M
                     append(level.label.lowercase())
                 }
                 Text(line, color = Color.White, style = sceneText(PollenLine), modifier = Modifier.padding(top = 4.dp))
+            }
+            val next = pollen.next
+            if (pollen.types.isEmpty() && next != null) {
+                Text(
+                    stringResource(if (pollen.todayKnown) R.string.pollen_today_none else R.string.pollen_today_unknown),
+                    color = Color.White,
+                    style = sceneText(PollenLine),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    "${next.label}: ${next.types.levels()}",
+                    color = OnSky.Secondary,
+                    style = sceneText(TileDetail),
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         }
     }
@@ -163,8 +181,10 @@ private fun WideTile(spoken: String, onClick: (() -> Unit)?, modifier: Modifier,
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        content = content,
-    )
+    ) {
+        content()
+        if (onClick != null) TapHint()
+    }
 }
 
 private val KnobBorder = Color(20, 30, 60).copy(alpha = 0.3f)

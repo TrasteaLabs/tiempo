@@ -8,6 +8,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,14 +85,17 @@ fun WeatherCards(
     onHumidityClick: (() -> Unit)? = null,
     onAirClick: (() -> Unit)? = null,
     onPollenClick: (() -> Unit)? = null,
+    /** 024: el sol o la luna abren el día de hoy. */
+    onSkyClick: (() -> Unit)? = null,
 ) {
     val wind = windInfo(snapshot.current)
     val humidity = humidityInfo(snapshot.current)
     val sun = sunInfo(snapshot, now)
     if (wind != null || humidity != null) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 024: las dos del mismo alto aunque una lleve dos líneas de detalle.
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // Rejilla de dos columnas, como la maqueta: si falta una, la otra se queda en su mitad.
-            val half = Modifier.weight(1f)
+            val half = Modifier.weight(1f).fillMaxHeight()
             if (wind != null) {
                 Tile(R.drawable.ic_wx_wind, stringResource(R.string.card_wind), wind.speed, wind.detail, half.testTag("wind_card"), onWindClick, seed = 3)
             }
@@ -101,8 +108,8 @@ fun WeatherCards(
     // De noche, la luna en lugar del sol (H7); con datos de antes no hay luna y sigue la del sol.
     val moon = moonInfo(snapshot, now)
     when {
-        moon != null -> MoonTile(moon, south = isSouth(snapshot))
-        sun != null -> SunTile(sun)
+        moon != null -> MoonTile(moon, south = isSouth(snapshot), onSkyClick)
+        sun != null -> SunTile(sun, onSkyClick)
     }
     // 005: debajo, el aire (si hay cifra para esta hora) y el polen (si hoy llega a «bajo»). Recorren las horas
     // del aire varias veces: solo cuando cambia el snapshot o `now`.
@@ -123,7 +130,10 @@ private fun Tile(@DrawableRes icon: Int, title: String, value: String, detail: S
         Modifier
     }
     Column(modifier.translucent(TileShape).rainOnGlass(seed, TileShape).then(click).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        TileTitle(icon, title)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { TileTitle(icon, title) }
+            if (onClick != null) TapHint()
+        }
         Text(text = value, color = Color.White, style = sceneText(TileValue), modifier = Modifier.padding(top = 6.dp))
         if (detail != null) {
             Text(
@@ -149,20 +159,33 @@ internal fun TileTitle(@DrawableRes icon: Int, title: String) {
     }
 }
 
+/**
+ * 024: tocar el sol o la luna abre el día de hoy. La ficha se lee como una frase ([spoken]) y, si se toca, dice qué abre.
+ * El clic va antes que `clearAndSetSemantics`: así se queda su papel de botón y su acción.
+ */
 @Composable
-private fun SunTile(sun: SunInfo) {
+private fun skyTileClick(onClick: (() -> Unit)?): Modifier {
+    if (onClick == null) return Modifier
+    val press = remember { MutableInteractionSource() }
+    return Modifier.clip(TileShape).clickable(interactionSource = press, role = Role.Button, onClickLabel = stringResource(R.string.open_today), onClick = onClick)
+}
+
+@Composable
+private fun SunTile(sun: SunInfo, onClick: (() -> Unit)?) {
+    // El arco no dice nada: TalkBack lee «Sol, 06:44 – 21:43, 14 h 59 min de luz» de una vez (el clic junta la ficha).
     Row(
         Modifier
             .fillMaxWidth()
             .testTag("sun_card")
             .translucent(TileShape)
             .rainOnGlass(5, TileShape)
+            .then(skyTileClick(onClick))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SunArc(sun.sunFraction)
-        Column {
+        Column(Modifier.weight(1f)) {
             TileTitle(R.drawable.ic_wx_twilight, stringResource(R.string.card_sun))
             Text(
                 text = sun.range,
@@ -177,11 +200,12 @@ private fun SunTile(sun: SunInfo) {
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
+        if (onClick != null) TapHint()
     }
 }
 
 @Composable
-private fun MoonTile(moon: MoonInfo, south: Boolean) {
+private fun MoonTile(moon: MoonInfo, south: Boolean, onClick: (() -> Unit)?) {
     val spoken = stringResource(
         R.string.moon_card_description, moonPhaseName(moon.phase).label, moonIlluminatedPct(moon.phase), moon.events,
     ).trimEnd()
@@ -189,9 +213,10 @@ private fun MoonTile(moon: MoonInfo, south: Boolean) {
         Modifier
             .fillMaxWidth()
             .testTag("moon_card")
-            .clearAndSetSemantics { contentDescription = spoken }
             .translucent(TileShape)
             .rainOnGlass(5, TileShape)
+            .then(skyTileClick(onClick))
+            .clearAndSetSemantics { contentDescription = spoken }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -204,7 +229,7 @@ private fun MoonTile(moon: MoonInfo, south: Boolean) {
                 scale(side / 24f, pivot = Offset.Zero) { drawMoon(moon.phase, south) }
             }
         }
-        Column {
+        Column(Modifier.weight(1f)) {
             TileTitle(R.drawable.ic_wx_clear_night, stringResource(R.string.card_moon))
             Text(
                 text = moon.label,
@@ -221,6 +246,7 @@ private fun MoonTile(moon: MoonInfo, south: Boolean) {
                 )
             }
         }
+        if (onClick != null) TapHint()
     }
 }
 

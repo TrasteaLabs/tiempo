@@ -56,6 +56,11 @@ import com.trastealabs.tiempo.domain.skyPhotoNow
 import com.trastealabs.tiempo.domain.today
 import com.trastealabs.tiempo.ui.LocalMoonSouth
 import com.trastealabs.tiempo.ui.UiState
+import com.trastealabs.tiempo.ui.HourlySheet
+import com.trastealabs.tiempo.ui.HourlySheetKind
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -94,6 +99,7 @@ fun DayWindow(
         return
     }
     val paneLabel = stringResource(R.string.day_window_pane)
+    var daySheet by rememberSaveable { mutableStateOf<String?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Abierta y quieta en su sitio, tapa la principal: su cielo se para (P5, H9).
     ModalBottomSheet(
@@ -104,7 +110,14 @@ fun DayWindow(
         contentColor = Color.White,
         dragHandle = { BottomSheetDefaults.DragHandle(color = OnSky.Control) },
     ) {
-        WindowContent(state, days, date, onDateChange, photos, Modifier.weight(1f))
+        WindowContent(state, days, date, onDateChange, photos, Modifier.weight(1f), onHourlySheet = { kind, d -> daySheet = "${kind.name}|$d" })
+    }
+    // 024: la hoja hora a hora de viento o humedad de un día, encima de la ventana (es otra ventana: nada de
+    // `localPositionOf` contra la principal). Va por tipo y fecha, así se guarda al girar.
+    val sheet = daySheet?.split("|")?.takeIf { it.size == 2 }
+    val kind = sheet?.get(0)?.let { name -> HourlySheetKind.entries.firstOrNull { it.name == name } }
+    if (kind != null && sheet[1] in days.map { it.date }) {
+        HourlySheet(kind, snapshot.hourly, state.now, java.time.ZoneId.of(snapshot.zoneId), onDismiss = { daySheet = null }, date = sheet[1])
     }
 }
 
@@ -116,6 +129,7 @@ private fun WindowContent(
     onDateChange: (String) -> Unit,
     photos: PhotoCache,
     modifier: Modifier = Modifier,
+    onHourlySheet: (HourlySheetKind, String) -> Unit = { _, _ -> },
 ) {
     val snapshot = state.snapshot
     val dates = days.map { it.date }
@@ -180,6 +194,7 @@ private fun WindowContent(
                     ahead = ahead,
                     prepare = prepare,
                     aiText = state.report?.days?.get(day.date),
+                    onHourlySheet = { onHourlySheet(it, day.date) },
                 )
             }
         }
