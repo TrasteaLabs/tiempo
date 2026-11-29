@@ -1,17 +1,11 @@
 # Estado del proyecto
 
-Actualizado: 2026-11-29. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1514 tests de la app, verde; también en GitHub).
+Actualizado: 2026-11-29. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1609 tests de la app, verde; también en GitHub). Versión 1.1.0 en betas.
 
 ## Encargo en curso
-024-revision-completa · fase: construcción
-024 parte A · fase: revisión (pantallas, worktree `C:/Users/alvar/wa-024a`)
-024 parte B · fase: entregado (fondo, en `main`; entrega en `docs/encargos/024-revision-completa/entrega-B.md`; pendiente de Álvaro: visto bueno a `saved_places.json.roto`)
+Ninguno. Último: 024-revision-completa · fase: entregado (partes A y B en `main`; entrega en `docs/encargos/024-revision-completa/entrega.md`). Siguiente: 025, publicar en Play Store.
 
-Plan aprobado el 29-11: `docs/encargos/024-revision-completa/plan.md`. Arregla lo que encontró la revisión completa: toques que no hacían nada, Ajustes nuevo (con «Datos técnicos» y «Acerca de» en pantallas propias), cifras y textos coherentes, lo que se ve mal, accesibilidad, y fallos de fondo (widget sin red, sitios guardados, signo en la IA, digest del actualizador). Sube a 1.1.0.
-
-Anterior: 023-registro-google, entregado el 27-11 (`docs/encargos/023-registro-google/entrega.md`). Publicar en Play Store pasa a ser el 025.
-
-Anterior: 022, entrega en `docs/encargos/022-tiempo-publicada/entrega.md`. Pasada en el OPPO hecha el 27-11: la Tiempo nueva (1.0.1 beta 10) convive con la antigua; Play Protect bloquea la instalación y cada actualización hasta «Instalar de todas formas».
+Anterior: 023-registro-google (`docs/encargos/023-registro-google/entrega.md`); 022 (`docs/encargos/022-tiempo-publicada/entrega.md`).
 
 ## Qué hay hecho
 - Repo público `TrasteaLabs/tiempo` (remoto `origin`), con historial limpio desde «Tiempo 1.0.0: primera versión pública». El repo privado de antes está archivado en GitHub y copiado en `../WeatherApp-privado.git` (con las etiquetas `antes-011` … `antes-021` y los encargos 001–020).
@@ -22,11 +16,12 @@ Anterior: 022, entrega en `docs/encargos/022-tiempo-publicada/entrega.md`. Pasad
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
 
 ## Pendiente
+- Del 024: visto bueno a `saved_places.json.roto` (lista de sitios ilegible apartada; si es que sí, añadirlo a los datos guardados de `CLAUDE.md`). En el OPPO: widget gris sin red con ColorOS, atrás predictivo y «Quitar animaciones» en el Ajustes nuevo, y con `installPerf` si el desenfoque de Ajustes se nota al arrancar. Para más adelante, lo de su entrega (desenfoque fuera del hilo principal, ancho máximo en tableta). Borrar a mano las carpetas `wa-024a` y `wa-024b` de `C:/Users/alvar`.
 - Del usuario: en la Tiempo nueva, sus sitios y la clave de IA; «Recibir versiones beta» en los móviles de la familia; cuando la vea bien, desinstalar la antigua. Decir «publica la estable» cuando quiera la 1.0.1.
-- Play Protect (023): cuenta personal de Play Console «Trastea Labs» creada el 27-11-2026, declarada no comerciante; identidad y teléfono verificados. `com.trastealabs.tiempo` **registrado** el 27-11-2026 con la huella de `firma.sha256` (paquete «Registrada», clave «Verificado»), sin prueba de propiedad: no hizo falta `adi-registration.properties`. Primera prueba en el OPPO el 27-11-2026 a las 20:01, a las pocas horas del registro (APK de la beta 10 bajado con el navegador y reinstalado encima): **Play Protect sigue bloqueando**, mismo texto («Aplicación bloqueada para proteger tu dispositivo · Play Protect no conoce ninguna otra aplicación de este desarrollador. Puede que no sea segura.», con «Instalar de todas formas»). Repetir a los pocos días antes de enviar la apelación (`apelacion.md`). Siguiente: encargo 024, publicar en Play Store (Play para las apps publicadas allí, GitHub para las demás). Mientras, el README explica el «Instalar de todas formas».
+- Play Protect (023): cuenta personal de Play Console «Trastea Labs» creada el 27-11-2026, declarada no comerciante; identidad y teléfono verificados. `com.trastealabs.tiempo` **registrado** el 27-11-2026 con la huella de `firma.sha256` (paquete «Registrada», clave «Verificado»), sin prueba de propiedad: no hizo falta `adi-registration.properties`. Primera prueba en el OPPO el 27-11-2026 a las 20:01, a las pocas horas del registro (APK de la beta 10 bajado con el navegador y reinstalado encima): **Play Protect sigue bloqueando**, mismo texto («Aplicación bloqueada para proteger tu dispositivo · Play Protect no conoce ninguna otra aplicación de este desarrollador. Puede que no sea segura.», con «Instalar de todas formas»). Repetir a los pocos días antes de enviar la apelación (`apelacion.md`). Siguiente: encargo 025, publicar en Play Store (Play para las apps publicadas allí, GitHub para las demás). Mientras, el README explica el «Instalar de todas formas».
 - Del 022 (para más adelante): el aviso «ColorOS cierra las apps…» sale también en móviles que no son OPPO; «Hay una beta nueva: 1.0.0» no dice el número si la instalada se llama igual; valorar «releases inmutables» de GitHub.
-- Del 020: «ahora» pisa el «12» en «Sol y luna»; morado de M3 en el `TimePicker`; «Hecho» sin verbo en Sitios. Los tests que fallaban a ratos: `WidgetMatchesAppTest` era la zona (arreglado en el 022); `MainViewModelTest` y `MoonIconTest` no han fallado en GitHub.
-- Del 019: franja del día a 196 dp fijos (a 200 % recorta), tira de `DeleteSheet` sin medir, nombres largos de postales con «…».
+- Del 020: los tests que fallaban a ratos: `WidgetMatchesAppTest` era la zona (arreglado en el 022); `MainViewModelTest` y `MoonIconTest` no han fallado en GitHub.
+- Del 019: franja del día a 196 dp fijos (a 200 % recorta), tira de `DeleteSheet` sin medir.
 - Abiertos menores del 018 y 017 (sin probar a mano): girar con la hoja abierta y tocar la notificación; «He cortado lo pegado…» al teclear el 201.º; demo con lunas de noche en escenas de día; captura del 4×2 con pocas horas.
 - Si la notificación de la mañana llega algún día más de 30 min tarde: pasar a `setAlarmClock`.
 - Para más adelante: Navigation 3 en lugar de `ScreenHost`; `targetSdk` 37 con pruebas de ColorOS; fase 3 del parte; si llega Play Store, los permisos `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` y `ACCESS_BACKGROUND_LOCATION` y dejar fuera el actualizador.
