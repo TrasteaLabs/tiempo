@@ -286,15 +286,18 @@ private fun YesterdayPill(phrase: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Image(painterResource(trendIcon(phrase)), contentDescription = null, Modifier.size(16.dp))
+        trendIcon(phrase)?.let { Image(painterResource(it), contentDescription = null, Modifier.size(16.dp)) }
         Text(text = phrase, color = Color.White, style = CristalType.bodySmall)
     }
 }
 
-/** La frase la escribe `yesterdayPhrase` (024): «3° menos que ayer», «3° más que ayer» o «Igual que ayer». */
+/**
+ * La frase la escribe `yesterdayPhrase` (024): «3° menos que ayer» lleva la flecha que baja y «3° más que ayer», la que
+ * sube. «Igual que ayer» va sin icono: el círculo de rayas de antes parecía un indicador de carga.
+ */
 @DrawableRes
-internal fun trendIcon(phrase: String): Int = when {
+internal fun trendIcon(phrase: String): Int? = when {
     "menos" in phrase -> R.drawable.ic_wx_trend_down
     "más" in phrase -> R.drawable.ic_wx_trend_up
-    else -> R.drawable.ic_wx_trend_flat
+    else -> null
 }

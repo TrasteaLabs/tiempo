@@ -60,13 +60,14 @@ fun SummaryCard(
     /** El nombre del sitio que sale en la píldora. */
     askPlace: String = "",
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(28.dp)
     Column(
         modifier
             .testTag("summary_card")
             .fillMaxWidth()
             .translucent(shape)
-            .rainOnGlass(8, shape)
+            // 024: con avisos, las gotas van por debajo: encima tapaban el texto del aviso.
+            .rainOnGlass(8, shape, overContent = warnings.isEmpty())
             .padding(top = 12.dp, bottom = 8.dp),
     ) {
         Text(

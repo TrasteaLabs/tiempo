@@ -80,8 +80,8 @@
     <string name="battery_open_settings">Abrir ajustes</string>
     <string name="battery_not_now">Ahora no</string>
     <!-- 021: Open-Meteo pide un enlace junto a los datos (CC BY 4.0); AEMET, «Fuente: AEMET» en un servicio con valor añadido. -->
-    <string name="footer_openmeteo">Datos del tiempo de Open-Meteo.com</string>
-    <string name="footer_sources">%1$s (CC BY 4.0) · Aire y polen: CAMS (Copernicus), vía Open-Meteo · Avisos: fuente AEMET · Lugares: GeoNames (CC BY 4.0) · Luna: NASA</string>
+    <string name="footer_short">Datos del tiempo de Open-Meteo.com · Avisos: AEMET</string>
+    <string name="footer_open">Abre Open-Meteo.com</string>
     <string name="warning_area">Zona</string>
     <string name="warning_period">Vigencia</string>
     <string name="warning_probability">Probabilidad</string>

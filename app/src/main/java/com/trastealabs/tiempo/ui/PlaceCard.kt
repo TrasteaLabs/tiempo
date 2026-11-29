@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.PlaceCardModel
 import com.trastealabs.tiempo.domain.PlaceRef
@@ -65,6 +66,9 @@ private val CardShape = RoundedCornerShape(28.dp)
 
 /** Alto de la postal de un guardado y de la de «Donde estoy» (`.pcA` de la maqueta). */
 val PostalHeight = 112.dp
+
+/** Lo menos que baja la letra de un nombre largo antes de cortarse (024). */
+private val NameMinSize = 16.sp
 val HerePostalHeight = 148.dp
 
 /** La tinta del velo (`INK` de la maqueta, #0A1028). */
@@ -177,12 +181,20 @@ fun PlaceCard(
                             )
                         }
                     }
+                    // 024: un nombre largo («Las Palmas de Gran Canaria») baja de letra hasta 16 sp antes de cortarse; la postal
+                    // no crece, que es de alto fijo.
+                    val nameStyle = if (here) CristalType.headlineSmall else CristalType.titleLarge
                     Text(
                         text = name,
                         color = OnScreen.Text,
-                        style = LocalTextStyle.current.merge(if (here) CristalType.headlineSmall else CristalType.titleLarge),
+                        style = LocalTextStyle.current.merge(nameStyle),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                            minFontSize = NameMinSize,
+                            maxFontSize = nameStyle.fontSize,
+                            stepSize = 1.sp,
+                        ),
                     )
                     val line = when {
                         card.noPermission -> stringResource(R.string.card_no_permission)

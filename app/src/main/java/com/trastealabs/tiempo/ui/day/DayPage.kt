@@ -293,6 +293,8 @@ private fun DayBand(photo: SkyPhoto, photos: PhotoCache, content: @Composable Co
                 .testTag("day_band_photo_${photo.file}")
                 .matchParentSize()
                 .drawBehind {
+                    // 024: mientras la foto se lee (hasta 1,5 s al cambiar de día), un cielo liso en vez de la tarjeta vacía.
+                    if (image == null) drawRect(BandWaiting)
                     image?.let { img ->
                         val w = size.width * BAND_PHOTO_WIDTH
                         val h = w * img.height / img.width
@@ -311,6 +313,11 @@ private fun DayBand(photo: SkyPhoto, photos: PhotoCache, content: @Composable Co
         )
     }
 }
+
+/** El fondo de la franja mientras llega su foto: un azul de cielo apagado que baja a la superficie de la hoja. */
+private val BandWaiting = androidx.compose.ui.graphics.Brush.verticalGradient(
+    listOf(Color(0xFF3B4C70), com.trastealabs.tiempo.ui.theme.CristalColors.SheetSurface),
+)
 
 /** Máxima y mínima grandes, con el tiempo y la lluvia a la derecha (`.dbig` de la maqueta). */
 @Composable

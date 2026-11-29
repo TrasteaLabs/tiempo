@@ -237,6 +237,8 @@ class SettingsScreenTest {
         rule.onNodeWithText("información elaborada utilizando, entre otras, la obtenida de la Agencia Estatal de Meteorología", substring = true)
             .performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Lugares: GeoNames · CC BY 4.0").performScrollTo().assertIsDisplayed()
+        // 024: CAMS ya no va en el pie de la principal: los créditos completos están aquí.
+        rule.onNodeWithText("Aire y polen: CAMS (Copernicus), vía Open-Meteo").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Letra: Google Sans Flex, con licencia OFL").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Trastea Labs · por Álvaro García · Córdoba").performScrollTo().assertIsDisplayed()
     }

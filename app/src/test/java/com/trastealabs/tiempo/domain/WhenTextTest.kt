@@ -69,4 +69,14 @@ class WhenTextTest {
         assertEquals(21 to 9, shownMaxMin(day, 15.0))
         assertEquals(-3 to -5, shownMaxMin(DayPoint("2025-06-10", -3.0, -3.4, 0, 0.0), -5.1))
     }
+
+    // 024: el título del aviso no deja la «h» sola en la línea de abajo.
+    @Test fun `la cifra y su unidad van con espacio duro`() {
+        assertEquals("Lluvias de 40 mm en 1 h", keepUnitsTogether("Lluvias de 40 mm en 1 h"))
+        assertEquals("Rachas de 70 km/h", keepUnitsTogether("Rachas de 70 km/h"))
+        assertEquals("Máximas de 39 °C", keepUnitsTogether("Máximas de 39 °C"))
+        assertEquals("Costeros: olas de 3 m", keepUnitsTogether("Costeros: olas de 3 m"))
+        // Una palabra que empieza como una unidad no se pega: «2 horas», «5 metros».
+        assertEquals("En 2 horas y 5 metros", keepUnitsTogether("En 2 horas y 5 metros"))
+    }
 }

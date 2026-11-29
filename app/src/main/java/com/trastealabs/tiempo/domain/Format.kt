@@ -84,6 +84,14 @@ fun tidyPercent(text: String): String =
     text.replace(percentRange) { "${it.groupValues[1]}–${it.groupValues[2]} %" }
         .replace(percentAlone) { "${it.groupValues[1]} %" }
 
+private val numberThenUnit = Regex("""(\d)\s+(?=(?:km/h|mm|cm|h|m|%|°C|°)(?!\p{L}))""")
+
+/**
+ * Un espacio duro entre la cifra y su unidad (024): «40 mm en 1 h» no se parte dejando la «h» sola en la línea de
+ * abajo. Para lo que llega escrito de fuera (los avisos de AEMET).
+ */
+fun keepUnitsTogether(text: String): String = text.replace(numberThenUnit) { "${it.groupValues[1]} " }
+
 private val spanish = Locale.forLanguageTag("es-ES")
 
 /** "0 mm", "2 mm", "1,2 mm": la única cifra de lluvia (024), la misma en la lista, la franja del día y su resumen. */

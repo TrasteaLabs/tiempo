@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -65,7 +66,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableSceneEdgeToEdge()
         batteryTipPending = !prefs.getBoolean(BATTERY_TIP_SEEN, false)
         val lastSeenTemp = lastSeen.get()
         // Un ViewModel nuevo ya empieza en «donde estoy» (H9); el extra del widget lo dice también aquí.
@@ -219,4 +220,15 @@ class MainActivity : ComponentActivity() {
         private const val PREFS = "prefs"
         private const val BATTERY_TIP_SEEN = "battery_tip_seen"
     }
+}
+
+/**
+ * De borde a borde con los iconos del sistema siempre claros (024): todo lo de detrás es oscuro (la escena con su velo,
+ * las hojas y la ventana del día). Sin estilo, Android los ponía oscuros de noche, sobre el cielo negro.
+ */
+fun ComponentActivity.enableSceneEdgeToEdge() {
+    enableEdgeToEdge(
+        statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+    )
 }

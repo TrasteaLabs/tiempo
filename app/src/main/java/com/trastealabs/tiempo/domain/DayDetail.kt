@@ -112,7 +112,14 @@ fun clockFraction(epoch: Long, zone: ZoneId): Float {
 }
 
 /** `range` = "07:58 – 18:21"; `daylight` = "10 h 23 min de luz"; `rise`/`set` en la línea del día (0 a 1). */
-data class DaySun(val range: String, val daylight: String, val rise: Float, val set: Float)
+data class DaySun(val range: String, val daylight: String, val rise: Float, val set: Float) {
+    /**
+     * Los tramos de la línea del día con sol (024). Con la puesta pasada la medianoche (en la hora local va antes que la
+     * salida), dos: de las 00 a la puesta y de la salida a las 24, como la luna; antes quedaba una banda de 9 px.
+     */
+    val bands: List<ClosedFloatingPointRange<Float>>
+        get() = if (set >= rise) listOf(rise..set) else listOf(0f..set, rise..1f)
+}
 
 private const val DAY_SECONDS = 86_400.0
 

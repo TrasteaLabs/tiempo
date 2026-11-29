@@ -523,7 +523,7 @@ private fun ContentScreen(
                 .testTag("main_scroll")
                 .fillMaxSize()
                 .verticalScroll(scroll)
-                .padding(start = 12.dp, end = 12.dp, bottom = 26.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // La entrada (H15): 0 la cabecera (solo aparece), 1 el Resumen, 2 las 24 horas, 3 los 10 días y, con índice 4,
@@ -603,33 +603,7 @@ private fun ContentScreen(
             if (update != null && update.showNotice && newRelease != null) {
                 UpdateNotice(newRelease, onOpen = onOpenUpdate, onDismiss = { onUpdate(UpdateAction.Dismiss) }, Modifier.padding(top = 6.dp))
             }
-            // 021: «Datos del tiempo de Open-Meteo.com» es un enlace a su web, como piden sus términos.
-            val openMeteo = stringResource(R.string.footer_openmeteo)
-            val footer = stringResource(R.string.footer_sources, openMeteo)
-            Text(
-                text = remember(footer, openMeteo) {
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        val at = footer.indexOf(openMeteo)
-                        append(footer)
-                        if (at >= 0) {
-                            addLink(
-                                androidx.compose.ui.text.LinkAnnotation.Url(
-                                    "https://open-meteo.com/",
-                                    androidx.compose.ui.text.TextLinkStyles(
-                                        androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                                    ),
-                                ),
-                                at,
-                                at + openMeteo.length,
-                            )
-                        }
-                    }
-                },
-                color = OnSky.Secondary,
-                style = CristalType.bodySmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            )
+            SourcesFooter(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
             SettingsPill(onOpenSettings, Modifier.align(Alignment.CenterHorizontally))
             }
         }
@@ -669,6 +643,36 @@ private fun MainSheets(
 }
 
 /** «⚙ Ajustes» bajo las fuentes, al final de la pantalla (diseño B): se mira poco y no ocupa sitio arriba. */
+/**
+ * El pie (024): una línea corta sobre cristal, que se lee sobre cualquier foto (antes, blanco suelto sobre la arena:
+ * 1,6:1), y entera es el enlace a Open-Meteo que piden sus términos, de 48 dp. Los créditos completos, en Acerca de.
+ */
+@Composable
+private fun SourcesFooter(modifier: Modifier = Modifier) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val label = stringResource(R.string.footer_open)
+    Row(
+        modifier
+            .testTag("footer")
+            .minimumInteractiveComponentSize()
+            .translucent(RoundedCornerShape(percent = 50))
+            .clip(RoundedCornerShape(percent = 50))
+            .clickable(role = Role.Button, onClickLabel = label) { runCatching { uri.openUri(OPEN_METEO_URL) } }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.footer_short),
+            color = Color.White,
+            style = sceneText(CristalType.labelMedium),
+            textAlign = TextAlign.Center,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+        )
+    }
+}
+
+private const val OPEN_METEO_URL = "https://open-meteo.com/"
+
 @Composable
 private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }
@@ -694,7 +698,7 @@ private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun GlassCard(title: String, modifier: Modifier = Modifier, seed: Int = 0, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(28.dp)
     val latest by rememberUpdatedState(onClick)
     // Un toque en cualquier sitio de la tarjeta que no sea una hora abre hoy; sin `clickable` en la tarjeta, que juntaría
     // sus horas y su desplazamiento en un solo nodo para TalkBack. El botón con su lectura es la fila del título.

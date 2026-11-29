@@ -40,7 +40,7 @@ import kotlinx.coroutines.delay
 internal const val LOADING_SKELETON_DELAY_MS = 400L
 
 private val Bar = Color.White.copy(alpha = 0.13f)
-private val Card = RoundedCornerShape(26.dp)
+private val Card = RoundedCornerShape(28.dp)
 
 /**
  * La espera de la principal (020, Cristal §9.11): un esqueleto con la forma de lo que viene —el sitio, la cifra con su
@@ -56,7 +56,7 @@ fun MainSkeleton(text: String?, modifier: Modifier = Modifier, withPlace: Boolea
             .testTag("main_skeleton")
             .fillMaxSize()
             .verticalScroll(rememberScrollState(), enabled = false)
-            .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 26.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -27,7 +27,7 @@ class YesterdayPhraseTest {
     @Test fun `la flecha sigue a la frase`() {
         assertEquals(com.trastealabs.tiempo.R.drawable.ic_wx_trend_down, com.trastealabs.tiempo.ui.trendIcon("3° menos que ayer"))
         assertEquals(com.trastealabs.tiempo.R.drawable.ic_wx_trend_up, com.trastealabs.tiempo.ui.trendIcon("3° más que ayer"))
-        assertEquals(com.trastealabs.tiempo.R.drawable.ic_wx_trend_flat, com.trastealabs.tiempo.ui.trendIcon("Igual que ayer"))
+        assertNull(com.trastealabs.tiempo.ui.trendIcon("Igual que ayer"))
     }
 
     @Test fun `sin hora de ayer no hay frase`() {

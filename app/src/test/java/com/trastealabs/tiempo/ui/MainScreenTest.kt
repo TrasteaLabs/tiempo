@@ -318,6 +318,19 @@ class MainScreenTest {
         rule.onAllNodesWithTag("hour").fetchSemanticsNodes().forEach { assertTrue(texts(it), "lluvia" !in texts(it)) }
     }
 
+    // 024: sin lluvia, la tarjeta de 24 h no guarda el sitio de las barras (antes, media tarjeta vacía bajo la línea).
+    @Test fun `sin lluvia en 24 h las horas son mas bajas`() {
+        val base = content()
+        val state = androidx.compose.runtime.mutableStateOf<UiState>(base)
+        rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
+        val wet = rule.onAllNodesWithTag("hour").fetchSemanticsNodes().first().size.height
+        val dryHours = base.snapshot.hourly.map { it.copy(precipProbability = 0, precipMm = 0.0) }
+        rule.runOnIdle { state.value = base.copy(snapshot = base.snapshot.copy(hourly = dryHours)) }
+        rule.onNodeWithTag("hours_dry", useUnmergedTree = true).assertExists()
+        val low = rule.onAllNodesWithTag("hour").fetchSemanticsNodes().first().size.height
+        assertTrue("$low < $wet", low < wet - 20)
+    }
+
     // 024: «Ahora» dice siempre la cifra grande, también con datos de otra hora (antes, la previsión de esa hora).
     @Test fun `con datos de otra hora, Ahora sigue diciendo la cifra de la cabecera`() {
         show(content(fetchedAt = TestData.at(2025, 6, 10, 8, 15), offline = true))
@@ -1405,11 +1418,6 @@ class MainScreenTest {
         airCard().assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
     }
 
-    @Test fun `el pie cita CAMS`() {
-        show(withAir())
-        rule.onNodeWithText("Aire y polen: CAMS (Copernicus), vía Open-Meteo", substring = true).assertExists()
-    }
-
     @Test fun `la demo abre la hoja del aire`() {
         rule.setContent { MainScreen(withAir(), {}, {}, {}, initialDaysSheet = DaysSheetKind.AIR) }
         rule.waitForIdle()
@@ -1742,12 +1750,24 @@ class MainScreenTest {
         }
     }
 
-    @Test fun `el pie acaba en Luna NASA (H12)`() {
-        show(content())
-        rule.onNodeWithText("Datos del tiempo de Open-Meteo.com", substring = true).performScrollTo()
-            .assert(SemanticsMatcher("acaba en · Luna: NASA") { node ->
-                node.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().any { it.text.endsWith("· Luna: NASA") }
-            })
+    // 024: el pie es una línea corta, entera es el enlace a Open-Meteo (48 dp) y los créditos completos van a Acerca de.
+    @Test fun `el pie es corto y entero abre Open-Meteo`() {
+        val opened = mutableListOf<String>()
+        val handler = object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) { opened += uri }
+        }
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides handler) {
+                MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone)
+            }
+        }
+        val footer = rule.onNodeWithTag("footer").performScrollTo()
+        footer.assert(hasText("Datos del tiempo de Open-Meteo.com · Avisos: AEMET"))
+        rule.onNodeWithText("Luna: NASA", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("GeoNames", substring = true).assertDoesNotExist()
+        footer.assertTouchAtLeast48()
+        footer.performClick()
+        assertEquals(listOf("https://open-meteo.com/"), opened)
     }
 
     // ---------- 018 P4 · la pregunta ----------

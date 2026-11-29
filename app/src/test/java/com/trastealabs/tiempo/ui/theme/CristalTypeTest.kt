@@ -76,7 +76,6 @@ class CristalTypeTest {
         "labelLarge16" to CristalType.labelLargeBig.metrics(),
         "mainTemp" to AppFigures.mainTemp.metrics(),
         "hereTemp" to AppFigures.hereTemp.metrics(),
-        "usageFigure" to AppFigures.usageFigure.metrics(),
     )
 
     private val acronyms = setOf("AEMET", "NASA", "UV", "CAMS", "OFL")
@@ -103,7 +102,6 @@ class CristalTypeTest {
         assertEquals(Metrics(16f, 24f, 500), CristalType.labelLargeBig.metrics())
         assertEquals(Metrics(112f, 112f, 300), AppFigures.mainTemp.metrics())
         assertEquals(Metrics(68f, 70f, 300), AppFigures.hereTemp.metrics())
-        assertEquals(Metrics(64f, 68f, 300), AppFigures.usageFigure.metrics())
     }
 
     @Test fun `la Typography de Material 3 lleva los mismos quince roles`() {

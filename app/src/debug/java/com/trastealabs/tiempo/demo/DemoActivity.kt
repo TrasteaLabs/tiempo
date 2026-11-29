@@ -5,7 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import com.trastealabs.tiempo.ui.enableSceneEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -103,7 +103,7 @@ import kotlin.concurrent.thread
 class DemoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableSceneEdgeToEdge()
         if (intent.getStringExtra("bench") == "search") benchSearch()
         // 016 P4: `--es ai dry|rain|wet` pone un parte inventado; sin escena propia, `rain` y `wet` van con la de lluvia, y `wet` con su aviso.
         val ai = intent.getStringExtra("ai")

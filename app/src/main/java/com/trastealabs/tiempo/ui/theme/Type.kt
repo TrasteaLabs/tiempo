@@ -112,7 +112,6 @@ object CristalType {
 object AppFigures {
     val mainTemp = style(112, 112, FontWeight.Light)
     val hereTemp = style(68, 70, FontWeight.Light)
-    val usageFigure = style(64, 68, FontWeight.Light)
 }
 
 val cristalTypography: Typography by lazy {

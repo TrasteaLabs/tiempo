@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.Warning
+import com.trastealabs.tiempo.domain.keepUnitsTogether
 import com.trastealabs.tiempo.domain.levelName
 import com.trastealabs.tiempo.domain.warningPeriodText
 import com.trastealabs.tiempo.domain.warningSourceText
@@ -91,7 +92,7 @@ fun WarningSheet(warning: Warning, now: Long, zone: ZoneId, onDismiss: () -> Uni
                         .padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
                 ) {
                     Text(
-                        text = warning.phenomenon.replaceFirstChar { it.uppercase() },
+                        text = keepUnitsTogether(warning.phenomenon).replaceFirstChar { it.uppercase() },
                         style = CristalType.headlineSmall,
                         modifier = Modifier.padding(top = 10.dp, bottom = 12.dp),
                     )

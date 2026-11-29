@@ -179,7 +179,7 @@ private fun CardsPane(
         val fieldPress = remember { MutableInteractionSource() }
         Row(
             Modifier
-                .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 4.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
                 .fillMaxWidth()
                 .height(52.dp)
                 .translucent(field)
@@ -212,7 +212,7 @@ private fun CardsPane(
         if (saved.isEmpty()) {
             Row(
                 Modifier
-                    .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp)
                     .fillMaxWidth()
                     .translucent(RoundedCornerShape(22.dp))
                     .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -264,7 +264,7 @@ private fun SearchPane(
     // El teclado sube al entrar (la ventana es de borde a borde: el hueco del teclado lo quita safeDrawingPadding).
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
-        SearchField(query, onQueryChange, onBack, focus, Modifier.padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 4.dp))
+        SearchField(query, onQueryChange, onBack, focus, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
         // Una lista perezosa: con 60 resultados, cada letra solo compone las filas que se ven (H4).
         val strings = SearchStrings(
             hintTitle = stringResource(R.string.search_hint_title),
@@ -281,10 +281,10 @@ private fun SearchPane(
         LazyColumn(
             state = list,
             modifier = Modifier
-                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .translucent(RoundedCornerShape(26.dp)),
+                .translucent(RoundedCornerShape(28.dp)),
             contentPadding = PaddingValues(6.dp),
         ) {
             // Lo que se enseña es lo que ha calculado el ViewModel; mientras alcanza a lo escrito, lo anterior.

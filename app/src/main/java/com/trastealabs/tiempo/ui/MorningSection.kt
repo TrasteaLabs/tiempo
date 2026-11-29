@@ -62,7 +62,9 @@ import com.trastealabs.tiempo.ui.glass.translucent
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.OnScreen
 import com.trastealabs.tiempo.ui.theme.CristalType
+import com.trastealabs.tiempo.ui.theme.CristalColors
 import com.trastealabs.tiempo.ui.theme.cristalSwitchColors
+import com.trastealabs.tiempo.ui.theme.cristalTimePickerColors
 import com.trastealabs.tiempo.ui.theme.Tabular
 import java.time.ZoneId
 
@@ -299,7 +301,9 @@ private fun TimeDialog(minuteOfDay: Int, onDismiss: () -> Unit, onConfirm: (Int)
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("morning_time_dialog"),
-        text = { TimePicker(picker) },
+        containerColor = CristalColors.DialogSurface,
+        textContentColor = Color.White,
+        text = { TimePicker(picker, colors = cristalTimePickerColors()) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.morning_time_cancel)) } },
         confirmButton = {
             TextButton(onClick = { onConfirm(picker.hour * 60 + picker.minute) }) { Text(stringResource(R.string.morning_time_ok)) }

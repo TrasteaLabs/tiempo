@@ -200,7 +200,7 @@ private fun SettingsHome(
                 // El teclado empuja el contenido: el campo de la clave no queda tapado.
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 12.dp, end = 12.dp, bottom = 26.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
         ) {
             // Una versión nueva sube arriba del todo, con sus notas y «Bajar e instalar».
             val fresh = update?.takeIf { it.enabled && it.available != null }
@@ -304,7 +304,7 @@ private fun SubScreen(title: String, tag: String, onBack: () -> Unit, content: @
             Modifier
                 .padding(inner)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 12.dp, end = 12.dp, bottom = 26.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
         ) { content() }
     }
 }
@@ -324,7 +324,7 @@ private fun TechScreen(usage: ApiUsage, now: Long, zone: ZoneId, refreshes: List
                 .fillMaxWidth()
                 .testTag("settings_section")
                 .translucent(RoundedCornerShape(28.dp))
-                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 14.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
         ) {
             Figure(
                 label = stringResource(R.string.usage_today),

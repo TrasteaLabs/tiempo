@@ -18,7 +18,9 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
   - Texto de color sobre la escena: no llega (el azul claro de la lluvia daba 3,6:1 en las tarjetas de día). Las cifras de lluvia van en blanco y el azul lo llevan las barras.
   - La franja de la foto del día lleva un oscurecido extra por foto (`DAY_BAND_SHADE`) en las siete de día que no llegaban ni con el texto al 100 %.
 - Cristal (desenfoque) solo en la barra superior de Ajustes y Sitios (`glass/GlassTopBar.kt`). Con ahorro de batería, esa barra es opaca (`CristalColors.SheetSurface`). Tarjetas, chips y campos: `Modifier.translucent` sin desenfoque, con el tono de cada foto (`GlassTone.forPhoto`). Hojas, ventana del día y diálogos: opacos (`CristalColors.SheetSurface`).
-- Radios y espaciado de Cristal (tarjeta 28, pasos de 4, margen lateral 16). Zona táctil de 48 dp en todo lo pulsable.
+- Radios y espaciado de Cristal: tarjetas 28 (resumen, 24 horas, días, postales), fichas 22, piezas de dentro 18 o menos; pasos de 4 y margen lateral 16 en la principal, Ajustes y Sitios (024). Zona táctil de 48 dp en todo lo pulsable.
+- Iconos de la barra de estado y de navegación siempre claros (`enableSceneEdgeToEdge`, 024): todo fondo de la app es oscuro.
+- Pie de la principal: una línea corta sobre cristal que es entera el enlace a Open-Meteo; los créditos completos, en Acerca de (024).
 - Widget: bitmap pintado por `widget/WidgetPainter.kt` con velo medido (`WidgetVeil.kt`, objetivo 5:1 en el percentil 1).
 
 ## Movimiento
@@ -45,7 +47,7 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
 - Sin dinero en la app: la regla de importes de D25 no aplica (el gasto de IA se cuenta en llamadas y tokens).
 - Foco con teclado (D25 §12): no aplica en el móvil; los campos de texto sí cuidan la acción del teclado.
 - El widget es un bitmap: su texto no sigue la letra grande del sistema y TalkBack lee la descripción del widget entero.
-- Cifras fuera de la escala de letra (`AppFigures` en `ui/theme/Type.kt`, decidido el 10/11): la temperatura de ahora a 112 sp, la de «donde estoy» en Sitios a 68 y la del gasto de IA a 64, todas en Light. Es la decisión 9 de Cristal: aquí la cifra es la pantalla.
+- Cifras fuera de la escala de letra (`AppFigures` en `ui/theme/Type.kt`, decidido el 10/11): la temperatura de ahora a 112 sp y la de «donde estoy» en Sitios a 68, las dos en Light. Es la decisión 9 de Cristal: aquí la cifra es la pantalla.
 - Colores de nivel (`ui/AirPollenTiles.kt`), siempre con la palabra del nivel al lado, nunca solos. Aire, escala europea aclarada para el cristal: buena `#6EE7DC`, razonablemente buena `#7FD9A8`, regular `#F2E36A`, desfavorable `#FF7B6E`, muy desfavorable `#E8577F`, extremadamente desfavorable `#B98AF0`. Polen: bajo `#8FDDA0`, moderado `#F5D36B`, alto `#FF8A6B`; «nada» va apagado, sin color.
 
 ## Tests de diseño (Cristal §14)

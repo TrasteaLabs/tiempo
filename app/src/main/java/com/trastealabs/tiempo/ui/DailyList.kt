@@ -126,7 +126,7 @@ private fun DayRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(name, Modifier.width(columns.day * k), color = OnSky.Text, style = CristalType.bodyMedium, maxLines = 1, softWrap = false)
+        Text(name, Modifier.width(columns.day * k), color = OnSky.Text, style = sceneText(CristalType.bodyMedium), maxLines = 1, softWrap = false)
         // Un día sin nivel (pocos escenarios) deja el hueco vacío: las columnas siguen alineadas.
         if (columns.ring != null) {
             if (level != null) {

@@ -142,6 +142,13 @@ class DayDetailTest {
         assertEquals((18 * 60 + 21) / 1440f, sun.set, 1e-6f)
     }
 
+    // 024: con la puesta pasada la medianoche (verano muy al norte), dos tramos como la luna; antes, una banda de 9 px.
+    @Test fun `una puesta despues de medianoche parte la banda del sol en dos`() {
+        assertEquals(listOf((7 * 60 + 58) / 1440f..(18 * 60 + 21) / 1440f), daySun(sunDay(), zone)!!.bands)
+        val late = daySun(sunDay(rise = at(5, 3, 0), set = at(6, 0, 30), light = 77_400.0), zone)!!
+        assertEquals(listOf(0f..30 / 1440f, 180 / 1440f..1f), late.bands)
+    }
+
     @Test fun `sin salida o puesta del sol, o en noche y dia polar, no hay sol`() {
         assertNull(daySun(sunDay(rise = null), zone))
         assertNull(daySun(sunDay(set = null), zone))
