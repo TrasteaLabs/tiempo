@@ -24,8 +24,8 @@ class ApkCheckTest {
         assertEquals(ApkProblem.DIGEST, checkApk("c".repeat(64), release, good, pkg, ours))
     }
 
-    @Test fun `sin digest de GitHub se fia del resto`() {
-        assertNull(checkApk("c".repeat(64), release.copy(sha256 = null), good, pkg, ours))
+    @Test fun `sin digest de GitHub no se instala, aunque el resto cuadre (024)`() {
+        assertEquals(ApkProblem.DIGEST, checkApk(sha, release.copy(sha256 = null), good, pkg, ours))
     }
 
     @Test fun `Android no lo puede leer`() {

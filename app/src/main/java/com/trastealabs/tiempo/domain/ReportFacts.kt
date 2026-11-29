@@ -177,8 +177,30 @@ private fun warningFacts(key: String, w: Warning, today: LocalDate, zone: ZoneId
     from = whenText(w.onset, today, zone),
     to = whenText(w.expires, today, zone),
     probability = w.probability,
-    description = w.description.trim().replace(Regex("\\s+"), " ").take(DESCRIPTION_MAX),
+    description = descriptionForModel(w.description),
     id = w.id,
+)
+
+/**
+ * 024: lo que va al modelo de la descripción de AEMET. Solo los trozos «etiqueta: cifra unidad» («Rachas máximas: 70
+ * km/h»): el resto («Probables en cumbres de Sierra Inventada», «en el litoral de …») puede nombrar la zona del aviso,
+ * que no sale del móvil. Una etiqueta con mayúsculas por dentro («en Vega Inventada rachas») también se queda fuera.
+ */
+internal fun descriptionForModel(description: String): String =
+    description.replace(Regex("\\s+"), " ")
+        .split(SENTENCE_END)
+        .map { it.trim() }
+        .filter { s -> METRIC.matchEntire(s)?.let { m -> m.groupValues[1].drop(1).none { it.isUpperCase() } } == true }
+        .distinct()
+        .joinToString(". ")
+        .take(DESCRIPTION_MAX)
+
+/** Fin de frase: un punto seguido de espacio o al final (no el de «0.5»), o un punto y coma. */
+private val SENTENCE_END = Regex("""\.(?=\s|$)|;""")
+
+/** La frase entera: etiqueta de letras, «:», una cifra o un tramo («4-5») y, si acaso, su unidad. */
+private val METRIC = Regex(
+    """(\p{L}[\p{L} ]{1,60}):\s?\d+(?:[.,]\d+)?(?:\s?(?:-|–|a)\s?\d+(?:[.,]\d+)?)?(?:\s?(?:km/h|ºC|°C|º|°|mm|cm|m|%))?""",
 )
 
 private fun whenText(t: Long, today: LocalDate, zone: ZoneId): String {

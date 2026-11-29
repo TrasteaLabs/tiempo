@@ -35,7 +35,9 @@ private val TIME_LAS = Regex(
     """\b(?:a|hasta|desde|hacia|sobre|de|y|entre|tras) las? (\d{1,2})(?:\s?h(?:(\d{2}))?(?![\p{L}\d]))?(?![\d:.,]|\s?(?:°|º|%|mm\b|km\b))""",
     RegexOption.IGNORE_CASE,
 )
-private val NUMBER = Regex("""\d+(?:[.,]\d+)?""")
+// 024: con su signo, «-3» o «−3» (el menos tipográfico): con una mínima de −3, un «3°» no cuadra. El guion pegado a
+// algo que no sea un espacio o un paréntesis («12-18», «40%-70%») no es signo, es un tramo.
+private val NUMBER = Regex("""(?:(?<![^\s(])[-−])?\d+(?:[.,]\d+)?""")
 private val LINE_BREAKS = charArrayOf('\n', '\r', '\u0085', ' ', ' ')
 
 /** Cifras y horas que un texto puede nombrar. */
@@ -107,7 +109,7 @@ private fun timeHits(s: String): List<TimeHit> {
 
 internal fun timesIn(s: String): List<String> = timeHits(s).map { it.value }
 
-/** Los números que no son parte de una hora; `7`, `07` y `7,0` son el mismo. */
+/** Los números que no son parte de una hora, con su signo; `7`, `07` y `7,0` son el mismo, y `-0` es `0`. */
 internal fun numbersIn(s: String): List<String> {
     val chars = s.toCharArray()
     timeHits(s).forEach { hit -> hit.range.forEach { chars[it] = ' ' } }
@@ -115,15 +117,15 @@ internal fun numbersIn(s: String): List<String> {
 }
 
 private fun normalized(token: String): String {
-    val value = token.replace(',', '.').toDouble()
-    return if (value == Math.floor(value) && value < 1e15) value.toLong().toString() else value.toString()
+    val value = token.replace('−', '-').replace(',', '.').toDouble() + 0.0 // + 0.0: -0.0 pasa a 0.0
+    return if (value == Math.floor(value) && abs(value) < 1e15) value.toLong().toString() else value.toString()
 }
 
-private fun numbersOf(vararg ints: Int?): Set<String> = ints.filterNotNull().map { abs(it).toString() }.toSet()
+private fun numbersOf(vararg ints: Int?): Set<String> = ints.filterNotNull().map { it.toString() }.toSet()
 
 internal fun allowedOf(d: DayFacts): Allowed = Allowed(
     numbers = numbersOf(d.minC, d.maxC, d.rainMm, d.gustKmh, d.frostC) +
-        d.rain.map { abs(it.mm).toString() } + numbersIn(d.label),
+        d.rain.map { it.mm.toString() } + numbersIn(d.label),
     times = (listOfNotNull(d.minAt, d.maxAt, d.gustAt, d.fog?.from, d.fog?.to) +
         d.rain.flatMap { listOf(it.from, it.to) } + d.storm).toSet(),
 )
