@@ -6,30 +6,35 @@ import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** H5 (009): un cristal por foto; el velado lleva sombra en el texto. */
+/** H5 (009): un cristal por foto; el velado lleva sombra en el texto. 024: con un velo mínimo. */
 class GlassToneTest {
-    // ---------- 009: un cristal por foto (H5) ----------
+    private val ink = Color(16, 22, 46)
 
-    @Test fun `con la foto clara el cristal es el de siempre y sin sombra`() {
-        for (photo in SkyPhoto.entries.filter { PHOTO_LOOKS.getValue(it).glassTint == 0f }) {
-            assertSame(photo.name, GlassTone.CLEAR, GlassTone.forPhoto(photo))
-            assertNull(photo.name, glassTextShadow(GlassTone.forPhoto(photo)))
+    @Test fun `con velo, tinta de v menos y mas 0,06 como glassVars`() {
+        for (photo in SkyPhoto.entries) {
+            val v = maxOf(MIN_CARD_VEIL, PHOTO_LOOKS.getValue(photo).glassTint)
+            val tone = GlassTone.forPhoto(photo)
+            assertEquals(photo.name, ink.copy(alpha = v - 0.06f), tone.top)
+            assertEquals(photo.name, ink.copy(alpha = v + 0.06f), tone.bottom)
+            assertNotNull(photo.name, glassTextShadow(tone))
+            assertSame("el mismo objeto cada vez", tone, GlassTone.forPhoto(photo))
         }
     }
 
-    @Test fun `con velo, tinta de glassTint menos y mas 0,06 como glassVars`() {
-        val ink = Color(16, 22, 46)
+    @Test fun `ninguna foto deja la tarjeta casi transparente`() {
+        // De noche y con tormenta el contraste pedía 0–0,10: las tarjetas no se veían (retoque del 024).
+        for (photo in listOf(SkyPhoto.NIGHT_CLEAR, SkyPhoto.NIGHT_CLOUDS, SkyPhoto.NIGHT_RAIN, SkyPhoto.STORM)) {
+            assertTrue(photo.name, GlassTone.forPhoto(photo).top.alpha >= MIN_CARD_VEIL - 0.06f - 0.01f)
+        }
+    }
+
+    @Test fun `las fotos de dia que pedian mas velo no cambian`() {
         for (photo in SkyPhoto.entries) {
             val tint = PHOTO_LOOKS.getValue(photo).glassTint
-            if (tint == 0f) continue
-            val tone = GlassTone.forPhoto(photo)
-            assertEquals(photo.name, ink.copy(alpha = maxOf(0.04f, tint - 0.06f)), tone.top)
-            assertEquals(photo.name, ink.copy(alpha = tint + 0.06f), tone.bottom)
-            assertNotNull(photo.name, glassTextShadow(tone))
-            assertSame("el mismo objeto cada vez", tone, GlassTone.forPhoto(photo))
+            if (tint >= MIN_CARD_VEIL) assertEquals(photo.name, tint, cardVeil(tint))
         }
     }
 }

@@ -58,28 +58,32 @@ class GlassTone(val top: Color, val bottom: Color, val blur: Dp, val shadow: Boo
         /** Uno por foto, hechos una vez: el mismo objeto cada vez (no recompone de más). */
         internal val byPhoto: Map<SkyPhoto, GlassTone> by lazy {
             SkyPhoto.entries.associateWith { photo ->
-                val tint = PHOTO_LOOKS.getValue(photo).glassTint
-                if (tint <= 0f) {
-                    CLEAR
-                } else {
-                    GlassTone(
-                        PhotoInk.copy(alpha = maxOf(0.04f, tint - 0.06f)),
-                        PhotoInk.copy(alpha = minOf(1f, tint + 0.06f)),
-                        18.dp,
-                        shadow = true,
-                    )
-                }
+                val tint = cardVeil(PHOTO_LOOKS.getValue(photo).glassTint)
+                GlassTone(
+                    PhotoInk.copy(alpha = tint - 0.06f),
+                    PhotoInk.copy(alpha = minOf(1f, tint + 0.06f)),
+                    18.dp,
+                    shadow = true,
+                )
             }
         }
     }
 }
 
+/**
+ * El velo de las tarjetas nunca baja de [MIN_CARD_VEIL] (024, retoque): con el que pedía solo el contraste, de noche y con
+ * tormenta (0–0,10) las tarjetas casi no se veían. Las fotos de día piden más (0,34–0,62) y no cambian.
+ */
+internal const val MIN_CARD_VEIL = 0.36f
+
+internal fun cardVeil(glassTint: Float): Float = maxOf(MIN_CARD_VEIL, glassTint)
+
 /** La tinta del cristal velado de las fotos (`rgb(16,22,46)` de la maqueta). */
 private val PhotoInk = Color(16, 22, 46)
 
 /**
- * El cristal de las tarjetas sobre [photo] (009, H5): claro si el texto blanco ya llega a 4,5:1; si no, velado en tinta
- * de `glassTint − 0,06` arriba a `glassTint + 0,06` abajo, como `glassVars` de la maqueta.
+ * El cristal de las tarjetas sobre [photo] (009, H5): velado en tinta de `v − 0,06` arriba a `v + 0,06` abajo, como
+ * `glassVars` de la maqueta, con `v` = [cardVeil] (el `glassTint` de la foto, como poco [MIN_CARD_VEIL]).
  */
 fun GlassTone.Companion.forPhoto(photo: SkyPhoto): GlassTone = byPhoto.getValue(photo)
 
