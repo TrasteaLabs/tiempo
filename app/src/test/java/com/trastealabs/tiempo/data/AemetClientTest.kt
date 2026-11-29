@@ -3,13 +3,17 @@ package com.trastealabs.tiempo.data
 import com.trastealabs.tiempo.TestData
 import com.trastealabs.tiempo.domain.LatLon
 import com.trastealabs.tiempo.domain.WarningLevel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -31,6 +35,17 @@ class AemetClientTest {
     }
 
     @After fun tearDown() = server.shutdown()
+
+    @Test fun `un tope corta la descarga de verdad, sin esperar a que acabe (024)`() = runBlocking {
+        // El tar.gz no llega nunca: con execute() el tope de 300 ms no cortaba y la llamada esperaba los 10 s de lectura.
+        server.enqueue(MockResponse().setBody(rss()))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val started = System.nanoTime()
+        val result = withTimeoutOrNull(300) { client.fetch(TestData.place.position, null) }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        assertNull(result)
+        assertTrue("tardó $elapsedMs ms", elapsedMs < 3_000)
+    }
 
     @Test fun `RSS y tar gz dan solo los avisos cuyo poligono contiene el punto`() = runTest {
         server.enqueue(MockResponse().setBody(rss()))

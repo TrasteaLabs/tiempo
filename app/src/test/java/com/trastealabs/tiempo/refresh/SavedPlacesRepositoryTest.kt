@@ -47,6 +47,25 @@ class SavedPlacesRepositoryTest {
         assertEquals(listOf("Villa 0", "Villa 1", "Villa 2"), again.list().map { it.name })
     }
 
+    @Test fun `con la lista sin poder leerse, guardar no pisa los sitios y borrar no toca nada (024)`() = runTest {
+        val repo = repo()
+        val saved = repo.saveN(3)
+        repo.stores.snapshot(saved[1].place.id).write(StoredState(TestData.snapshot(clock), lastAttemptFailed = false))
+        val file = dir.resolve("saved_places.json")
+        val broken = file.readText().dropLast(5) // a medias: no se puede leer
+        file.writeText(broken)
+        // Otro arranque de la app, con el fichero roto.
+        val again = SavedPlacesRepository(SavedPlacesStore(file), repo.stores, scope = backgroundScope)
+
+        assertEquals(
+            SavedPlacesRepository.SaveResult.Unavailable,
+            again.save("Villa Nueva", "Provincia Ejemplo", "ES", LatLon(39.0, -3.0)),
+        )
+        again.delete(saved[1].place.id)
+        assertEquals(broken, file.readText())
+        assertTrue(dir.resolve("places").resolve(saved[1].place.id).exists())
+    }
+
     @Test fun `el repetido no se guarda dos veces`() = runTest {
         val repo = repo()
         val first = repo.save("Villa Ejemplo", "Provincia Ejemplo", "ES", LatLon(40.0, -3.0)) as SavedPlacesRepository.SaveResult.Saved

@@ -2,6 +2,7 @@ package com.trastealabs.tiempo.data
 
 import com.trastealabs.tiempo.domain.StoredReliability
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -34,10 +35,11 @@ class ReliabilityStore(private val file: File) {
     }
 
     suspend fun write(s: StoredReliability) {
-        withContext(Dispatchers.IO) {
+        // Disco y memoria a la vez, aunque se cancele (024).
+        withContext(NonCancellable + Dispatchers.IO) {
             AtomicFile.write(file, json.encodeToString(StoredReliability.serializer(), s))
+            cache.value = s
         }
-        cache.value = s
     }
 
     /** Sin fichero (datos de antes de esta versión) o roto: sin fiabilidad, sin romper nada. */

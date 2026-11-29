@@ -90,8 +90,9 @@ class AemetClient(
     /** [networkBytes]: lo que de verdad llegó por la red (0 si salió de la caché o fue un 304; las cabeceras no cuentan). */
     private class Fetched(val body: ByteArray, val networkBytes: Long)
 
-    private fun get(url: HttpUrl, cache: CacheControl): Fetched =
-        http.newCall(Request.Builder().url(url).cacheControl(cache).build()).execute().use { response ->
+    /** Cancelable (024): al vencer el tope de AEMET del repositorio, la descarga del tar.gz se corta. */
+    private suspend fun get(url: HttpUrl, cache: CacheControl): Fetched =
+        http.fetch(Request.Builder().url(url).cacheControl(cache).build()) { response ->
             if (!response.isSuccessful) throw IOException("AEMET respondió ${response.code}")
             val body = response.body?.bytes() ?: throw IOException("AEMET respondió vacío")
             val network = response.networkResponse

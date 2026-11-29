@@ -472,7 +472,7 @@ class MainViewModel(
             when (val r = repo.save(hit.name, hit.region, hit.countryCode, hit.position)) {
                 is SavedPlacesRepository.SaveResult.Saved -> select(PlaceRef.Saved(r.place.id))
                 is SavedPlacesRepository.SaveResult.AlreadySaved -> select(PlaceRef.Saved(r.place.id))
-                SavedPlacesRepository.SaveResult.Full -> Unit
+                SavedPlacesRepository.SaveResult.Full, SavedPlacesRepository.SaveResult.Unavailable -> Unit
             }
         }
     }
