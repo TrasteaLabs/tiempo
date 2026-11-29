@@ -76,13 +76,13 @@ class DayDetailTest {
         assertEquals(false, wind.calm)
         assertEquals("22 km/h", wind.speed)
         assertEquals(45, wind.towardsDeg)            // viene del suroeste, sopla hacia el noreste
-        assertEquals("Suroeste · 17:00", wind.detail)
-        assertEquals("Rachas de 41", wind.gusts)
+        assertEquals("Del suroeste · máximo a las 17:00", wind.detail)
+        assertEquals("Rachas 41 km/h", wind.gusts)
     }
 
     @Test fun `si empatan, la primera hora`() {
         val speeds = (0..23).map { if (it == 9 || it == 14) 20.0 else 5.0 }
-        assertEquals("Suroeste · 09:00", dayWind(windDay(speeds), zone)!!.detail)
+        assertEquals("Del suroeste · máximo a las 09:00", dayWind(windDay(speeds), zone)!!.detail)
     }
 
     @Test fun `calma con 4,4 y no con 4,6`() {
@@ -90,7 +90,7 @@ class DayDetailTest {
         assertEquals(true, calm.calm)
         assertEquals("Calma", calm.speed)
         assertNull(calm.towardsDeg)
-        assertEquals("No pasa de 5 km/h en todo el día", calm.detail)
+        assertEquals("No llega a 5 km/h en todo el día", calm.detail)
         assertNull(calm.gusts)
 
         val breeze = dayWind(windDay((0..23).map { 4.6 }), zone)!!
@@ -102,7 +102,7 @@ class DayDetailTest {
         val speeds = (0..23).map { if (it == 17) 22.0 else 8.0 }
         val wind = dayWind(windDay(speeds, dirs = speeds.map { null }, gusts = speeds.map { null }), zone)!!
         assertNull(wind.towardsDeg)
-        assertEquals("17:00", wind.detail)
+        assertEquals("Máximo a las 17:00", wind.detail)
         assertNull(wind.gusts)
     }
 
@@ -170,7 +170,7 @@ class DayDetailTest {
 
     @Test fun `luna que sale antes de ponerse, un solo tramo`() {
         val moon = dayMoon(moonDay(at(5, 1, 44), at(5, 15, 12)), zone)!!
-        assertEquals("Sale 01:44 · se pone 15:12", moon.events)
+        assertEquals("Sale a las 01:44 · se pone a las 15:12", moon.events)
         assertEquals("Menguante · 23 %", moon.label)
         assertEquals(0.84, moon.phase, 1e-9)
         assertBands(listOf(f(1, 44) to f(15, 12)), moon)
@@ -178,19 +178,19 @@ class DayDetailTest {
 
     @Test fun `luna que se pone antes de salir, dos tramos`() {
         val moon = dayMoon(moonDay(at(5, 19, 52), at(5, 10, 29)), zone)!!
-        assertEquals("Se pone 10:29 · sale 19:52", moon.events)
+        assertEquals("Se pone a las 10:29 · sale a las 19:52", moon.events)
         assertBands(listOf(0f to f(10, 29), f(19, 52) to 1f), moon)
     }
 
     @Test fun `luna que no sale ese dia (caso limite)`() {
         val moon = dayMoon(moonDay(null, at(5, 18, 39)), zone)!!
-        assertEquals("No sale este día · se pone 18:39", moon.events)
+        assertEquals("No sale este día · se pone a las 18:39", moon.events)
         assertBands(listOf(0f to f(18, 39)), moon)
     }
 
     @Test fun `luna que no se pone ese dia (caso limite)`() {
         val moon = dayMoon(moonDay(at(5, 13, 40), null), zone)!!
-        assertEquals("Sale 13:40 · no se pone este día", moon.events)
+        assertEquals("Sale a las 13:40 · no se pone este día", moon.events)
         assertBands(listOf(f(13, 40) to 1f), moon)
     }
 

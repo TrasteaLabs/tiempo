@@ -56,6 +56,7 @@ import com.trastealabs.tiempo.domain.otherOffset
 import com.trastealabs.tiempo.domain.skyOf
 import com.trastealabs.tiempo.domain.today
 import com.trastealabs.tiempo.domain.yesterdayPhrase
+import com.trastealabs.tiempo.domain.shownMaxMin
 import com.trastealabs.tiempo.ui.glass.sceneText
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.Tabular
@@ -198,7 +199,9 @@ private fun MainPanel(
         Text(text = stringResource(skyLabel(sky)), color = Color.White, style = sceneText(CristalType.titleLarge))
         Text(
             text = if (day != null) {
-                stringResource(R.string.max_min_feels, day.maxC.deg(), day.minC.deg(), feels)
+                // 024: la máxima que se ve nunca es menor que la cifra grande, ni la mínima mayor (la diaria es de otra fuente).
+                val (max, min) = shownMaxMin(day, snapshot.current.temperatureC)
+                stringResource(R.string.max_min_feels, max.toString(), min.toString(), feels)
             } else {
                 stringResource(R.string.feels_like, feels)
             },
@@ -288,10 +291,10 @@ private fun YesterdayPill(phrase: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** La frase la escribe `yesterdayPhrase`: «más frío», «más cálido» o «Igual». */
+/** La frase la escribe `yesterdayPhrase` (024): «3° menos que ayer», «3° más que ayer» o «Igual que ayer». */
 @DrawableRes
-private fun trendIcon(phrase: String): Int = when {
-    "frío" in phrase -> R.drawable.ic_wx_trend_down
-    "cálido" in phrase -> R.drawable.ic_wx_trend_up
+internal fun trendIcon(phrase: String): Int = when {
+    "menos" in phrase -> R.drawable.ic_wx_trend_down
+    "más" in phrase -> R.drawable.ic_wx_trend_up
     else -> R.drawable.ic_wx_trend_flat
 }

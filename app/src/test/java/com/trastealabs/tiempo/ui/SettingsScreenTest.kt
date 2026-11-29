@@ -339,7 +339,7 @@ class SettingsScreenTest {
         rule.onNodeWithTag("refresh_last").assertTextContains("10:15", substring = true)
         rule.onNodeWithTag("refresh_last").assertTextContains("Al abrir", substring = true)
         rule.onNodeWithText("Peor hueco en 24 h").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("El dato llegó a tener 3 h 45 min").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Pasaron 3 h 45 min sin dato nuevo").performScrollTo().assertIsDisplayed()
 
         val rows = rule.onAllNodesWithTag("refresh_row")
         rows.assertCountEquals(4)
@@ -429,7 +429,7 @@ class SettingsScreenTest {
             listOf(line(TestData.at(2026, 10, 25, 1, 30)), line(TestData.at(2026, 10, 25, 4, 0))),
             at = at,
         )
-        rule.onNodeWithText("El dato llegó a tener 3 h 30 min").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Pasaron 3 h 30 min sin dato nuevo").performScrollTo().assertIsDisplayed()
         val rows = rule.onAllNodesWithTag("refresh_row")
         rows[0].assertTextContains("04:00", substring = true)
         rows[1].assertTextContains("01:30", substring = true)

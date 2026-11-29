@@ -23,12 +23,11 @@ fun next24Hours(hourly: List<HourPoint>, now: Long): List<HourPoint> {
 }
 
 /**
- * La columna [index] enseña la temperatura y el cielo actuales (los de la cabecera) si el dato es de esa hora;
- * con datos de otra hora (sin conexión), o sin columna, se queda la previsión horaria.
+ * La columna [index] («Ahora») enseña la temperatura y el cielo actuales, los de la cabecera. 024: siempre, también con
+ * datos de otra hora (sin conexión): la cabecera enseña esa cifra y la columna de al lado no puede decir otra.
  */
 fun withCurrentAt(hours: List<HourPoint>, index: Int?, snapshot: WeatherSnapshot): List<HourPoint> {
     val hour = index?.let { hours.getOrNull(it) } ?: return hours
-    if (snapshot.fetchedAt - hour.time !in 0 until 3600) return hours
     val current = snapshot.current
     return hours.toMutableList().also {
         it[index] = hour.copy(temperatureC = current.temperatureC, weatherCode = current.weatherCode, isDay = current.isDay)
@@ -75,8 +74,17 @@ fun yesterdayPhrase(snapshot: WeatherSnapshot, now: Long): String? {
         .toEpochSecond()
     val before = snapshot.hourly.firstOrNull { it.time == yesterdayHour } ?: return null
     val diff = snapshot.current.temperatureC - before.temperatureC
-    if (abs(diff) < 1.0) return "Igual que ayer a esta hora"
+    if (abs(diff) < 1.0) return "Igual que ayer"
+    // 024: corto, con el «°» de todas las cifras: «3° más que ayer».
     val degrees = abs(diff).roundToInt()
-    val word = if (diff < 0) "más frío" else "más cálido"
-    return "$degrees °C $word que ayer a esta hora"
+    return "$degrees° ${if (diff < 0) "menos" else "más"} que ayer"
+}
+
+/**
+ * 024: la máxima y la mínima de hoy en las cifras que se ven, con la temperatura de ahora dentro: Open-Meteo da la diaria de
+ * otro cálculo y a veces la de ahora la pasa («22°» con «Máx 21°»). Nunca se enseña una máxima menor que la cifra grande.
+ */
+fun shownMaxMin(day: DayPoint, currentC: Double): Pair<Int, Int> {
+    val now = shownDegrees(currentC)
+    return maxOf(shownDegrees(day.maxC), now) to minOf(shownDegrees(day.minC), now)
 }

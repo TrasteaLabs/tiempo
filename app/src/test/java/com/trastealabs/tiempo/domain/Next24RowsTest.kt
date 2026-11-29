@@ -127,11 +127,11 @@ class Next24RowsTest {
     @Test fun `la humedad va en 4 partes del dia empezando por la de ahora`() {
         val now = TestData.at(2026, 11, 3, 15, 20)
         val rows = humidityRows(hourly(), now, zone)
-        assertEquals(listOf("Tarde", "Noche", "Madrugada", "Mañana"), humidities(rows).map { it.label })
+        assertEquals(listOf("Por la tarde", "Por la noche", "De madrugada", "Por la mañana"), humidities(rows).map { it.label })
         // La raya del día nuevo va delante de la madrugada.
         val breakAt = rows.indexOfFirst { it is SheetRow.DayBreak }
         assertEquals("Miércoles, 4 de noviembre", (rows[breakAt] as SheetRow.DayBreak).label)
-        assertEquals("Madrugada", (rows[breakAt + 1] as SheetRow.Humidity).label)
+        assertEquals("De madrugada", (rows[breakAt + 1] as SheetRow.Humidity).label)
     }
 
     @Test fun `cada parte lleva su minima, su maxima y el rocio mas alto`() {
@@ -141,7 +141,7 @@ class Next24RowsTest {
             dew = { if (it == nov3(9)) 11.6 else 8.0 },
         )
         val manana = humidities(humidityRows(h, now, zone))[0]
-        assertEquals("Mañana", manana.label)
+        assertEquals("Por la mañana", manana.label)
         assertEquals(41, manana.minPct)
         assertEquals(88, manana.maxPct)
         assertEquals(11.6, manana.dewC!!, 1e-9)
@@ -155,7 +155,7 @@ class Next24RowsTest {
     }
 
     @Test fun `las partes del dia van de 0 a 6, de 6 a 12, de 12 a 18 y de 18 a 24`() {
-        listOf(0 to "Madrugada", 5 to "Madrugada", 6 to "Mañana", 11 to "Mañana", 12 to "Tarde", 17 to "Tarde", 18 to "Noche", 23 to "Noche")
+        listOf(0 to "De madrugada", 5 to "De madrugada", 6 to "Por la mañana", 11 to "Por la mañana", 12 to "Por la tarde", 17 to "Por la tarde", 18 to "Por la noche", 23 to "Por la noche")
             .forEach { (hour, label) ->
                 assertEquals("$hour h", label, humidities(humidityRows(hourly(), TestData.at(2026, 11, 3, hour, 0), zone))[0].label)
             }
@@ -187,7 +187,7 @@ class Next24RowsTest {
         val now = TestData.at(2026, 11, 3, 15, 20)
         val h = hourly(humidity = { if (it == 24 * 2 + 20) 99 else 55 })   // el 4-nov a las 20:00
         val rows = humidityRowsOfDay(h, "2026-11-04", zone)
-        assertEquals(listOf("Madrugada", "Mañana", "Tarde", "Noche"), humidities(rows).map { it.label })
+        assertEquals(listOf("De madrugada", "Por la mañana", "Por la tarde", "Por la noche"), humidities(rows).map { it.label })
         assertEquals(99, humidities(rows)[3].maxPct)
         assertTrue(rows.none { it is SheetRow.DayBreak })
     }
@@ -202,6 +202,6 @@ class Next24RowsTest {
     @Test fun `una parte sin ninguna humedad no sale`() {
         val now = TestData.at(2026, 11, 3, 15, 0)
         val h = hourly(humidity = { if (it in nov3(18)..nov3(23)) null else 60 })
-        assertEquals(listOf("Tarde", "Madrugada", "Mañana"), humidities(humidityRows(h, now, zone)).map { it.label })
+        assertEquals(listOf("Por la tarde", "De madrugada", "Por la mañana"), humidities(humidityRows(h, now, zone)).map { it.label })
     }
 }

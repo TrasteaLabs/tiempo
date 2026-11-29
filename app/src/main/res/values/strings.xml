@@ -18,7 +18,10 @@
     <string name="no_location_title">No encuentro tu ubicación</string>
     <string name="no_location_body">El móvil no me da tu posición ahora mismo. Comprueba que la ubicación está activada e inténtalo de nuevo.</string>
     <string name="next_24_hours">Próximas 24 horas</string>
-    <string name="next_10_days">Próximos 10 días</string>
+    <plurals name="next_days">
+        <item quantity="one">Próximo día</item>
+        <item quantity="other">Próximos %1$d días</item>
+    </plurals>
     <string name="now">Ahora</string>
     <!-- 019: la fila de lluvia de las horas cuando ninguna llega al 20 % -->
     <string name="hours_dry_24h">Sin lluvia en las próximas 24 h</string>
@@ -93,8 +96,8 @@
     <string name="card_moon">Luna</string>
     <!-- TalkBack de la ficha de la luna: «Luna: Menguante, 23 por ciento. Sale a las 02:47 · se pone a las 15:43» -->
     <string name="moon_card_description">Luna: %1$s, %2$d por ciento. %3$s</string>
-    <string name="reliability_shown">Lo que te enseño</string>
-    <string name="reliability_shown_note">La previsión de siempre</string>
+    <string name="reliability_shown">La previsión que ves</string>
+    <string name="reliability_shown_note">La de la lista de 10 días</string>
     <string name="reliability_row">%1$s: %2$s</string>
     <string name="settings">Ajustes</string>
     <string name="back">Volver</string>
@@ -271,7 +274,7 @@
     <string name="refresh_title">Refrescos</string>
     <string name="refresh_last">Último refresco</string>
     <string name="refresh_worst">Peor hueco en 24 h</string>
-    <string name="refresh_worst_value">El dato llegó a tener %1$s</string>
+    <string name="refresh_worst_value">Pasaron %1$s sin dato nuevo</string>
     <string name="refresh_empty">Aún no hay refrescos registrados</string>
     <string name="refresh_list">Últimas 24 h</string>
     <string name="refresh_none_24h">Ningún refresco en las últimas 24 h</string>
@@ -289,7 +292,8 @@
     <string name="open_today">Abre el día de hoy</string>
     <string name="day_place">%1$s · %2$s</string>
     <string name="day_min">Mín %1$s°</string>
-    <string name="day_rain">Lluvia %1$d %% · %2$s</string>
+    <string name="day_rain">Lluvia %1$s · %2$s</string>
+    <string name="day_no_rain">Sin lluvia</string>
     <string name="day_rain_mm">Lluvia %1$s</string>
     <string name="day_summary">Resumen del día</string>
     <string name="hour_by_hour">Hora a hora</string>
@@ -297,8 +301,12 @@
     <string name="models">Modelos</string>
     <string name="humidity_axis_min">0</string>
     <string name="humidity_axis_max">100 %</string>
-    <string name="dst_backward">Esta noche se atrasa la hora: las %1$s salen dos veces</string>
-    <string name="dst_forward">Esta noche se adelanta la hora: de las %1$s se pasa a las %2$s</string>
+    <string name="dst_backward">De madrugada se atrasa la hora: las %1$s salen dos veces</string>
+    <string name="dst_forward">De madrugada se adelanta la hora: de las %1$s se pasa a las %2$s</string>
+    <string name="dst_backward_tonight">Esta madrugada se atrasa la hora: las %1$s salen dos veces</string>
+    <string name="dst_forward_tonight">Esta madrugada se adelanta la hora: de las %1$s se pasa a las %2$s</string>
+    <string name="dst_backward_past">Esta madrugada se ha atrasado la hora: las %1$s salieron dos veces</string>
+    <string name="dst_forward_past">Esta madrugada se ha adelantado la hora: de las %1$s se pasó a las %2$s</string>
     <!-- 004 · P3: sol y luna, modelos y hojas de 24 h -->
     <string name="sun_and_moon">Sol y luna</string>
     <string name="now_mark">ahora</string>
@@ -326,8 +334,8 @@
     <string name="pollen_today_unknown">Hoy, sin dato</string>
     <!-- 005 · aire y polen -->
     <string name="card_air">Aire</string>
+    <string name="card_air_now">Aire ahora</string>
     <string name="card_pollen">Polen</string>
-    <string name="tomorrow">Mañana</string>
     <string name="open_next_days">Abre los próximos días</string>
     <string name="sheet_air_hint">Hoy y los 3 días siguientes · índice europeo de calidad del aire</string>
     <string name="sheet_pollen_hint">Hoy y los 3 días siguientes · olivo y gramíneas</string>

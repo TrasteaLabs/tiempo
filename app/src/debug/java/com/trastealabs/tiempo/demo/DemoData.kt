@@ -171,7 +171,7 @@ fun demoState(
             time = t.toEpochSecond(),
             temperatureC = tempAt(t.hour, i / 24 - 1) + if (kind == DemoDay.HOT) 12.0 else 0.0,
             precipProbability = if (rainPct > 0) (rainPct - (i % 5) * 10).coerceAtLeast(0) else 0,
-            precipMm = if (rainPct >= 50) 0.4 + (i % 4) * 0.5 else 0.0,
+            precipMm = if (rainPct >= 50) 0.1 + (i % 4) * 0.2 else 0.0,
             weatherCode = if (i % 7 == 3 && code == 0) 2 else code,
             isDay = day,
             // Viento que sube por la tarde, rachas al doble, y humedad al revés que la temperatura.
@@ -204,7 +204,7 @@ fun demoState(
             maxC = w.max + offset * 0.3 + hot,
             minC = w.min + offset * 0.3 + hot,
             precipProbabilityMax = (rainPct - if (kind == DemoDay.SCENE) offset * 5 else 0).coerceAtLeast(0),
-            precipSumMm = if (rainPct >= 50) 3.2 else 0.0,
+            precipSumMm = 0.0,  // la pone demoState con la suma de las horas
             sunrise = sunrise,
             sunset = sunset,
             daylightSeconds = (sunset - sunrise).toDouble(),
@@ -252,7 +252,12 @@ fun demoState(
             visibilityM = w.visibility,
         ),
         hourly = hourly,
-        daily = (0 until 10).map { dayPoint(today.plusDays(it.toLong()), it) },
+        // 024: la lluvia del día es la suma de sus horas, como en Open-Meteo (antes, 3,2 mm fijos que no cuadraban).
+        daily = (0 until 10).map { offset ->
+            val day = dayPoint(today.plusDays(offset.toLong()), offset)
+            val mm = hourly.filter { Instant.ofEpochSecond(it.time).atZone(zone).toLocalDate().toString() == day.date }.sumOf { it.precipMm }
+            day.copy(precipSumMm = Math.round(mm * 10) / 10.0)
+        },
         warnings = warnings,
         warningsFetchedAt = fetchedAt,
         yesterday = dayPoint(today.minusDays(1), -2),

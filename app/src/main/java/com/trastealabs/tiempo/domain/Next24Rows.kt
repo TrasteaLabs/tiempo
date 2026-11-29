@@ -31,7 +31,8 @@ private const val WIND_BLOCKS = 8
 /** Partes del día de la humedad: 4 de 6 horas. */
 private const val PART_H = 6
 private const val PARTS = 4
-private val partNames = listOf("Madrugada", "Mañana", "Tarde", "Noche")
+// 024: «Por la mañana», no «Mañana», que se confunde con el día de mañana.
+private val partNames = listOf("De madrugada", "Por la mañana", "Por la tarde", "Por la noche")
 
 /**
  * Las horas desde la de [now] (como `next24Hours`), agrupadas por fecha local y tramo de [size] horas en punto, en

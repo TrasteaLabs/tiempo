@@ -45,6 +45,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -548,9 +549,10 @@ private fun ContentScreen(
                 travel = travel.takeIf { state.place == PlaceRef.Here },
             )
             }
-            // Sin avisos (o fuera de España), solo las frases; sin nada que decir (datos muy viejos), sin tarjeta, salvo que
-            // haya píldora de la pregunta (018 P4): con clave y previsión guardada la tarjeta sale al menos con ella.
-            if (warnings.isNotEmpty() || summary.isNotEmpty() || reportToday != null || state.ask != AskEntry.Hidden) {
+            // Sin avisos (o fuera de España), solo las frases; sin nada que decir (datos muy viejos), sin tarjeta. 024: la
+            // píldora de la pregunta (018 P4) va dentro si hay algo que leer; si no, sola, fuera: una tarjeta «Resumen»
+            // con solo la píldora parece rota.
+            if (warnings.isNotEmpty() || summary.isNotEmpty() || reportToday != null) {
                 SummaryCard(
                     warnings = warnings,
                     lines = summary,
@@ -565,15 +567,19 @@ private fun ContentScreen(
                     onAsk = onAsk,
                     askPlace = state.savedName ?: snapshot.place.name,
                 )
+            } else if (state.ask != AskEntry.Hidden) {
+                AskPill(state.ask, state.savedName ?: snapshot.place.name, onAsk, Modifier.padding(top = 12.dp).testTag("ask_alone"))
             }
             // 024: la tarjeta entera abre hoy y cada hora, su día (las 03:00 de la madrugada son mañana).
             val openToday = { (todayDate ?: daysFrom(snapshot, state.now).firstOrNull()?.date)?.let(onOpenDay); Unit }
             GlassCard(stringResource(R.string.next_24_hours), Modifier.testTag("next24_card"), seed = 1, onClick = openToday) {
                 HourlyChart(withCurrentAt(next24, 0, snapshot), zone, onHourClick = { onOpenDay(dateOfHour(it.time, zone)) })
             }
-            GlassCard(stringResource(R.string.next_10_days), Modifier, seed = 2) {
+            // 024: el título dice los días que hay (con datos viejos quedan menos de 10).
+            val days = daysFrom(snapshot, state.now)
+            GlassCard(pluralStringResource(R.plurals.next_days, days.size, days.size), Modifier, seed = 2) {
                 DailyList(
-                    days = daysFrom(snapshot, state.now),
+                    days = days,
                     hourly = snapshot.hourly,
                     zone = zone,
                     today = todayDate.orEmpty(),

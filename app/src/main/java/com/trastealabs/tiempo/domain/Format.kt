@@ -73,6 +73,44 @@ fun whenText(at: Long, now: Long, zone: ZoneId): String {
     }
 }
 
+/** «40 %»: el único porcentaje de la app (024), con espacio antes del signo, como manda la RAE. */
+fun percentText(value: Int): String = "$value %"
+
+private val percentRange = Regex("""(\d+)\s*%\s*[-–]\s*(\d+)\s*%""")
+private val percentAlone = Regex("""(\d+)\s*%""")
+
+/** Un porcentaje que llega escrito de fuera (AEMET: «40%-70%») a la forma de la app: «40–70 %»; «10%», «10 %». */
+fun tidyPercent(text: String): String =
+    text.replace(percentRange) { "${it.groupValues[1]}–${it.groupValues[2]} %" }
+        .replace(percentAlone) { "${it.groupValues[1]} %" }
+
+private val spanish = Locale.forLanguageTag("es-ES")
+
+/** "0 mm", "2 mm", "1,2 mm": la única cifra de lluvia (024), la misma en la lista, la franja del día y su resumen. */
+fun mmText(mm: Double): String {
+    val whole = mm.roundToInt()
+    val value = if (kotlin.math.abs(mm - whole) < 0.05) whole.toString() else String.format(spanish, "%.1f", mm)
+    return "$value mm"
+}
+
+/** 024: lo que la lista de 10 días enseña de la lluvia de un día: la probabilidad desde el 20 %, los mm desde 0,05. */
+const val RAIN_PROB_SHOWN = 20
+const val RAIN_MM_SHOWN = 0.05
+
+fun DayPoint.showsRainProbability(): Boolean = (precipProbabilityMax ?: 0) >= RAIN_PROB_SHOWN
+
+fun DayPoint.showsRainMm(): Boolean = precipSumMm >= RAIN_MM_SHOWN
+
+/** El día tiene algo de lluvia que se ve en la lista: si no, en ningún sitio se dice que llueve ese día. */
+fun DayPoint.showsRain(): Boolean = showsRainProbability() || showsRainMm()
+
+/** «10 h 23 min de luz» y, en la hora justa, «10 h de luz» (024). */
+fun daylightText(minutes: Int): String =
+    if (minutes % 60 == 0) "${minutes / 60} h de luz" else "${minutes / 60} h ${minutes % 60} min de luz"
+
+/** De dónde viene el viento, como frase: «Del suroeste» (024: la flecha dice hacia dónde va; el texto, de dónde viene). */
+fun fromCompass(deg: Int): String = "Del " + compassName(deg).lowercase()
+
 /** La forma corta de [whenText] para las filas de una lista: «10:15», «ayer 22:40» o «24/11 09:00». */
 fun shortWhen(at: Long, now: Long, zone: ZoneId): String {
     val time = Instant.ofEpochSecond(at).atZone(zone)

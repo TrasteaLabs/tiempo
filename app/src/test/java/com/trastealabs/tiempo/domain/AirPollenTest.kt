@@ -295,10 +295,10 @@ class AirPollenTest {
     // ---------- TalkBack ----------
 
     @Test fun `frases de TalkBack`() {
-        assertEquals("Calidad del aire: razonablemente buena, índice 35. Por el ozono.", AirNow(35, AirLevel.FAIR, AirCause.OZONE).spoken())
-        assertEquals("Calidad del aire: buena, índice 16.", AirNow(16, AirLevel.GOOD, null).spoken())
+        assertEquals("Calidad del aire ahora: razonablemente buena, índice 35. Por el ozono.", AirNow(35, AirLevel.FAIR, AirCause.OZONE).spoken())
+        assertEquals("Calidad del aire ahora: buena, índice 16.", AirNow(16, AirLevel.GOOD, null).spoken())
         assertEquals(
-            "Calidad del aire: extremadamente desfavorable, índice 134. Por polvo del Sáhara.",
+            "Calidad del aire ahora: extremadamente desfavorable, índice 134. Por polvo del Sáhara.",
             AirNow(134, AirLevel.EXTREMELY_POOR, AirCause.SAHARAN_DUST).spoken(),
         )
         assertEquals("Polen hoy: gramíneas bajo.", PollenToday(listOf(PollenType.GRASS to PollenLevel.LOW)).spoken())

@@ -54,9 +54,12 @@ data class DayWind(
     val speed: String,
     /** Hacia donde sopla: (de dónde viene + 180) % 360; null en calma o sin dirección. */
     val towardsDeg: Int?,
-    /** "Suroeste · 17:00" (sin dirección, "17:00"); en calma, "No pasa de 5 km/h en todo el día". */
+    /**
+     * "Del suroeste · máximo a las 17:00" (sin dirección, "Máximo a las 17:00"); en calma, "No llega a 5 km/h en todo el
+     * día". 024: el texto dice de dónde viene (la flecha, hacia dónde va) y que la hora es la del máximo.
+     */
     val detail: String,
-    /** "Rachas de 41"; null en calma o sin rachas. */
+    /** "Rachas 41 km/h" (como la ficha de la principal); null en calma o sin rachas. */
     val gusts: String?,
 )
 
@@ -67,7 +70,7 @@ data class DayWind(
 fun dayWind(hours: List<HourPoint>, zone: ZoneId): DayWind? {
     val strongest = hours.filter { it.windKmh != null }.maxByOrNull { it.windKmh!! } ?: return null
     val kmh = strongest.windKmh!!.roundToInt()
-    if (kmh < CALM_KMH) return DayWind(true, "Calma", null, "No pasa de 5 km/h en todo el día", null)
+    if (kmh < CALM_KMH) return DayWind(true, "Calma", null, "No llega a 5 km/h en todo el día", null)
     val at = hhmm.format(Instant.ofEpochSecond(strongest.time).atZone(zone))
     val from = strongest.windDirectionDeg
     val gust = hours.mapNotNull { it.windGustsKmh }.maxOrNull()?.roundToInt()
@@ -75,8 +78,8 @@ fun dayWind(hours: List<HourPoint>, zone: ZoneId): DayWind? {
         calm = false,
         speed = "$kmh km/h",
         towardsDeg = from?.let { ((it + 180) % 360 + 360) % 360 },
-        detail = if (from != null) "${compassName(from)} · $at" else at,
-        gusts = gust?.let { "Rachas de $it" },
+        detail = if (from != null) "${fromCompass(from)} · máximo a las $at" else "Máximo a las $at",
+        gusts = gust?.let { "Rachas $it km/h" },
     )
 }
 
@@ -122,14 +125,14 @@ fun daySun(day: DayPoint, zone: ZoneId): DaySun? {
     val minutes = (light / 60).roundToInt()
     return DaySun(
         range = "${clock(rise, zone)} – ${clock(set, zone)}",
-        daylight = "${minutes / 60} h ${minutes % 60} min de luz",
+        daylight = daylightText(minutes),
         rise = clockFraction(rise, zone),
         set = clockFraction(set, zone),
     )
 }
 
 /**
- * La luna de ese día. `label` = "Menguante · 32 %"; `events` en el orden del día ("Sale 01:44 · se pone 15:12",
+ * La luna de ese día. `label` = "Menguante · 32 %"; `events` en el orden del día ("Sale a las 01:44 · se pone a las 15:12",
  * "No sale este día · se pone 18:39"…); `bands`, los tramos de la línea del día en que está fuera.
  */
 data class DayMoon(val phase: Double, val label: String, val events: String, val bands: List<ClosedFloatingPointRange<Float>>)
@@ -140,10 +143,10 @@ fun dayMoon(day: DayPoint, zone: ZoneId): DayMoon? {
     val rise = day.moonrise
     val set = day.moonset
     val events = when {
-        rise != null && set != null && rise <= set -> "Sale ${clock(rise, zone)} · se pone ${clock(set, zone)}"
-        rise != null && set != null -> "Se pone ${clock(set, zone)} · sale ${clock(rise, zone)}"
-        set != null -> "No sale este día · se pone ${clock(set, zone)}"
-        rise != null -> "Sale ${clock(rise, zone)} · no se pone este día"
+        rise != null && set != null && rise <= set -> "Sale a las ${clock(rise, zone)} · se pone a las ${clock(set, zone)}"
+        rise != null && set != null -> "Se pone a las ${clock(set, zone)} · sale a las ${clock(rise, zone)}"
+        set != null -> "No sale este día · se pone a las ${clock(set, zone)}"
+        rise != null -> "Sale a las ${clock(rise, zone)} · no se pone este día"
         else -> "No sale ni se pone este día"
     }
     val r = rise?.let { clockFraction(it, zone) }

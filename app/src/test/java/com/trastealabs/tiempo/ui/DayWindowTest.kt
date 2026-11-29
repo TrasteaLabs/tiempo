@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -287,8 +288,8 @@ class DayWindowTest {
         inPage(d, hasTestTag("day_wind_humidity")).performScrollTo()
         inPage(d, hasText("Viento y humedad")).assertIsDisplayed()
         inPage(d, hasText("22 km/h")).assertIsDisplayed()
-        inPage(d, hasText("Suroeste · 17:00")).assertIsDisplayed()
-        inPage(d, hasText("Rachas de 41")).assertIsDisplayed()
+        inPage(d, hasText("Del suroeste · máximo a las 17:00")).assertIsDisplayed()
+        inPage(d, hasText("Rachas 41 km/h")).assertIsDisplayed()
         // 024: la columna del viento es un botón y junta lo de dentro; la flecha está en el árbol sin juntar.
         rule.onNode(hasTestTag("wind_arrow") and page(d), useUnmergedTree = true).assertExists()
         inPage(d, hasText("55–93 %")).assertIsDisplayed()
@@ -336,18 +337,18 @@ class DayWindowTest {
         inPage(d, hasTestTag("day_line")).assertExists()
         inPage(d, hasText("06:44 – 21:43")).assertIsDisplayed()
         inPage(d, hasText("14 h 59 min de luz")).assertIsDisplayed()
-        inPage(d, hasText("Sale 01:44 · se pone 15:12")).assertIsDisplayed()
+        inPage(d, hasText("Sale a las 01:44 · se pone a las 15:12")).assertIsDisplayed()
         inPage(d, hasText("Menguante · 23 %")).assertIsDisplayed()
     }
 
     @Test fun `un dia en que la luna no sale lo dice (caso limite)`() {
         show(content(), initialDayDate = "2025-06-11")
-        inPage("2025-06-11", hasText("No sale este día · se pone 18:39")).assertExists()
+        inPage("2025-06-11", hasText("No sale este día · se pone a las 18:39")).assertExists()
     }
 
     @Test fun `si la luna se pone antes de salir, en el orden del dia`() {
         show(content(), initialDayDate = "2025-06-12")
-        inPage("2025-06-12", hasText("Se pone 10:29 · sale 19:52")).assertExists()
+        inPage("2025-06-12", hasText("Se pone a las 10:29 · sale a las 19:52")).assertExists()
     }
 
     @Test fun `en hoy Ahora va marcado y las horas pasadas atenuadas`() {
@@ -371,7 +372,8 @@ class DayWindowTest {
     @Test fun `la nota del cambio de hora solo sale esos dos dias`() {
         val autumn = TestData.at(2026, 10, 24, 12, 0)
         show(content(now = autumn), initialDayDate = "2026-10-25")
-        inPage("2026-10-25", hasText("Esta noche se atrasa la hora: las 02 salen dos veces")).assertExists()
+        // 024: visto desde otro día, «de madrugada»; no «esta noche», que no lo es.
+        inPage("2026-10-25", hasText("De madrugada se atrasa la hora: las 02 salen dos veces")).assertExists()
         assertEquals(25, rule.onAllNodes(hasTestTag("hour") and page("2026-10-25")).fetchSemanticsNodes().size)
         inPage("2026-10-24", hasTestTag("day_dst_note")).assertDoesNotExist()
         inPage("2026-10-26", hasTestTag("day_dst_note")).assertDoesNotExist()
@@ -380,7 +382,7 @@ class DayWindowTest {
     @Test fun `al adelantar la hora la nota dice de las 01 a las 03`() {
         val spring = TestData.at(2027, 3, 27, 12, 0)
         show(content(now = spring), initialDayDate = "2027-03-28")
-        inPage("2027-03-28", hasText("Esta noche se adelanta la hora: de las 01 se pasa a las 03")).assertExists()
+        inPage("2027-03-28", hasText("De madrugada se adelanta la hora: de las 01 se pasa a las 03")).assertExists()
         assertEquals(23, rule.onAllNodes(hasTestTag("hour") and page("2027-03-28")).fetchSemanticsNodes().size)
     }
 
@@ -420,8 +422,8 @@ class DayWindowTest {
         inPage(d, hasTestTag("day_models")).performScrollTo()
         inPage(d, hasText("Fiabilidad media") and hasAnyAncestor(hasTestTag("day_models"))).assertIsDisplayed()
         inPage(d, hasTestTag("model_board")).assertExists()
-        inPage(d, hasText("Lo que te enseño")).assertExists()
-        inPage(d, hasText("La previsión de siempre")).assertExists()
+        inPage(d, hasText("La previsión que ves")).assertExists()
+        inPage(d, hasText("La de la lista de 10 días")).assertExists()
         assertEquals(3, rule.onAllNodes(hasTestTag("model_card") and page(d)).fetchSemanticsNodes().size)
         listOf("Europeo", "Americano", "Canadiense").forEach { inPage(d, hasText(it)).assertExists() }
         listOf("Alemán", "Francés", "Británico").forEach { inPage(d, hasText(it)).assertDoesNotExist() }
@@ -712,5 +714,30 @@ class DayWindowTest {
         rule.waitForIdle()
         rule.onNodeWithTag("day_window").assertDoesNotExist()
         assertEquals(before, rule.onAllNodesWithTag("day")[3].fetchSemanticsNode().positionInRoot.y, 1f)
+    }
+
+    // ---------- 024: cifras y textos coherentes ----------
+
+    @Test fun `024 el dia del cambio, hoy, dice esta madrugada antes y lo cuenta en pasado despues`() {
+        show(content(now = TestData.at(2026, 10, 25, 1, 0)), initialDayDate = "2026-10-25")
+        inPage("2026-10-25", hasText("Esta madrugada se atrasa la hora: las 02 salen dos veces")).assertExists()
+    }
+
+    @Test fun `024 pasado el cambio, la nota de hoy va en pasado`() {
+        show(content(now = TestData.at(2026, 10, 25, 12, 0)), initialDayDate = "2026-10-25")
+        inPage("2026-10-25", hasText("Esta madrugada se ha atrasado la hora: las 02 salieron dos veces")).assertExists()
+    }
+
+    @Test fun `024 con poca probabilidad y sin mm la franja dice sin lluvia, como la lista`() {
+        val base = content()
+        val dry = base.copy(snapshot = base.snapshot.copy(daily = base.snapshot.daily.map { it.copy(precipProbabilityMax = 5, precipSumMm = 0.0) }))
+        show(dry, initialDayDate = "2025-06-11")
+        inPage("2025-06-11", hasText("Sin lluvia")).assertExists()
+        rule.onAllNodes(hasText("5 %", substring = true) and page("2025-06-11")).assertCountEquals(0)
+    }
+
+    @Test fun `024 la franja lleva el nombre guardado del sitio, el mismo que la principal`() {
+        show(content().copy(savedName = "Mi pueblo"), initialDayDate = "2025-06-11")
+        inPage("2025-06-11", hasText("Mañana · Mi pueblo")).assertExists()
     }
 }

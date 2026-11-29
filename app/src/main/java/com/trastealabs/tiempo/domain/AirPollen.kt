@@ -62,9 +62,12 @@ fun airCause(hour: AirHour): AirCause? {
 
 /** H6. La cifra de la hora de ahora. */
 data class AirNow(val aqi: Int, val level: AirLevel, val cause: AirCause?) {
-    /** "Calidad del aire: razonablemente buena, índice 35. Por el ozono." (sin la causa si es null). */
+    /**
+     * "Calidad del aire ahora: razonablemente buena, índice 35. Por el ozono." (sin la causa si es null). 024: «ahora»,
+     * porque la hoja da de cada día su peor hora y puede decir otro nivel.
+     */
     fun spoken(): String =
-        "Calidad del aire: ${level.label.lowercase()}, índice $aqi." + (cause?.let { " ${it.label}." } ?: "")
+        "Calidad del aire ahora: ${level.label.lowercase()}, índice $aqi." + (cause?.let { " ${it.label}." } ?: "")
 }
 
 /**

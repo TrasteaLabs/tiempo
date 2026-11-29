@@ -105,14 +105,15 @@ class SceneOfTest {
         assertEquals(Scene.NIGHT_CLEAR, dayScene(snapshot, "2025-06-11", later))
     }
 
-    @Test fun `la columna de ahora ensena la temperatura y el cielo actuales si el dato es de esa hora`() {
+    @Test fun `la columna de ahora ensena la temperatura y el cielo actuales, los de la cabecera`() {
         val hours = next24Hours(snapshot.hourly, now)
         val shown = withCurrentAt(hours, 0, snapshot.copy(fetchedAt = now))
         assertEquals(12.0, shown[0].temperatureC, 0.0)
         assertEquals(0, shown[0].weatherCode)
         assertEquals(hours.drop(1), shown.drop(1))
-        // Con datos de otra hora, o sin columna, la previsión horaria.
-        assertEquals(hours, withCurrentAt(hours, 0, snapshot.copy(fetchedAt = now - 7200)))
+        // 024: también con datos de otra hora: la columna «Ahora» dice siempre lo mismo que la cifra grande.
+        assertEquals(12.0, withCurrentAt(hours, 0, snapshot.copy(fetchedAt = now - 7200))[0].temperatureC, 0.0)
+        // Sin columna, la previsión horaria.
         assertEquals(hours, withCurrentAt(hours, null, snapshot))
         val at3 = withCurrentAt(hours, 3, snapshot.copy(fetchedAt = hours[3].time + 60))
         assertEquals(12.0, at3[3].temperatureC, 0.0)

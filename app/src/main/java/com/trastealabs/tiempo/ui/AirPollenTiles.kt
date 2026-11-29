@@ -100,7 +100,8 @@ internal fun AirTile(air: AirNow, onClick: (() -> Unit)?, modifier: Modifier = M
     WideTile(air.spoken(), onClick, modifier.testTag("air_card")) {
         AirGauge(air.aqi)
         Column(Modifier.weight(1f)) {
-            TileTitle(R.drawable.ic_wx_air, stringResource(R.string.card_air))
+            // 024: «Aire ahora»: la cifra es la de esta hora; la hoja, la peor de cada día.
+            TileTitle(R.drawable.ic_wx_air, stringResource(R.string.card_air_now))
             Text(air.level.label, color = Color.White, style = sceneText(LevelText), modifier = Modifier.padding(top = 6.dp))
             air.cause?.let {
                 Text(

@@ -1,5 +1,7 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.domain.showsRainMm
+import com.trastealabs.tiempo.domain.showsRainProbability
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.trastealabs.tiempo.ui.theme.CristalType
@@ -135,16 +137,16 @@ private fun DayRow(
             }
         }
         WeatherIcon(dayIconSky(day.date, hourly, zone), isDay = true, size = 24.dp)
-        // La lluvia, solo si merece la pena mirarla (maqueta: 20 % o más).
+        // La lluvia, solo si merece la pena mirarla (maqueta: 20 % o más). 024: la misma regla en el día y en el resumen.
         Column(Modifier.width(46.dp * k)) {
-            if ((day.precipProbabilityMax ?: 0) >= 20) {
+            if (day.showsRainProbability()) {
                 Text(
                     percent(day.precipProbabilityMax),
                     color = OnSky.Text,  // 019: el azul claro no llega a 4,5:1 sobre el cielo de día
                     style = sceneText(CristalType.labelMedium.merge(Tabular)),
                 )
             }
-            if (day.precipSumMm >= 0.05) {
+            if (day.showsRainMm()) {
                 Text(millimetres(day.precipSumMm), color = OnSky.Secondary, style = sceneText(CristalType.labelMedium.merge(Tabular)))
             }
         }

@@ -79,6 +79,8 @@ import com.trastealabs.tiempo.domain.longDayLabel
 import com.trastealabs.tiempo.domain.nowIndex
 import com.trastealabs.tiempo.domain.relativeDayLabel
 import com.trastealabs.tiempo.domain.withCurrentAt
+import com.trastealabs.tiempo.domain.showsRainMm
+import com.trastealabs.tiempo.domain.showsRainProbability
 import com.trastealabs.tiempo.ui.HourlyChart
 import com.trastealabs.tiempo.ui.HourlySheetKind
 import com.trastealabs.tiempo.ui.TapHint
@@ -94,6 +96,7 @@ import com.trastealabs.tiempo.ui.scene.PhotoCache
 import com.trastealabs.tiempo.ui.theme.Tabular
 import com.trastealabs.tiempo.ui.theme.WeatherIcon
 import com.trastealabs.tiempo.ui.theme.millimetres
+import com.trastealabs.tiempo.ui.theme.percent
 import com.trastealabs.tiempo.ui.theme.skyLabel
 import com.trastealabs.tiempo.ui.scene.DAY_BAND_SHADE
 import kotlinx.coroutines.Dispatchers
@@ -169,6 +172,8 @@ fun DayPage(
     aiText: String? = null,
     /** 024: viento y humedad abren su hoja hora a hora con las horas de este día (null: no se tocan). */
     onHourlySheet: ((HourlySheetKind) -> Unit)? = null,
+    /** 024: el nombre del sitio, el mismo que en la principal (el guardado); sin él, el de la previsión. */
+    placeName: String = snapshot.place.name,
 ) {
     var stage by remember { mutableIntStateOf(if (ahead) 0 else STAGES) }
     LaunchedEffect(prepare) {
@@ -194,7 +199,7 @@ fun DayPage(
             Column(Modifier.testTag("day_date")) {
                 Text(longDayLabel(day.date), color = Color.White, style = sceneText(CristalType.titleMedium))
                 Text(
-                    stringResource(R.string.day_place, relativeDayLabel(day.date, today), snapshot.place.name),
+                    stringResource(R.string.day_place, relativeDayLabel(day.date, today), placeName),
                     color = OnSky.Secondary,  // va sobre la franja de la foto, no sobre la hoja
                     style = sceneText(CristalType.bodySmall),
                     modifier = Modifier.padding(top = 1.dp),
@@ -224,9 +229,15 @@ fun DayPage(
                 HourlyChart(withCurrentAt(hours, nowColumn, snapshot), zone, nowIndex = nowColumn, dst = dst, dryText = stringResource(R.string.hours_dry_day))
             }
             if (dst != null) {
+                // 024: según el día: otro día «de madrugada»; hoy, «esta madrugada» antes del cambio y en pasado después.
+                val changeAt = hours[dst.index].time
+                val text = when {
+                    !isToday -> if (dst.backward) R.string.dst_backward else R.string.dst_forward
+                    now < changeAt -> if (dst.backward) R.string.dst_backward_tonight else R.string.dst_forward_tonight
+                    else -> if (dst.backward) R.string.dst_backward_past else R.string.dst_forward_past
+                }
                 Text(
-                    text = if (dst.backward) stringResource(R.string.dst_backward, dst.before)
-                    else stringResource(R.string.dst_forward, dst.before, dst.after),
+                    text = if (dst.backward) stringResource(text, dst.before) else stringResource(text, dst.before, dst.after),
                     color = OnSheet.Secondary,
                     style = sceneText(CristalType.bodySmall),
                     modifier = Modifier.testTag("day_dst_note").padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 4.dp),
@@ -332,9 +343,16 @@ private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
                     style = sceneText(CristalType.titleSmall.copy(textAlign = TextAlign.End)),
                 )
             }
+            // 024: la misma regla que la lista de 10 días: la probabilidad desde el 20 %, los mm desde 0,05; sin nada, «Sin lluvia».
+            val showPct = day.showsRainProbability()
+            val showMm = day.showsRainMm()
             Text(
-                text = day.precipProbabilityMax?.let { stringResource(R.string.day_rain, it, millimetres(day.precipSumMm)) }
-                    ?: stringResource(R.string.day_rain_mm, millimetres(day.precipSumMm)),
+                text = when {
+                    showPct && showMm -> stringResource(R.string.day_rain, percent(day.precipProbabilityMax), millimetres(day.precipSumMm))
+                    showPct -> stringResource(R.string.day_rain_mm, percent(day.precipProbabilityMax))
+                    showMm -> stringResource(R.string.day_rain_mm, millimetres(day.precipSumMm))
+                    else -> stringResource(R.string.day_no_rain)
+                },
                 color = OnSky.Text,  // 019: el azul claro no llega a 4,5:1 sobre el cielo de día
                 style = sceneText(CristalType.bodySmall).merge(Tabular),
             )

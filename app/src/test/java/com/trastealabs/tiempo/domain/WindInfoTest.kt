@@ -9,7 +9,7 @@ class WindInfoTest {
         CurrentConditions(15.0, 14.0, 3, true, windKmh = kmh, windGustsKmh = gusts, windDirectionDeg = deg)
 
     @Test fun `velocidad, direccion y rachas (H10)`() {
-        assertEquals(WindInfo("12 km/h", "Suroeste · rachas 45"), windInfo(conditions(12.0)))
+        assertEquals(WindInfo("12 km/h", "Del suroeste · rachas 45 km/h"), windInfo(conditions(12.0)))
     }
 
     @Test fun `por debajo de 5 km por hora dice Calma`() {
@@ -17,11 +17,11 @@ class WindInfoTest {
     }
 
     @Test fun `sin rachas solo la direccion`() {
-        assertEquals(WindInfo("12 km/h", "Suroeste"), windInfo(conditions(12.0, gusts = null)))
+        assertEquals(WindInfo("12 km/h", "Del suroeste"), windInfo(conditions(12.0, gusts = null)))
     }
 
     @Test fun `sin direccion solo las rachas`() {
-        assertEquals(WindInfo("12 km/h", "Rachas 45"), windInfo(conditions(12.0, deg = null)))
+        assertEquals(WindInfo("12 km/h", "Rachas 45 km/h"), windInfo(conditions(12.0, deg = null)))
     }
 
     @Test fun `sin direccion ni rachas solo la velocidad`() {

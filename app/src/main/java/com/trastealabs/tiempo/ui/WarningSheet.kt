@@ -99,7 +99,7 @@ fun WarningSheet(warning: Warning, now: Long, zone: ZoneId, onDismiss: () -> Uni
                     if (plain != null) Field(stringResource(R.string.warning_plain), plain, Modifier.testTag("warning_plain"))
                     Field(stringResource(R.string.warning_area), warning.areaName)
                     Field(stringResource(R.string.warning_period), warningPeriodText(warning, zone))
-                    warning.probability?.let { Field(stringResource(R.string.warning_probability), it) }
+                    warning.probability?.let { Field(stringResource(R.string.warning_probability), com.trastealabs.tiempo.domain.tidyPercent(it)) }
                     if (warning.description.isNotBlank()) Field(stringResource(R.string.warning_comment), warning.description)
                     warning.instruction?.let { Field(stringResource(R.string.warning_instruction), it) }
                     // El texto de la 001 lleva «Fuente: » delante; aquí la etiqueta va en su columna.

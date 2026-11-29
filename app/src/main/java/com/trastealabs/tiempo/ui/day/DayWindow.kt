@@ -194,6 +194,7 @@ private fun WindowContent(
                     ahead = ahead,
                     prepare = prepare,
                     aiText = state.report?.days?.get(day.date),
+                    placeName = state.savedName ?: snapshot.place.name,
                     onHourlySheet = { onHourlySheet(it, day.date) },
                 )
             }

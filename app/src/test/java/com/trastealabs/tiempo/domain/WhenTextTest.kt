@@ -43,4 +43,30 @@ class WhenTextTest {
         val tokyo = ZoneId.of("Asia/Tokyo")
         assertEquals("hoy a las 06:30", whenText(at(2025, 6, 9, 23, 30), now, tokyo))
     }
+
+    // ---------- 024: un solo formato para cada cifra ----------
+
+    @Test fun `el porcentaje lleva espacio y el rango una raya`() {
+        assertEquals("40 %", percentText(40))
+        assertEquals("40 %", com.trastealabs.tiempo.ui.theme.percent(40))
+        assertEquals("–", com.trastealabs.tiempo.ui.theme.percent(null))
+        assertEquals("40–70 %", tidyPercent("40%-70%"))
+        assertEquals("10–40 %", tidyPercent("10% - 40%"))
+        assertEquals("más del 70 %", tidyPercent("más del 70%"))
+        assertEquals("Sin dato", tidyPercent("Sin dato"))
+    }
+
+    @Test fun `los mm con decimal solo si lo tienen`() {
+        assertEquals("3,2 mm", mmText(3.2))
+        assertEquals("3 mm", mmText(3.04))
+        assertEquals("0 mm", mmText(0.0))
+        assertEquals(mmText(1.25), com.trastealabs.tiempo.ui.theme.millimetres(1.25))
+    }
+
+    @Test fun `la maxima nunca es menor que la cifra grande ni la minima mayor`() {
+        val day = DayPoint("2025-06-10", 21.0, 9.0, 0, 0.0)
+        assertEquals(22 to 9, shownMaxMin(day, 22.3))
+        assertEquals(21 to 9, shownMaxMin(day, 15.0))
+        assertEquals(-3 to -5, shownMaxMin(DayPoint("2025-06-10", -3.0, -3.4, 0, 0.0), -5.1))
+    }
 }
