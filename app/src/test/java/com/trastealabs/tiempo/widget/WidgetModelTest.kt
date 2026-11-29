@@ -11,6 +11,7 @@ import com.trastealabs.tiempo.domain.WeatherSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetModelTest {
@@ -62,14 +63,45 @@ class WidgetModelTest {
 
     @Test fun `sin aviso, la hora del dato solo en el grande`() {
         val s = state()
-        assertEquals(WidgetBadge.Updated("10:20"), widgetBadge(s, WidgetLayout.LARGE, now, "Aviso"))
+        assertEquals(WidgetBadge.Updated(DataTime("10:20", "de las 10:20")), widgetBadge(s, WidgetLayout.LARGE, now, "Aviso"))
         assertNull(widgetBadge(s, WidgetLayout.MEDIUM, now, "Aviso"))
         assertNull(widgetBadge(s, WidgetLayout.SMALL, now, "Aviso"))
     }
 
     @Test fun `sin conexion, la nube tachada con la hora del dato en los tres (H16)`() {
         val s = state(offline = true, snapshot = TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 10, 8, 15)))
-        WidgetLayout.entries.forEach { assertEquals(it.name, WidgetBadge.Offline("08:15"), widgetBadge(s, it, now, "Aviso")) }
+        WidgetLayout.entries.forEach { assertEquals(it.name, WidgetBadge.Offline(DataTime("08:15", "de las 08:15")), widgetBadge(s, it, now, "Aviso")) }
+    }
+
+    @Test fun `sin fallo apuntado, un dato de mas de hora y media sale como viejo en los tres (024)`() {
+        // Sin red, la alarma repinta pero el refresco no llega a correr: lastAttemptFailed sigue en false.
+        val sixHours = state(snapshot = TestData.snapshot(now, fetchedAt = now - 6 * hour))
+        WidgetLayout.entries.forEach {
+            assertEquals(it.name, WidgetBadge.Offline(DataTime("04:20", "de las 04:20")), widgetBadge(sixHours, it, now, "Aviso"))
+        }
+        // Justo en el límite aún no; un segundo después, sí.
+        val limit = state(snapshot = TestData.snapshot(now, fetchedAt = now - WIDGET_STALE_S))
+        assertNull(widgetBadge(limit, WidgetLayout.MEDIUM, now, "Aviso"))
+        assertTrue(widgetBadge(limit, WidgetLayout.LARGE, now, "Aviso") is WidgetBadge.Updated)
+        val past = state(snapshot = TestData.snapshot(now, fetchedAt = now - WIDGET_STALE_S - 1))
+        assertTrue(widgetBadge(past, WidgetLayout.MEDIUM, now, "Aviso") is WidgetBadge.Offline)
+    }
+
+    @Test fun `un dato de ayer lo dice en la pildora y en lo que lee TalkBack (024)`() {
+        val yesterday = state(snapshot = TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 9, 18, 10)))
+        assertEquals(
+            WidgetBadge.Offline(DataTime("ayer 18:10", "de ayer, 18:10")),
+            widgetBadge(yesterday, WidgetLayout.MEDIUM, now, "Aviso"),
+        )
+    }
+
+    @Test fun `dataTime con hoy, ayer, esta semana y mas atras`() {
+        val zone = TestData.zone
+        assertEquals(DataTime("10:20", "de las 10:20"), dataTime(now, now, zone))
+        assertEquals(DataTime("ayer 23:59", "de ayer, 23:59"), dataTime(TestData.at(2025, 6, 9, 23, 59), now, zone))
+        // El 10-6-2025 es martes: el sábado 7 es «sáb»; el 1 de junio (9 días) ya va con la fecha.
+        assertEquals(DataTime("sáb 09:00", "del sábado, 09:00"), dataTime(TestData.at(2025, 6, 7, 9, 0), now, zone))
+        assertEquals(DataTime("1 jun 09:00", "del 1 de junio, 09:00"), dataTime(TestData.at(2025, 6, 1, 9, 0), now, zone))
     }
 
     @Test fun `con aviso y sin conexion manda el aviso (H16)`() {
@@ -86,7 +118,7 @@ class WidgetModelTest {
     @Test fun `un aviso caducado no da etiqueta de aviso`() {
         val s = state(listOf(warning(WarningLevel.RED, "tormentas", onset = now - 5 * hour, expires = now - hour)))
         assertNull(widgetBadge(s, WidgetLayout.MEDIUM, now, "Aviso"))
-        assertEquals(WidgetBadge.Updated("10:20"), widgetBadge(s, WidgetLayout.LARGE, now, "Aviso"))
+        assertEquals(WidgetBadge.Updated(DataTime("10:20", "de las 10:20")), widgetBadge(s, WidgetLayout.LARGE, now, "Aviso"))
     }
 
     @Test fun `fuera de Espana no hay avisos ni etiqueta`() {

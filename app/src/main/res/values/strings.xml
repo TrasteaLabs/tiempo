@@ -61,8 +61,8 @@
     <string name="widget_until">%1$s · hasta las %2$s</string>
     <string name="widget_desc_range">, máxima %1$s y mínima %2$s</string>
     <string name="widget_desc_warning">. Aviso %1$s: %2$s</string>
-    <string name="widget_desc_offline">. Sin conexión, datos de las %1$s</string>
-    <string name="widget_desc_updated">. Datos de las %1$s</string>
+    <string name="widget_desc_offline">. Sin conexión, datos %1$s</string>
+    <string name="widget_desc_updated">. Datos %1$s</string>
     <string name="widget_level_yellow">amarillo</string>
     <string name="widget_level_orange">naranja</string>
     <string name="widget_level_red">rojo</string>
@@ -236,6 +236,8 @@
     <string name="morning_title">Hoy %1$d° a %2$d°</string>
     <string name="morning_warning">Aviso %1$s por %2$s</string>
     <string name="morning_data_at">Datos de las %1$s</string>
+    <string name="morning_warning_tomorrow">Aviso %1$s por %2$s mañana</string>
+    <string name="morning_data_from">Datos %1$s, %2$s</string>
     <string name="refresh_origin_morning">Antes del aviso</string>
     <string name="refresh_morning_notice">Parte de la mañana · pedido %1$s · %2$s</string>
     <!-- 015 · refrescos de «donde estoy» -->

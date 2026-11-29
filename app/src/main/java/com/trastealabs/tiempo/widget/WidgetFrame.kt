@@ -152,8 +152,8 @@ fun widgetDescription(frame: WidgetFrame, context: Context): String {
     }
     val tail = when (val badge = frame.badge) {
         is WidgetBadge.Warning -> context.getString(R.string.widget_desc_warning, levelWord(context, badge.level), badge.text)
-        is WidgetBadge.Offline -> context.getString(R.string.widget_desc_offline, badge.time)
-        is WidgetBadge.Updated -> context.getString(R.string.widget_desc_updated, badge.time)
+        is WidgetBadge.Offline -> context.getString(R.string.widget_desc_offline, badge.time.spoken)
+        is WidgetBadge.Updated -> context.getString(R.string.widget_desc_updated, badge.time.spoken)
         null -> ""
     }
     return head + tail
