@@ -2,6 +2,7 @@ package com.trastealabs.tiempo.ui
 
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.trastealabs.tiempo.ui.theme.OnSky
@@ -720,7 +721,7 @@ private fun GlassCard(title: String, modifier: Modifier = Modifier, seed: Int = 
             Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp).then(titleClick).padding(start = 8.dp, end = 8.dp).padding(top = 2.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = title, color = Color.White, style = sceneText(SectionTitle), modifier = Modifier.weight(1f))
+            Text(text = title, color = Color.White, style = sceneText(SectionTitle), modifier = Modifier.weight(1f).semantics { heading() })
             if (onClick != null) TapHint()
         }
         content()

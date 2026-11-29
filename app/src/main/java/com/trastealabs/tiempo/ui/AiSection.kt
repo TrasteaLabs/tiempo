@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.res.pluralStringResource
@@ -399,6 +401,8 @@ private fun KeyField(provider: AiProvider, onAi: (AiAction) -> Unit) {
     val style = CristalType.bodyLarge.copy(color = Color.White)
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    // 024: la pista es un texto aparte; TalkBack lee la misma como etiqueta del campo.
+    val fieldLabel = stringResource(R.string.ai_key_field)
     val save = {
         val key = text.trim()
         if (key.isNotEmpty()) {
@@ -432,7 +436,7 @@ private fun KeyField(provider: AiProvider, onAi: (AiAction) -> Unit) {
                 keyboard?.hide()
                 focusManager.clearFocus()
             }),
-            modifier = Modifier.fillMaxWidth().testTag("ai_key_field"),
+            modifier = Modifier.fillMaxWidth().testTag("ai_key_field").semantics { contentDescription = fieldLabel },
         )
     }
     Box(Modifier.testTag("ai_save")) {

@@ -4,7 +4,7 @@ Actualizado: 2026-11-29. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claud
 
 ## Encargo en curso
 024-revision-completa · fase: construcción
-024 parte A · fase: construcción (bloque 4 de 5) (pantallas, worktree `C:/Users/alvar/wa-024a`)
+024 parte A · fase: construcción (bloque 5 de 5) (pantallas, worktree `C:/Users/alvar/wa-024a`)
 024 parte B · fase: construcción (fondo, worktree `C:/Users/alvar/wa-024b`)
 
 Plan aprobado el 29-11: `docs/encargos/024-revision-completa/plan.md`. Arregla lo que encontró la revisión completa: toques que no hacían nada, Ajustes nuevo (con «Datos técnicos» y «Acerca de» en pantallas propias), cifras y textos coherentes, lo que se ve mal, accesibilidad, y fallos de fondo (widget sin red, sitios guardados, signo en la IA, digest del actualizador). Sube a 1.1.0.

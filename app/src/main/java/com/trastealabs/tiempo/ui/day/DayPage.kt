@@ -47,7 +47,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -324,6 +326,7 @@ private val BandWaiting = androidx.compose.ui.graphics.Brush.verticalGradient(
 private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
     val sky = dayIconSky(day.date, snapshot.hourly, zone)
     val minLabel = stringResource(R.string.day_min, day.minC.roundToInt().toString())
+    val maxLabel = stringResource(R.string.day_max, day.maxC.roundToInt().toString())
     Row(
         Modifier.testTag("day_panel").fillMaxWidth().padding(top = 8.dp),
         verticalAlignment = Alignment.Bottom,
@@ -333,6 +336,7 @@ private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
             text = "${day.maxC.roundToInt()}°",
             color = Color.White,
             style = sceneText(CristalType.displayLarge).merge(Tabular),
+            modifier = Modifier.semantics { contentDescription = maxLabel },
         )
         Text(
             text = "${day.minC.roundToInt()}°",
@@ -343,7 +347,8 @@ private fun DayPanel(day: DayPoint, snapshot: WeatherSnapshot, zone: ZoneId) {
         // Si no cabe, el nombre pasa a dos líneas, sin acortarlo.
         Column(Modifier.weight(1f).padding(bottom = 4.dp), horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WeatherIcon(sky, isDay = true, size = 22.dp)
+                // 024: el nombre del cielo ya lo dice el texto de al lado: el icono no se lee dos veces.
+                WeatherIcon(sky, isDay = true, size = 22.dp, modifier = Modifier.clearAndSetSemantics { })
                 Text(
                     text = stringResource(skyLabel(sky)),
                     color = Color.White,
@@ -404,7 +409,7 @@ private fun DayCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = title, color = Color.White, style = sceneText(SectionTitle))
+            Text(text = title, color = Color.White, style = sceneText(SectionTitle), modifier = Modifier.semantics { heading() })
             trailing?.invoke()
         }
         content()
@@ -426,6 +431,13 @@ private fun columnClick(onClick: (() -> Unit)?, label: String): Modifier {
 /** «Viento y humedad»: dos columnas con una raya fina entre ellas (solo la que tenga datos). */
 @Composable
 private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (() -> Unit)?, onHumidity: (() -> Unit)?) {
+    // 024: cada columna se lee como una frase («Viento: 22 km/h. Del suroeste…»), sin cifras sueltas; el clic se queda.
+    val windSpoken = if (wind == null) "" else stringResource(
+        R.string.day_column_description, stringResource(R.string.card_wind), listOfNotNull(wind.speed, wind.detail, wind.gusts).joinToString(". "),
+    )
+    val humiditySpoken = if (humidity == null) "" else stringResource(
+        R.string.day_column_description, stringResource(R.string.card_humidity), humidity.label,
+    )
     DayCard(stringResource(R.string.wind_and_humidity), Modifier.testTag("day_wind_humidity")) {
         Row(
             Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 4.dp),
@@ -435,6 +447,7 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (()
                 Column(
                     Modifier.weight(1f).fillMaxHeight().testTag("day_wind")
                         .then(columnClick(onWind, stringResource(R.string.open_wind_day)))
+                        .clearAndSetSemantics { contentDescription = windSpoken }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                 ) {
                     Label(R.drawable.ic_wx_wind, stringResource(R.string.card_wind), tappable = onWind != null)
@@ -453,6 +466,7 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (()
                 Column(
                     Modifier.weight(1f).fillMaxHeight().testTag("day_humidity")
                         .then(columnClick(onHumidity, stringResource(R.string.open_humidity_day)))
+                        .clearAndSetSemantics { contentDescription = humiditySpoken }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                 ) {
                     Label(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity), tappable = onHumidity != null)

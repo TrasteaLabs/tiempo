@@ -254,7 +254,40 @@ class DayWindowTest {
         rule.onNodeWithText("Viernes, 13 de junio").assertIsDisplayed()
         rule.onAllNodesWithTag("day_chip")[3].assertIsSelected()
         assertTrue(texts(rule.onAllNodesWithTag("day_chip")[0].fetchSemanticsNode()).startsWith("Hoy"))
-        assertTrue(texts(rule.onAllNodesWithTag("day_chip")[1].fetchSemanticsNode()), texts(rule.onAllNodesWithTag("day_chip")[1].fetchSemanticsNode()) == "X 11")
+        assertTrue(texts(rule.onAllNodesWithTag("day_chip")[1].fetchSemanticsNode()), texts(rule.onAllNodesWithTag("day_chip")[1].fetchSemanticsNode()) == "X 11 Miércoles, 11 de junio")
+    }
+
+    @Test fun `024 cada pestana de dia lee el dia largo y conserva el papel de pestana y su estado`() {
+        show(content(), initialDayDate = "2025-06-10")
+        val chips = rule.onAllNodesWithTag("day_chip")
+        chips[1].assertContentDescriptionEquals("Miércoles, 11 de junio")
+        chips[3].assertContentDescriptionEquals("Viernes, 13 de junio")
+        chips[0].assertIsSelected()
+        for (i in 0..3) {
+            assertEquals(androidx.compose.ui.semantics.Role.Tab, chips[i].fetchSemanticsNode().config[SemanticsProperties.Role])
+        }
+    }
+
+    @Test fun `024 la pagina del dia lee titulos como encabezados, la maxima con su palabra y el cielo una vez`() {
+        show(content(reliability = reliability), initialDayDate = "2025-06-10")
+        val d = "2025-06-10"
+        val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        for (title in listOf("Resumen del día", "Hora a hora", "Viento y humedad", "Sol y luna", "Modelos")) {
+            inPage(d, hasText(title) and heading).assertExists()
+        }
+        inPage(d, hasText("18°") and hasContentDescription("Máxima 18°")).assertExists()
+        // «Nublado» lo dice el texto; el icono de al lado no lo repite.
+        val inPanel = hasAnyAncestor(hasTestTag("day_panel"))
+        rule.onAllNodes(hasContentDescription("Nublado") and inPanel and page(d), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodes(hasText("Nublado") and inPanel and page(d), useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test fun `024 viento y humedad del dia se leen cada uno como una frase y conservan su clic`() {
+        show(content(), initialDayDate = "2025-06-10")
+        val d = "2025-06-10"
+        inPage(d, hasTestTag("day_wind_humidity")).performScrollTo()
+        inPage(d, hasTestTag("day_wind") and hasContentDescription("Viento: 22 km/h. Del suroeste · máximo a las 17:00. Rachas 41 km/h")).assertExists()
+        inPage(d, hasTestTag("day_humidity") and hasContentDescription("Humedad: 55–93 %")).assertExists()
     }
 
     @Test fun `la demo abre el dia n`() {
@@ -287,12 +320,13 @@ class DayWindowTest {
 
         inPage(d, hasTestTag("day_wind_humidity")).performScrollTo()
         inPage(d, hasText("Viento y humedad")).assertIsDisplayed()
-        inPage(d, hasText("22 km/h")).assertIsDisplayed()
-        inPage(d, hasText("Del suroeste · máximo a las 17:00")).assertIsDisplayed()
-        inPage(d, hasText("Rachas 41 km/h")).assertIsDisplayed()
-        // 024: la columna del viento es un botón y junta lo de dentro; la flecha está en el árbol sin juntar.
+        // 024: cada columna se lee como una frase y la flecha está en el árbol sin juntar; los textos, también.
+        inPage(d, hasContentDescription("Viento: 22 km/h. Del suroeste · máximo a las 17:00. Rachas 41 km/h")).assertIsDisplayed()
+        rule.onNode(hasText("22 km/h") and page(d), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("Del suroeste · máximo a las 17:00") and page(d), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("Rachas 41 km/h") and page(d), useUnmergedTree = true).assertIsDisplayed()
         rule.onNode(hasTestTag("wind_arrow") and page(d), useUnmergedTree = true).assertExists()
-        inPage(d, hasText("55–93 %")).assertIsDisplayed()
+        rule.onNode(hasText("55–93 %") and page(d), useUnmergedTree = true).assertIsDisplayed()
 
         inPage(d, hasTestTag("day_models")).performScrollTo()
         inPage(d, hasText("Modelos")).assertIsDisplayed()

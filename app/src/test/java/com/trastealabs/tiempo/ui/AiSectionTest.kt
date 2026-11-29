@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -120,6 +121,15 @@ class AiSectionTest {
     @Test fun `el campo de la clave es de contraseña`() {
         show(AiPanel())
         rule.onNodeWithTag("ai_key_field").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+    }
+
+    @Test fun `024 el campo de la clave tiene etiqueta para el lector de pantalla`() {
+        show(AiPanel())
+        rule.onNodeWithTag("ai_key_field").assert(
+            SemanticsMatcher("etiqueta «Pega aquí la clave»") {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Pega aquí la clave") == true
+            },
+        )
     }
 
     @Test fun `guardar manda la clave escrita al proveedor elegido`() {

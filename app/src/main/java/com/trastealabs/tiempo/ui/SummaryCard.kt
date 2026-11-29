@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,7 +76,7 @@ fun SummaryCard(
             text = stringResource(R.string.summary_title),
             color = Color.White,
             style = sceneText(SectionTitle),
-            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 6.dp),
+            modifier = Modifier.semantics { heading() }.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 6.dp),
         )
         if (warnings.isNotEmpty()) {
             Column(Modifier.padding(horizontal = 8.dp).padding(top = 2.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ import com.trastealabs.tiempo.domain.dayPhoto
 import com.trastealabs.tiempo.domain.daysFrom
 import com.trastealabs.tiempo.domain.isSouth
 import com.trastealabs.tiempo.domain.level
+import com.trastealabs.tiempo.domain.longDayLabel
 import com.trastealabs.tiempo.domain.skyPhotoNow
 import com.trastealabs.tiempo.domain.today
 import com.trastealabs.tiempo.ui.LocalMoonSouth
@@ -235,7 +237,7 @@ private fun WindowHead(
                 itemsIndexed(days, key = { _, d -> d.date }) { i, day ->
                     val d = LocalDate.parse(day.date)
                     val name = if (day.date == today) todayLabel else letters[d.dayOfWeek.value - 1]
-                    DayChip(name, d.dayOfMonth.toString(), selected = i == selected, onClick = { onSelect(i) })
+                    DayChip(name, d.dayOfMonth.toString(), longDayLabel(day.date), selected = i == selected, onClick = { onSelect(i) })
                 }
             }
         }
@@ -247,13 +249,15 @@ private fun WindowHead(
  * con el color del contenido: blanca sobre la hoja y de tinta sobre el blanco.
  */
 @Composable
-private fun DayChip(name: String, number: String, selected: Boolean, onClick: () -> Unit) {
+private fun DayChip(name: String, number: String, spoken: String, selected: Boolean, onClick: () -> Unit) {
     val ink = if (selected) WhiteInk else Color.White
     Tab(
         selected = selected,
         onClick = onClick,
         modifier = Modifier
             .testTag("day_chip")
+            // 024: TalkBack lee el día largo («lunes 4 de noviembre»), no «L, 4»; conserva el papel de pestaña y su estado.
+            .semantics { contentDescription = spoken }
             .widthIn(min = 48.dp)
             .height(52.dp)
             .clip(RoundedCornerShape(20.dp))

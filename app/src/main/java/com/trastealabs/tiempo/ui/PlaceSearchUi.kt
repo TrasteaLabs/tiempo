@@ -95,6 +95,7 @@ fun SearchField(
         IconCircle(R.drawable.ic_wx_back, stringResource(R.string.back), onBack, iconSize = 22)
         Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
             val style = CristalType.bodyLarge.copy(color = Color.White)
+            val fieldLabel = stringResource(R.string.search_place)
             if (value.isEmpty()) {
                 Text(stringResource(R.string.search_place), color = OnScreen.Hint, style = style)
             }
@@ -114,7 +115,7 @@ fun SearchField(
                     keyboard?.hide()
                     focusManager.clearFocus()
                 }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldLabel }.focusRequester(focusRequester),
             )
         }
         if (value.isNotEmpty()) {

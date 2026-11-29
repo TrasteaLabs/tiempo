@@ -173,6 +173,12 @@ class PlacesScreenTest {
         rule.onNode(hasContentDescription("Borrar lo escrito")).assertTouchAtLeast48("X del buscador")
     }
 
+    @Test fun `024 el campo del buscador tiene etiqueta para el lector de pantalla`() {
+        show(search = SearchUi(query = "", state = SearchState.Hint))
+        openSearch()
+        rule.onNode(hasSetTextAction() and hasContentDescription("Buscar un sitio")).assertExists()
+    }
+
     @Test fun `la tecla Buscar cierra el teclado y deja los resultados (019)`() {
         show(search = SearchUi(query = "villa", state = SearchState.Results(results)))
         openSearch()

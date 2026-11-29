@@ -39,6 +39,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -155,7 +157,7 @@ internal fun TileTitle(@DrawableRes icon: Int, title: String) {
             modifier = Modifier.size(15.dp),
             colorFilter = ColorFilter.tint(OnSky.Secondary),
         )
-        Text(text = title, color = OnSky.Secondary, style = sceneText(TileTitle))
+        Text(text = title, color = OnSky.Secondary, style = sceneText(TileTitle), modifier = Modifier.semantics { heading() })
     }
 }
 
@@ -172,7 +174,8 @@ private fun skyTileClick(onClick: (() -> Unit)?): Modifier {
 
 @Composable
 private fun SunTile(sun: SunInfo, onClick: (() -> Unit)?) {
-    // El arco no dice nada: TalkBack lee «Sol, 06:44 – 21:43, 14 h 59 min de luz» de una vez (el clic junta la ficha).
+    // El arco no dice nada: TalkBack lee «Sol, 06:44 – 21:43, 14 h 59 min de luz» de una vez, como la luna.
+    val spoken = stringResource(R.string.sun_card_description, sun.range, sun.daylight)
     Row(
         Modifier
             .fillMaxWidth()
@@ -180,6 +183,7 @@ private fun SunTile(sun: SunInfo, onClick: (() -> Unit)?) {
             .translucent(TileShape)
             .rainOnGlass(5, TileShape)
             .then(skyTileClick(onClick))
+            .clearAndSetSemantics { contentDescription = spoken }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

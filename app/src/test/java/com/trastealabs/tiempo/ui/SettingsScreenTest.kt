@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -475,5 +477,48 @@ class SettingsScreenTest {
         rule.onNodeWithTag("ai_privacy").assertExists()
         rule.onNodeWithTag("ai_intro").assertExists()
         assertTrue(rule.onNodeWithTag("ai_privacy").fetchSemanticsNode().config[SemanticsProperties.Text].first().text.startsWith("Qué sale del móvil"))
+    }
+
+    // ---------- 024 A5: lector de pantalla ----------
+
+    private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    @Test fun `024 los titulos de seccion de Ajustes, Datos tecnicos y Acerca de son encabezados`() {
+        show(usage(now, 0, 0))
+        for (title in listOf("Parte de la mañana", "IA", "Widget y refrescos", "Acerca de")) {
+            rule.onNode(hasText(title) and isHeading).performScrollTo().assertExists()
+        }
+    }
+
+    @Test fun `024 los titulos de Datos tecnicos y de Acerca de son encabezados`() {
+        show(usage(now, 2140, 10460), page = Screen.TECH)
+        assertTrue(rule.onAllNodes(hasText("Datos técnicos") and isHeading).fetchSemanticsNodes().isNotEmpty())
+        rule.onNode(hasText("Consumo de Open-Meteo") and isHeading).assertExists()
+    }
+
+    @Test fun `024 el titulo de Acerca de es un encabezado`() {
+        show(usage(now, 0, 0), page = Screen.ABOUT)
+        assertTrue(rule.onAllNodes(hasText("Acerca de") and isHeading).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun `024 las barras de consumo dan su progreso al lector de pantalla`() {
+        show(usage(now, 2140, 10460), page = Screen.TECH)
+        val bars = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNodes()
+        assertEquals(2, bars.size)
+        val today = bars[0].config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(0.0214f, today.current, 0.0005f)
+        assertEquals(0f..1f, today.range)
+        assertEquals(0.00349f,bars[1].config[SemanticsProperties.ProgressBarRangeInfo].current, 0.0005f)
+    }
+
+    @Test fun `024 las licencias de terceros dicen si estan desplegadas o plegadas y que hace tocar`() {
+        show(usage(now, 0, 0), page = Screen.ABOUT)
+        val row = rule.onNodeWithTag("about_licenses").performScrollTo()
+        assertEquals("Plegado", row.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertEquals("Despliega la lista", row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        row.performClick()
+        rule.waitForIdle()
+        assertEquals("Desplegado", rule.onNodeWithTag("about_licenses").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertEquals("Pliega la lista", rule.onNodeWithTag("about_licenses").fetchSemanticsNode().config[SemanticsActions.OnClick].label)
     }
 }

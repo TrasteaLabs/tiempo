@@ -96,6 +96,8 @@
     <string name="card_moon">Luna</string>
     <!-- TalkBack de la ficha de la luna: «Luna: Menguante, 23 por ciento. Sale a las 02:47 · se pone a las 15:43» -->
     <string name="moon_card_description">Luna: %1$s, %2$d por ciento. %3$s</string>
+    <!-- TalkBack de la ficha del sol: «Sol, 06:44 – 21:43, 14 h 59 min de luz» -->
+    <string name="sun_card_description">Sol, %1$s, %2$s</string>
     <string name="reliability_shown">La previsión que ves</string>
     <string name="reliability_shown_note">La de la lista de 10 días</string>
     <string name="reliability_row">%1$s: %2$s</string>
@@ -136,6 +138,10 @@
     <string name="about_email_copy">Copiar el correo</string>
     <string name="about_email_copied">Correo copiado</string>
     <string name="about_licenses">Licencias de terceros</string>
+    <string name="about_licenses_open">Desplegado</string>
+    <string name="about_licenses_closed">Plegado</string>
+    <string name="about_licenses_unfold">Despliega la lista</string>
+    <string name="about_licenses_fold">Pliega la lista</string>
     <string name="about_license_line">%1$s · %2$s</string>
     <string name="about_seal">Trastea Labs · por Álvaro García · Córdoba</string>
 
@@ -292,6 +298,9 @@
     <string name="open_today">Abre el día de hoy</string>
     <string name="day_place">%1$s · %2$s</string>
     <string name="day_min">Mín %1$s°</string>
+    <string name="day_max">Máxima %1$s°</string>
+    <!-- TalkBack de las columnas de viento y humedad del día: «Viento: 22 km/h. Del suroeste · máximo a las 17:00» -->
+    <string name="day_column_description">%1$s: %2$s</string>
     <string name="day_rain">Lluvia %1$s · %2$s</string>
     <string name="day_no_rain">Sin lluvia</string>
     <string name="day_rain_mm">Lluvia %1$s</string>

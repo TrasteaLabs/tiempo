@@ -793,9 +793,10 @@ class MainScreenTest {
         rule.onNodeWithText("68 %").assertIsDisplayed()
         rule.onNodeWithText("Rocío 10°").assertIsDisplayed()
         rule.onNodeWithTag("sun_card").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Sol").assertIsDisplayed()
-        rule.onNodeWithText("06:44 – 21:43").assertIsDisplayed()
-        rule.onNodeWithText("14 h 59 min de luz · 1 min más que ayer").assertIsDisplayed()
+        // 024: la ficha del sol se lee como una frase (como la luna); los textos siguen en el árbol sin juntar.
+        rule.onNodeWithText("Sol", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("06:44 – 21:43", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("14 h 59 min de luz · 1 min más que ayer", useUnmergedTree = true).assertIsDisplayed()
 
         // Orden (H4): 10 días, viento y humedad en la misma fila, sol debajo y el pie al final.
         val days = top("Próximos 10 días")
@@ -846,8 +847,23 @@ class MainScreenTest {
     @Test fun `de dia sigue la ficha del sol (H7)`() {
         show(moonContent(TestData.at(2026, 11, 3, 12, 0)))
         rule.onNodeWithTag("sun_card").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("07:58 – 18:21").assertIsDisplayed()
+        rule.onNodeWithText("07:58 – 18:21", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("moon_card").assertDoesNotExist()
+    }
+
+    @Test fun `024 la ficha del sol se lee como una frase y conserva su clic`() {
+        show(withCards())
+        rule.onNode(hasTestTag("sun_card") and hasContentDescription("Sol, 06:44 – 21:43, 14 h 59 min de luz · 1 min más que ayer"))
+            .assertExists()
+        assertEquals("Abre el día de hoy", rule.onNodeWithTag("sun_card").fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+    }
+
+    @Test fun `024 los titulos de las fichas y tarjetas de la principal son encabezados`() {
+        show(withCards())
+        val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        for (title in listOf("Resumen", "Viento", "Humedad", "Sol", "Próximos 10 días")) {
+            rule.onNode(hasText(title) and heading, useUnmergedTree = true).assertExists()
+        }
     }
 
     @Test fun `de noche con datos de antes sigue la ficha del sol de antes (caso limite)`() {

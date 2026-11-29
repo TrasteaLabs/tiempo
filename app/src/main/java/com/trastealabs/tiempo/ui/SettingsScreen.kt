@@ -42,7 +42,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -372,7 +376,7 @@ private fun Section(text: String) {
         text,
         color = Color.White,
         style = sceneText(CristalType.titleMedium),
-        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 24.dp, bottom = 8.dp),
+        modifier = Modifier.semantics { heading() }.padding(start = 6.dp, end = 6.dp, top = 24.dp, bottom = 8.dp),
     )
 }
 
@@ -609,6 +613,9 @@ private const val AEMET_URL = "https://www.aemet.es/"
 @Composable
 private fun ThirdPartyRow() {
     var open by rememberSaveable { mutableStateOf(false) }
+    // 024: TalkBack dice si la lista está desplegada o plegada y qué hace tocar.
+    val state = stringResource(if (open) R.string.about_licenses_open else R.string.about_licenses_closed)
+    val action = stringResource(if (open) R.string.about_licenses_fold else R.string.about_licenses_unfold)
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
         Row(
@@ -616,7 +623,8 @@ private fun ThirdPartyRow() {
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .testTag("about_licenses")
-                .clickable(role = Role.Button) { open = !open }
+                .clickable(role = Role.Button, onClickLabel = action) { open = !open }
+                .semantics { stateDescription = state }
                 .padding(vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -719,6 +727,8 @@ private fun UsageBar(fraction: Float) {
             .padding(top = 10.dp)
             .fillMaxWidth()
             .height(6.dp)
+            // 024: TalkBack da el progreso de la barra (0 a 1), no solo la cifra de al lado.
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f) }
             .clip(RoundedCornerShape(3.dp))
             .background(Color.White.copy(alpha = 0.18f)),
     ) {
