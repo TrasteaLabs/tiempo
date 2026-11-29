@@ -1,11 +1,15 @@
 # Estado del proyecto
 
-Actualizado: 2026-11-27. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1514 tests de la app, verde; también en GitHub).
+Actualizado: 2026-11-29. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1514 tests de la app, verde; también en GitHub).
 
 ## Encargo en curso
-023-registro-google · fase: entregado
+024-revision-completa · fase: construcción
+024 parte A · fase: construcción (pantallas, worktree `C:/Users/alvar/wa-024a`)
+024 parte B · fase: construcción (fondo, worktree `C:/Users/alvar/wa-024b`)
 
-Construcción entregada el 27-11 (`docs/encargos/023-registro-google/entrega.md`): pasos para Álvaro (`pasos.md`), cómo repetir la prueba del aviso en el OPPO (`linea-base.md`; los emuladores de aquí no tienen Play Store) y apelación preparada (`apelacion.md`). Ahora le toca a él: cuenta de Play Console, identidad, 25 USD y registrar `com.trastealabs.tiempo`. Lo que sigue (fichero de prueba de propiedad, prueba en el OPPO, README o apelación) son retoques. No está comprobado que el registro quite el aviso. Publicar en Play Store será el 024.
+Plan aprobado el 29-11: `docs/encargos/024-revision-completa/plan.md`. Arregla lo que encontró la revisión completa: toques que no hacían nada, Ajustes nuevo (con «Datos técnicos» y «Acerca de» en pantallas propias), cifras y textos coherentes, lo que se ve mal, accesibilidad, y fallos de fondo (widget sin red, sitios guardados, signo en la IA, digest del actualizador). Sube a 1.1.0.
+
+Anterior: 023-registro-google, entregado el 27-11 (`docs/encargos/023-registro-google/entrega.md`). Publicar en Play Store pasa a ser el 025.
 
 Anterior: 022, entrega en `docs/encargos/022-tiempo-publicada/entrega.md`. Pasada en el OPPO hecha el 27-11: la Tiempo nueva (1.0.1 beta 10) convive con la antigua; Play Protect bloquea la instalación y cada actualización hasta «Instalar de todas formas».
 
