@@ -2,6 +2,7 @@ package com.trastealabs.tiempo.ui
 
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.trastealabs.tiempo.ui.theme.CristalType
+import com.trastealabs.tiempo.ui.theme.OnScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -137,7 +138,10 @@ private fun CardsPane(
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     // La hoja se acuerda del sitio mientras baja, aunque ya no esté en la lista (al borrar).
     var doomed by remember { mutableStateOf<PlaceCardModel?>(null) }
-    confirm?.let { id -> saved.firstOrNull { it.ref == PlaceRef.Saved(id) } }?.let { doomed = it }
+    // 024: fuera del pintado (antes se escribía mientras se componía).
+    LaunchedEffect(confirm, saved) {
+        confirm?.let { id -> saved.firstOrNull { it.ref == PlaceRef.Saved(id) } }?.let { doomed = it }
+    }
     BackHandler(enabled = editing && confirm == null) { editMode = false }
     val pill = RoundedCornerShape(percent = 50)
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -189,7 +193,7 @@ private fun CardsPane(
             Text(stringResource(R.string.search_place), color = Color.White, style = sceneText(CristalType.bodyLarge))
         }
         if (here != null) {
-            PlaceCard(here, onClick = { onSelect(here.ref) }, modifier = Modifier.padding(top = 10.dp), bands = bands, bare = bare)
+            PlaceCard(here, onClick = if (editing) null else ({ onSelect(here.ref) }), modifier = Modifier.padding(top = 10.dp), bands = bands, bare = bare)
         }
         Text(
             if (saved.isEmpty()) stringResource(R.string.saved_title) else stringResource(R.string.saved_count, saved.size, MAX_SAVED),
@@ -197,6 +201,14 @@ private fun CardsPane(
             style = sceneText(CristalType.titleMedium),
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 2.dp),
         )
+        if (editing) {
+            Text(
+                stringResource(R.string.places_edit_hint),
+                color = OnScreen.Secondary,
+                style = sceneText(CristalType.bodyMedium),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp).testTag("places_edit_hint"),
+            )
+        }
         if (saved.isEmpty()) {
             Row(
                 Modifier

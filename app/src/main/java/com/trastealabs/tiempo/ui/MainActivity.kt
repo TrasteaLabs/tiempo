@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
             val cards = viewModel.placeCards.collectAsStateWithLifecycle().value
             val search = viewModel.search.collectAsStateWithLifecycle().value
             val askState = viewModel.askState.collectAsStateWithLifecycle().value
+            val settings = viewModel.settingsPanel.collectAsStateWithLifecycle().value
             val update = (application as WeatherApp).updater.state.collectAsStateWithLifecycle().value
             val motionSettings = remember { AndroidMotionSettings(this) }
             val skyClock = rememberSkyClock(motionSettings)
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 lastSeenTemp = lastSeenTemp,
                 update = update,
                 onUpdate = ::onUpdate,
+                settings = settings,
             )
         }
         if (!hasLocationPermission()) requestLocationPermission()

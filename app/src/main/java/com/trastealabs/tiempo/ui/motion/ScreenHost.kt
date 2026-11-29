@@ -48,7 +48,7 @@ private const val SCREEN_BACK_SCALE = 0.90f
 private const val PROGRESS_MAX = 1000f
 
 /** Las pantallas de la app: la principal y las dos que entran de lado (011, Cristal §3: el eje X de Material 3). */
-enum class Screen { MAIN, SETTINGS, PLACES }
+enum class Screen { MAIN, SETTINGS, PLACES, TECH, ABOUT }
 
 /**
  * Lo que valen las dos capas para un progreso [p] del paso (0 = solo la principal, 1 = la secundaria entera): la que entra
@@ -118,6 +118,8 @@ private fun Screen.tag() = when (this) {
     Screen.MAIN -> "screen_main"
     Screen.SETTINGS -> "screen_settings"
     Screen.PLACES -> "screen_places"
+    Screen.TECH -> "screen_tech"
+    Screen.ABOUT -> "screen_about"
 }
 
 /**
@@ -141,6 +143,8 @@ fun ScreenHost(
     secondary: @Composable (Screen) -> Unit,
     modifier: Modifier = Modifier,
     onSecondaryActive: (Boolean) -> Unit = {},
+    /** Un host dentro de otro (024: Ajustes → «Datos técnicos») pone delante de sus etiquetas de test este prefijo. */
+    tagPrefix: String = "",
 ) {
     val motion = LocalWindowMotion.current
     val scheme = MaterialTheme.motionScheme
@@ -210,7 +214,7 @@ fun ScreenHost(
         Box(
             Modifier
                 .fillMaxSize()
-                .testTag(Screen.MAIN.tag())
+                .testTag(tagPrefix + Screen.MAIN.tag())
                 .semantics {
                     layerFrame = {
                         val f = axis()
@@ -239,7 +243,7 @@ fun ScreenHost(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .testTag(shown.tag())
+                    .testTag(tagPrefix + shown.tag())
                     .semantics {
                         layerFrame = {
                             LayerFrame(axis().topShiftDp * (1 - gesture.value), axis().topAlpha * backFrame(gesture.value).second, backFrame(gesture.value).first)

@@ -107,6 +107,19 @@ class AiSettingsTest {
         assertEquals(AiStatus(2000, null), settings().status.value)
     }
 
+    // 024: el último intento recuerda con qué proveedor se hizo, para no enseñarlo con otro elegido.
+    @Test fun statusRemembersItsProvider() {
+        val s = settings()
+        assertNull(s.statusProvider.value)
+        s.setProvider(AiProvider.GEMINI)
+        s.setStatus(1000, AiFailure.BAD_KEY)
+        assertEquals(AiProvider.GEMINI, s.statusProvider.value)
+        s.setProvider(AiProvider.CLAUDE)
+        assertEquals(AiProvider.GEMINI, settings().statusProvider.value)
+        s.setStatus(2000, null)
+        assertEquals(AiProvider.CLAUDE, settings().statusProvider.value)
+    }
+
     @Test fun fileNeverHoldsAKey() {
         val s = settings()
         s.setProvider(AiProvider.OPENAI)

@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -105,7 +106,7 @@ class PlacesScreenTest {
         val tops = order.map(::top)
         assertEquals(tops.sorted(), tops)
         rule.onNodeWithText("Donde estoy", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Editar").assertExists()
+        rule.onNodeWithText("Borrar sitios").assertExists()
     }
 
     @Test fun `tocar una postal llama a select con su sitio (H8)`() {
@@ -124,7 +125,7 @@ class PlacesScreenTest {
     @Test fun `sin guardados sale la frase y no sale Editar`() {
         show(listOf(here))
         rule.onNodeWithText("Aún no has guardado ningún sitio", substring = true).assertExists()
-        rule.onNodeWithText("Editar").assertDoesNotExist()
+        rule.onNodeWithText("Borrar sitios").assertDoesNotExist()
     }
 
     @Test fun `postal sin datos, donde estoy sin permiso y datos viejos`() {
@@ -153,12 +154,12 @@ class PlacesScreenTest {
     @Test fun `volver y Editar tienen 48 dp de zona (019)`() {
         show()
         rule.onNode(hasContentDescription("Volver")).assertTouchAtLeast48("volver")
-        rule.onNodeWithText("Editar").assertTouchAtLeast48("Editar")
+        rule.onNodeWithText("Borrar sitios").assertTouchAtLeast48("Editar")
     }
 
     @Test fun `la papelera tiene 48 dp de zona (019)`() {
         show()
-        rule.onNodeWithText("Editar").performClick()
+        rule.onNodeWithText("Borrar sitios").performClick()
         rule.waitForIdle()
         rule.onNode(hasContentDescription("Borrar Madrid")).assertTouchAtLeast48("papelera")
     }
@@ -262,8 +263,8 @@ class PlacesScreenTest {
 
     @Test fun `Editar saca la papelera y borrar sube la hoja con el nombre (H7)`() {
         show()
-        rule.onNodeWithText("Editar").performClick()
-        rule.onNodeWithText("Hecho").assertExists()
+        rule.onNodeWithText("Borrar sitios").performClick()
+        rule.onNodeWithText("Terminar").assertExists()
         // «Donde estoy» no se borra: 5 papeleras, una por guardado.
         rule.onNode(hasContentDescription("Borrar Córdoba")).assertDoesNotExist()
         rule.onNode(hasContentDescription("Borrar Madrid")).performClick()
@@ -283,7 +284,7 @@ class PlacesScreenTest {
 
     @Test fun `atras cierra la hoja de borrar sin borrar y dos toques no abren dos`() {
         show()
-        rule.onNodeWithText("Editar").performClick()
+        rule.onNodeWithText("Borrar sitios").performClick()
         rule.onNode(hasContentDescription("Borrar Madrid")).performClick()
         rule.onNode(hasContentDescription("Borrar Madrid")).performClick()
         rule.waitForIdle()
@@ -321,12 +322,29 @@ class PlacesScreenTest {
         rule.onNodeWithText("Guardados").assertExists()
     }
 
-    @Test fun `en Editar las postales no se abren`() {
+    // 024: en «Borrar sitios» la postal entera no se abre: tocarla pide borrarla, como la papelera, y lo dice una frase.
+    @Test fun `en Borrar sitios tocar la postal pide borrarla y no la abre`() {
         show()
-        rule.onNodeWithText("Editar").performClick()
+        rule.onNodeWithText("Borrar sitios").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("places_edit_hint").assertTextEquals("Toca un sitio guardado para borrarlo.")
+        val card = rule.onNode(hasContentDescription("Sevilla, parcialmente nuboso", substring = true))
+        assertEquals("Borrar Sevilla", card.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         rule.onNodeWithText("Sevilla", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
         assertTrue(selected.isEmpty())
-        rule.onNode(hasContentDescription("Sevilla, parcialmente nuboso", substring = true))
+        rule.onNodeWithTag("delete_sheet").assertExists()
+        rule.onNodeWithTag("delete_keep").assertExists()
+    }
+
+    // 024: con la lista llena, TalkBack no ofrece «Guardar y abrir» en un resultado que no se puede guardar.
+    @Test fun `con la lista llena un resultado dice que no se puede guardar`() {
+        val hit = PlaceHit("Villa Inventada", "Provincia Falsa", "ES", "España", LatLon(38.0, -5.0), 1000, bold = emptyList())
+        var clicks = 0
+        rule.setContent { com.trastealabs.tiempo.ui.theme.WeatherTheme { PlaceResultRow(hit, saved = false, full = true, onClick = { clicks++ }) } }
+        rule.onNode(hasContentDescription("Villa Inventada, Provincia Falsa, España. No se puede guardar: ya tienes 10 sitios"))
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+            .performClick()
+        assertEquals(0, clicks)
     }
 }

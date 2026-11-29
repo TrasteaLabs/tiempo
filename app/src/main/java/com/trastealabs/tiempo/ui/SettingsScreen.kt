@@ -89,17 +89,27 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import com.trastealabs.tiempo.update.UpdateConfig
+import androidx.compose.ui.res.pluralStringResource
+import com.trastealabs.tiempo.domain.shortWhen
+import com.trastealabs.tiempo.ui.motion.Screen
+import com.trastealabs.tiempo.ui.motion.ScreenHost
+import com.trastealabs.tiempo.ui.motion.secondaryContent
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+
+/** Todo lo que pinta Ajustes, también sin previsión (024: Ajustes se abre sin permiso, sin conexión o sin datos). */
+data class SettingsPanel(
+    val usage: ApiUsage = ApiUsage(),
+    val refreshes: List<RefreshLogEntry> = emptyList(),
+    val ai: AiPanel = AiPanel(),
+    val morning: MorningPanel = MorningPanel(),
+    val now: Long = 0,
+)
 
 /**
- * Ajustes (010, Cristal; H11 del 003 y H3): el consumo de Open-Meteo de hoy y del mes sobre la escena desenfocada,
- * los refrescos de «donde estoy» (015 P2, H11) y, al final, «Acerca de». Se calcula con `now` al pintar: pasada la
- * medianoche «hoy» sale 0 aunque no haya salido ninguna petición.
+ * Ajustes (010, Cristal; 024 nuevo) sobre la escena desenfocada: ver [SettingsHome]. «Datos técnicos» (el consumo de
+ * Open-Meteo y los refrescos) y «Acerca de» son pantallas propias que entran de lado desde aquí.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     usage: ApiUsage,
@@ -119,8 +129,56 @@ fun SettingsScreen(
     onUpdate: (UpdateAction) -> Unit = {},
     /** Se ha abierto desde la línea de versión nueva de la principal: baja hasta la sección. */
     focusUpdate: Boolean = false,
+    /** Solo la demo y los tests: empieza en «Datos técnicos» ([Screen.TECH]) o en «Acerca de» ([Screen.ABOUT]). */
+    initialPage: Screen? = null,
 ) {
-    val today = usage.todayCalls(now, zone)
+    // «Datos técnicos» y «Acerca de» (024) entran de lado sobre Ajustes, con su atrás predictivo: un host dentro de este.
+    var page by rememberSaveable { mutableStateOf(initialPage?.takeIf { it == Screen.TECH || it == Screen.ABOUT }) }
+    ScreenHost(
+        target = page ?: Screen.MAIN,
+        onBack = { page = null },
+        tagPrefix = "settings_",
+        main = {
+            SettingsHome(
+                now, onBack, zone, refreshes, ai, onAi, morning, onMorningToggle, onMorningTime, update, onUpdate, focusUpdate,
+                onTech = { page = Screen.TECH },
+                onAbout = { page = Screen.ABOUT },
+            )
+        },
+        secondary = { screen ->
+            Box(Modifier.fillMaxSize().secondaryContent()) {
+                when (screen) {
+                    Screen.TECH -> TechScreen(usage, now, zone, refreshes, onBack = { page = null })
+                    Screen.ABOUT -> AboutScreen(onBack = { page = null })
+                    else -> Unit
+                }
+            }
+        },
+    )
+}
+
+/**
+ * Ajustes (024), de arriba abajo: una versión nueva si la hay, el parte de la mañana, la IA, la versión de la app en una
+ * línea, «Widget y refrescos» en una línea que abre «Datos técnicos» y «Acerca de» en una línea que abre su pantalla.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsHome(
+    now: Long,
+    onBack: () -> Unit,
+    zone: ZoneId,
+    refreshes: List<RefreshLogEntry>,
+    ai: AiPanel,
+    onAi: (AiAction) -> Unit,
+    morning: MorningPanel,
+    onMorningToggle: (Boolean) -> Unit,
+    onMorningTime: (Int) -> Unit,
+    update: UpdateState?,
+    onUpdate: (UpdateAction) -> Unit,
+    focusUpdate: Boolean,
+    onTech: () -> Unit,
+    onAbout: () -> Unit,
+) {
     val updateRequester = remember { BringIntoViewRequester() }
     LaunchedEffect(focusUpdate, update != null) {
         if (focusUpdate && update != null) {
@@ -129,7 +187,6 @@ fun SettingsScreen(
             updateRequester.bringIntoView()
         }
     }
-    val month = usage.monthCalls(now, zone)
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.testTag("settings_screen").nestedScroll(scroll.nestedScrollConnection),
@@ -145,50 +202,167 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 12.dp, end = 12.dp, bottom = 26.dp),
         ) {
-            Column(Modifier.testTag("settings_section")) {
-                Section(stringResource(R.string.usage_title))
-                Figure(
-                    label = stringResource(R.string.usage_today),
-                    calls = today,
-                    detail = stringResource(
-                        R.string.usage_today_detail,
-                        groupedThousands(DAILY_CALL_LIMIT),
-                        usagePercent(today, DAILY_CALL_LIMIT),
-                    ),
-                    fraction = today.toFloat() / DAILY_CALL_LIMIT,
-                )
-                Figure(
-                    label = stringResource(R.string.usage_month),
-                    calls = month,
-                    detail = stringResource(
-                        R.string.usage_month_detail,
-                        groupedThousands(MONTHLY_CALL_LIMIT),
-                        usagePercent(month, MONTHLY_CALL_LIMIT),
-                    ),
-                    fraction = month.toFloat() / MONTHLY_CALL_LIMIT,
-                )
-                Text(
-                    text = stringResource(R.string.usage_note),
-                    color = OnScreen.Secondary,
-                    style = sceneText(CristalType.bodySmall),
-                    modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp),
-                )
-            }
-            Section(stringResource(R.string.ai_title))
-            AiSection(ai, now, zone, onAi)
-            Section(stringResource(R.string.morning_title_section))
-            MorningSection(morning, now, zone, onMorningToggle, onMorningTime)
-            Section(stringResource(R.string.refresh_title))
-            Refreshes(refreshes, now, zone)
-            if (update != null) {
-                Column(Modifier.bringIntoViewRequester(updateRequester)) {
-                    Section(stringResource(R.string.update_title))
-                    UpdateSection(update, now, zone, onUpdate)
+            // Una versión nueva sube arriba del todo, con sus notas y «Bajar e instalar».
+            val fresh = update?.takeIf { it.enabled && it.available != null }
+            val version: @Composable () -> Unit = {
+                if (update != null) {
+                    Column(Modifier.bringIntoViewRequester(updateRequester)) {
+                        Section(stringResource(R.string.update_title))
+                        UpdateSection(update, now, zone, onUpdate)
+                    }
                 }
             }
+            if (fresh != null) version()
+            Section(stringResource(R.string.morning_title_section))
+            MorningSection(morning, now, zone, onMorningToggle, onMorningTime)
+            Section(stringResource(R.string.ai_title))
+            AiSection(ai, now, zone, onAi)
+            if (fresh == null) version()
+            Section(stringResource(R.string.settings_widget_title))
+            RefreshLine(refreshes, now, zone, onTech)
             Section(stringResource(R.string.about_title))
-            About()
+            AboutLine(onAbout)
         }
+    }
+}
+
+/** «Último refresco 10:15 · bien · peor hueco 41 min» y «Ver detalles ›», que abre «Datos técnicos» (024). */
+@Composable
+private fun RefreshLine(refreshes: List<RefreshLogEntry>, now: Long, zone: ZoneId, onOpen: () -> Unit) {
+    val summary = remember(refreshes, now) { refreshSummary(refreshes, now) }
+    val last = summary.last
+    val line = if (last == null) {
+        stringResource(R.string.refresh_empty)
+    } else {
+        val base = stringResource(R.string.refresh_line, shortWhen(last.at, now, zone), outcomeText(last.outcome).lowercase())
+        summary.worstGapSeconds?.let { stringResource(R.string.refresh_line_gap, base, gapText(it)) } ?: base
+    }
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag("refresh_line_card")
+            .translucent(shape)
+            .clip(shape)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.refresh_details_open), onClick = onOpen)
+            .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
+    ) {
+        Text(line, color = Color.White, style = sceneText(CristalType.bodyLarge.merge(Tabular)), modifier = Modifier.testTag("refresh_line"))
+        Row(Modifier.padding(top = 6.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.refresh_details),
+                color = OnScreen.Secondary,
+                style = sceneText(CristalType.labelLarge),
+                modifier = Modifier.weight(1f),
+            )
+            TapHint()
+        }
+    }
+}
+
+/** «Tiempo 1.1.0 ›»: abre «Acerca de» (024). La versión, con su número de compilación, sale allí. */
+@Composable
+private fun AboutLine(onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val icon = remember(context) { launcherIcon(context) }
+    val shape = RoundedCornerShape(28.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .testTag("about_line")
+            .translucent(shape)
+            .clip(shape)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.about_open), onClick = onOpen)
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(36.dp).clip(RoundedCornerShape(30)))
+        Text(
+            stringResource(R.string.about_line, stringResource(R.string.app_name), BuildConfig.VERSION_NAME),
+            color = Color.White,
+            style = sceneText(CristalType.titleMedium.merge(Tabular)),
+            modifier = Modifier.weight(1f),
+        )
+        TapHint()
+    }
+}
+
+/** Una pantalla que entra de lado sobre Ajustes (024): su barra de cristal y el contenido con desplazamiento. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SubScreen(title: String, tag: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.testTag(tag).nestedScroll(scroll.nestedScrollConnection),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { GlassTopBar(title = title, onBack = onBack, scrollBehavior = scroll) },
+    ) { inner ->
+        Column(
+            Modifier
+                .padding(inner)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, bottom = 26.dp),
+        ) { content() }
+    }
+}
+
+/**
+ * «Datos técnicos» (024): el consumo de Open-Meteo de hoy y del mes, en dos líneas (sin la cifra grande de antes), y los
+ * refrescos de las últimas 24 h con lo de AEMET. Se calcula con `now` al pintar: pasada la medianoche «hoy» sale 0.
+ */
+@Composable
+private fun TechScreen(usage: ApiUsage, now: Long, zone: ZoneId, refreshes: List<RefreshLogEntry>, onBack: () -> Unit) {
+    SubScreen(stringResource(R.string.settings_tech), "tech_screen", onBack) {
+        val today = usage.todayCalls(now, zone)
+        val month = usage.monthCalls(now, zone)
+        Section(stringResource(R.string.usage_title))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .testTag("settings_section")
+                .translucent(RoundedCornerShape(28.dp))
+                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 14.dp),
+        ) {
+            Figure(
+                label = stringResource(R.string.usage_today),
+                calls = today,
+                detail = stringResource(
+                    R.string.usage_today_detail,
+                    groupedThousands(DAILY_CALL_LIMIT),
+                    usagePercent(today, DAILY_CALL_LIMIT),
+                ),
+                fraction = today.toFloat() / DAILY_CALL_LIMIT,
+            )
+            Figure(
+                label = stringResource(R.string.usage_month),
+                calls = month,
+                detail = stringResource(
+                    R.string.usage_month_detail,
+                    groupedThousands(MONTHLY_CALL_LIMIT),
+                    usagePercent(month, MONTHLY_CALL_LIMIT),
+                ),
+                fraction = month.toFloat() / MONTHLY_CALL_LIMIT,
+            )
+            Text(
+                text = stringResource(R.string.usage_note),
+                color = OnScreen.Secondary,
+                style = sceneText(CristalType.bodySmall),
+                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp),
+            )
+        }
+        Section(stringResource(R.string.refresh_title))
+        Refreshes(refreshes, now, zone)
+    }
+}
+
+/** «Acerca de» en su pantalla (024): atribuciones, enlaces, licencias y sello; la versión sale una sola vez, aquí. */
+@Composable
+private fun AboutScreen(onBack: () -> Unit) {
+    SubScreen(stringResource(R.string.about_title), "about_screen", onBack) {
+        Box(Modifier.padding(top = 12.dp)) { About() }
     }
 }
 
@@ -202,30 +376,22 @@ private fun Section(text: String) {
     )
 }
 
-/** Una cifra sobre la escena: el nombre, la cifra grande con «llamadas» al 50 %, «de 10.000 · 2 % · …» y la barra. */
+/**
+ * Una cifra del consumo (024: dos líneas, sin la cifra de 64 sp): «Hoy · 123 llamadas» y debajo «de 10.000 · 1 % · …»,
+ * con la barra.
+ */
 @Composable
 private fun Figure(label: String, calls: Long, detail: String, fraction: Float) {
     Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 14.dp).fillMaxWidth()) {
-        Text(label, color = OnScreen.Text, style = sceneText(CristalType.titleSmall))
-        val unit = stringResource(R.string.usage_unit)
-        // Una sola línea siempre (017 H2): si la cifra con su «llamadas» no cabe, todo encoge un poco hasta que cabe.
-        var shrink by remember(calls) { mutableFloatStateOf(1f) }
-        val base = AppFigures.usageFigure.merge(Tabular)
-        Text(
-            text = buildAnnotatedString {
-                append(groupedThousands(calls))
-                withStyle(SpanStyle(fontSize = 32.sp * shrink, fontWeight = FontWeight.Normal, color = OnScreen.Tertiary)) {
-                    append(" ")
-                    append(unit)
-                }
-            },
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false,
-            onTextLayout = { if (it.hasVisualOverflow && shrink > 0.5f) shrink *= 0.92f },
-            style = sceneText(base.copy(fontSize = base.fontSize * shrink, lineHeight = base.lineHeight * shrink)),
-        )
-        Text(detail, color = OnScreen.Secondary, style = sceneText(CristalType.bodyMedium.merge(Tabular)))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(label, color = OnScreen.Text, style = sceneText(CristalType.titleSmall), modifier = Modifier.weight(1f))
+            Text(
+                pluralStringResource(R.plurals.usage_calls, calls.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), groupedThousands(calls)),
+                color = Color.White,
+                style = sceneText(CristalType.titleLarge.merge(Tabular)),
+            )
+        }
+        Text(detail, color = OnScreen.Secondary, style = sceneText(CristalType.bodyMedium.merge(Tabular)), modifier = Modifier.padding(top = 2.dp))
         UsageBar(fraction)
     }
 }
@@ -326,20 +492,18 @@ private fun RefreshRow(entry: RefreshLogEntry, now: Long, zone: ZoneId) {
     }
 }
 
-private val HOUR_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-private val DATE_HOUR_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM HH:mm", Locale.ROOT)
+/** La hora local del refresco: «10:15», «ayer 23:50» o, si es más vieja, «8/6 12:00» (024: `shortWhen`, como el resto). */
+private fun refreshTime(at: Long, now: Long, zone: ZoneId): String = shortWhen(at, now, zone)
 
-/** La hora local del refresco: «10:15», «ayer 23:50» o, si es más vieja, «08/06 12:00». */
+/** «Bien», «Sin conexión» o «Sin ubicación». */
 @Composable
-private fun refreshTime(at: Long, now: Long, zone: ZoneId): String {
-    val time = Instant.ofEpochSecond(at).atZone(zone)
-    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    return when (time.toLocalDate()) {
-        today -> HOUR_FORMAT.format(time)
-        today.minusDays(1) -> stringResource(R.string.refresh_yesterday, HOUR_FORMAT.format(time))
-        else -> DATE_HOUR_FORMAT.format(time)
-    }
-}
+private fun outcomeText(outcome: RefreshOutcome): String = stringResource(
+    when (outcome) {
+        RefreshOutcome.OK -> R.string.refresh_ok
+        RefreshOutcome.OFFLINE -> R.string.refresh_offline
+        RefreshOutcome.NO_LOCATION -> R.string.refresh_no_location
+    },
+)
 
 /**
  * «Segundo plano · Bien»: quién lo pidió y cómo acabó. Una línea de aviso de la mañana (018 P2) dice, en cambio,
@@ -360,14 +524,7 @@ private fun refreshWhat(entry: RefreshLogEntry, zone: ZoneId): String {
             RefreshOrigin.MORNING -> R.string.refresh_origin_morning
         },
     )
-    val outcome = stringResource(
-        when (entry.outcome) {
-            RefreshOutcome.OK -> R.string.refresh_ok
-            RefreshOutcome.OFFLINE -> R.string.refresh_offline
-            RefreshOutcome.NO_LOCATION -> R.string.refresh_no_location
-        },
-    )
-    return "$origin · $outcome"
+    return "$origin · ${outcomeText(entry.outcome)}"
 }
 
 /** Lo de AEMET en ese refresco; null si no aplica (sin conexión, sin ubicación o fuera de España). */

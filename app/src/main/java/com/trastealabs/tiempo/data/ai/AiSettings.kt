@@ -93,9 +93,15 @@ class AiSettings(
         },
     )
 
+    /** 024: con qué proveedor fue el último intento; null si es de antes de guardarlo (no se sabe). */
+    private val statusProviderState = MutableStateFlow(
+        runCatching { AiProvider.valueOf(prefs.getString(STATUS_PROVIDER, null).orEmpty()) }.getOrNull(),
+    )
+
     val provider: StateFlow<AiProvider> = providerState.asStateFlow()
     val usage: StateFlow<AiUsage> = usageState.asStateFlow()
     val status: StateFlow<AiStatus?> = statusState.asStateFlow()
+    val statusProvider: StateFlow<AiProvider?> = statusProviderState.asStateFlow()
 
     fun setProvider(p: AiProvider) {
         prefs.edit { putString(PROVIDER, p.name) }
@@ -138,11 +144,14 @@ class AiSettings(
     /** El resultado del último intento: `failure == null` es que salió bien. */
     @Synchronized
     fun setStatus(at: Long, failure: AiFailure?) {
+        val by = providerState.value
         prefs.edit {
             putLong(STATUS_AT, at)
             if (failure == null) remove(STATUS_FAILURE) else putString(STATUS_FAILURE, failure.name)
+            putString(STATUS_PROVIDER, by.name)
         }
         statusState.value = AiStatus(at, failure)
+        statusProviderState.value = by
     }
 
     private companion object {
@@ -157,5 +166,6 @@ class AiSettings(
         const val MONTH_OUT = "usage_month_out"
         const val STATUS_AT = "status_at"
         const val STATUS_FAILURE = "status_failure"
+        const val STATUS_PROVIDER = "status_provider"
     }
 }

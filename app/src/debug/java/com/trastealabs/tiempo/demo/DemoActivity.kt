@@ -22,6 +22,7 @@ import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.normalizeQuery
 import com.trastealabs.tiempo.domain.placeCard
 import com.trastealabs.tiempo.ui.AiPanel
+import com.trastealabs.tiempo.ui.motion.Screen
 import com.trastealabs.tiempo.ui.AskEntry
 import com.trastealabs.tiempo.ui.AskState
 import com.trastealabs.tiempo.ui.BatteryDialog
@@ -219,6 +220,12 @@ class DemoActivity : ComponentActivity() {
                 initialQuery = initialQuery,
                 initialSettings = intent.getStringExtra("screen") == "settings",
                 initialUpdateFocus = intent.getStringExtra("screen") == "update",
+                // 024: `--es screen tech|about` abre Ajustes dentro de «Datos técnicos» o de «Acerca de».
+                initialSettingsPage = when (intent.getStringExtra("screen")) {
+                    "tech" -> Screen.TECH
+                    "about" -> Screen.ABOUT
+                    else -> null
+                },
                 update = updateUi,
                 onUpdate = { action ->
                     val u = updateUi

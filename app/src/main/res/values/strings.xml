@@ -104,7 +104,20 @@
     <string name="usage_month">Este mes</string>
     <string name="usage_today_detail">de %1$s · %2$s · vuelve a 0 a medianoche</string>
     <string name="usage_month_detail">de %1$s · %2$s · vuelve a 0 el día 1</string>
-    <string name="usage_unit">llamadas</string>
+    <plurals name="usage_calls">
+        <item quantity="one">%1$s llamada</item>
+        <item quantity="other">%1$s llamadas</item>
+    </plurals>
+    <!-- 024: Ajustes nuevo, con «Datos técnicos» y «Acerca de» en pantallas propias. -->
+    <string name="settings_tech">Datos técnicos</string>
+    <string name="settings_widget_title">Widget y refrescos</string>
+    <string name="refresh_line">Último refresco %1$s · %2$s</string>
+    <string name="refresh_line_gap">%1$s · peor hueco %2$s</string>
+    <string name="refresh_details">Ver detalles</string>
+    <string name="refresh_details_open">Abre los datos técnicos</string>
+    <string name="about_line">%1$s %2$s</string>
+    <string name="about_open">Abre Acerca de</string>
+    <string name="keep_as_is">Dejar como está</string>
     <string name="about_title">Acerca de</string>
     <string name="about_version">Versión %1$s (%2$d)</string>
     <string name="about_moon">Luna: NASA</string>
@@ -128,15 +141,14 @@
     <string name="update_installed">Instalada: %1$s (%2$d)</string>
     <string name="update_dev">Esta es la versión de desarrollo: no busca versiones nuevas ni se actualiza sola.</string>
     <string name="update_never">Aún no se ha comprobado. Se mira al abrir la app, como mucho una vez al día.</string>
-    <string name="update_up_to_date">Está al día</string>
     <string name="update_checked_at">Comprobado %1$s</string>
-    <string name="update_today_at">hoy a las %1$s</string>
-    <string name="update_yesterday_at">ayer a las %1$s</string>
-    <string name="update_on_day">el %1$s</string>
-    <string name="update_failed">No se ha podido comprobar</string>
+    <string name="update_line_current">Al día · %1$s</string>
+    <string name="update_line_never">Sin comprobar · %1$s</string>
+    <string name="update_line_failed">No se ha podido comprobar · %1$s</string>
+    <string name="update_line_dev">Versión de desarrollo · %1$s</string>
+    <string name="update_checking_short">Buscando…</string>
     <string name="update_failed_hint">Último intento %1$s. Se vuelve a mirar mañana al abrir la app, o ahora con «Buscar ahora».</string>
     <string name="update_check_now">Buscar ahora</string>
-    <string name="update_checking">Buscando una versión nueva</string>
     <string name="update_available">Hay una versión nueva: %1$s</string>
     <string name="update_available_beta">Hay una beta nueva: %1$s</string>
     <string name="update_notes_link">Ver las novedades en GitHub</string>
@@ -175,14 +187,31 @@
     <string name="ai_testing">Probando…</string>
     <string name="ai_test_ok">Funciona. Parte de prueba: %1$s</string>
     <string name="ai_usage_title">Gasto</string>
-    <string name="ai_usage_today">Hoy: %1$s llamadas · %2$s</string>
+    <string name="ai_usage_today">Hoy: %1$s · %2$s</string>
+    <plurals name="ai_calls">
+        <item quantity="one">%1$s llamada</item>
+        <item quantity="other">%1$s llamadas</item>
+    </plurals>
+    <!-- 024: la IA compacta. -->
+    <string name="ai_status_ok">%1$s · …%2$s · funciona</string>
+    <string name="ai_status_failed">%1$s · …%2$s · no funciona</string>
+    <string name="ai_status_untested">%1$s · …%2$s</string>
+    <string name="ai_status_none">Sin clave</string>
+    <string name="ai_privacy_short">A la IA van cifras y horas, nunca dónde estás.</string>
+    <string name="ai_more">Más</string>
+    <string name="ai_less">Menos</string>
+    <string name="ai_configure">Configurar</string>
+    <string name="ai_configure_done">Cerrar</string>
+    <string name="ai_pending_provider">Sin clave de %1$s: sigue %2$s hasta que pegues una.</string>
+    <string name="ai_clear_title">¿Borrar la clave de %1$s?</string>
+    <string name="ai_clear_body">La IA deja de escribir el parte hasta que pegues otra. Tiempo sigue con sus reglas.</string>
     <plurals name="ai_usage_asks">
         <item quantity="one">%1$d pregunta de %2$d</item>
         <item quantity="other">%1$d preguntas de %2$d</item>
     </plurals>
-    <string name="ai_usage_month">Este mes: %1$s llamadas · %2$s tokens</string>
-    <string name="ai_last_ok">Último intento a las %1$s: bien</string>
-    <string name="ai_last_failed">Último intento a las %1$s: %2$s</string>
+    <string name="ai_usage_month">Este mes: %1$s · %2$s tokens</string>
+    <string name="ai_last_ok">Último intento %1$s: bien</string>
+    <string name="ai_last_failed">Último intento %1$s: %2$s</string>
     <string name="ai_failure_no_key">No hay clave guardada para este proveedor, o el móvil no pudo guardarla.</string>
     <string name="ai_failure_bad_key">La clave no es válida. Revísala o pega otra.</string>
     <string name="ai_failure_no_credit">La cuenta del proveedor se ha quedado sin saldo.</string>
@@ -225,12 +254,11 @@
     <string name="morning_switch_hint">El parte de hoy de donde estés, con la mínima, la máxima y los avisos</string>
     <string name="morning_time">Hora</string>
     <string name="morning_time_off">Enciende el parte para elegirla</string>
-    <string name="morning_last">Última: %1$s a las %2$s, %3$s</string>
+    <string name="morning_last">Última: %1$s, %2$s</string>
     <string name="morning_last_ai">con IA</string>
     <string name="morning_last_rules">con reglas</string>
-    <string name="morning_today">hoy</string>
-    <string name="morning_yesterday">ayer</string>
-    <string name="morning_denied">Sin permiso para avisarte. Dalo en los ajustes del móvil: Aplicaciones → Tiempo → Notificaciones.</string>
+    <string name="morning_denied">Sin permiso para avisarte. Dalo en los ajustes de notificaciones de Tiempo y vuelve aquí.</string>
+    <string name="morning_open_settings">Abrir ajustes de notificaciones</string>
     <string name="morning_time_cancel">Dejar como está</string>
     <string name="morning_time_ok">Poner hora</string>
     <string name="morning_channel">Parte de la mañana</string>
@@ -247,7 +275,6 @@
     <string name="refresh_empty">Aún no hay refrescos registrados</string>
     <string name="refresh_list">Últimas 24 h</string>
     <string name="refresh_none_24h">Ningún refresco en las últimas 24 h</string>
-    <string name="refresh_yesterday">ayer %1$s</string>
     <string name="refresh_origin_worker">Segundo plano</string>
     <string name="refresh_origin_alarm">Alarma de respaldo</string>
     <string name="refresh_origin_app">Al abrir</string>
@@ -316,8 +343,9 @@
     <string name="place_button_plain">%1$s. Cambiar de sitio</string>
     <string name="local_time_suffix">%1$s, hora de allí</string>
     <string name="places">Sitios</string>
-    <string name="places_edit">Editar</string>
-    <string name="places_done">Hecho</string>
+    <string name="places_edit">Borrar sitios</string>
+    <string name="places_done">Terminar</string>
+    <string name="places_edit_hint">Toca un sitio guardado para borrarlo.</string>
     <string name="search_place">Buscar un sitio</string>
     <string name="saved_title">Guardados</string>
     <string name="saved_count">Guardados · %1$d de %2$d</string>
@@ -338,7 +366,8 @@
     <string name="search_none_body">Prueba con otra forma del nombre. Los barrios no están en la lista.</string>
     <string name="search_spain">En España</string>
     <string name="search_world">En el resto del mundo</string>
-    <string name="search_full">Ya tienes 10 sitios guardados, el máximo. Para guardar otro, borra uno.</string>
+    <string name="search_full">Ya tienes %1$d sitios guardados, el máximo. Para guardar otro, borra uno.</string>
+    <string name="search_full_row">%1$s. No se puede guardar: ya tienes %2$d sitios</string>
     <string name="search_saved">Guardado</string>
     <string name="search_save_open">Guardar y abrir %1$s</string>
     <string name="search_open_saved">Abrir %1$s. Ya guardado</string>

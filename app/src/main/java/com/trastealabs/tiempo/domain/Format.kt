@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.domain
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -49,4 +50,37 @@ fun dateTimeLabel(fetchedAt: Long, zone: ZoneId): String =
     longDate.format(Instant.ofEpochSecond(fetchedAt).atZone(zone)).replaceFirstChar { it.uppercase() }
 
 /** "15:10" en la zona del sitio (postales y edad del dato, 006). */
-internal fun clockAt(epochSeconds: Long, zone: ZoneId): String = clock(epochSeconds, zone)
+fun clockAt(epochSeconds: Long, zone: ZoneId): String = clock(epochSeconds, zone)
+
+/** «07:30»: la hora de 24 h con dos cifras siempre (024: una sola forma en toda la app). */
+fun clockOf(minuteOfDay: Int): String = "%02d:%02d".format(Locale.ROOT, minuteOfDay / 60, minuteOfDay % 60)
+
+/** «8/6»: el día y el mes cortos, sin ceros delante (024: una sola forma en toda la app). */
+fun shortDate(date: LocalDate): String = "${date.dayOfMonth}/${date.monthValue}"
+
+/**
+ * Cuándo pasó algo, dicho igual en toda la app (024): «hoy a las 10:15», «ayer a las 22:40» o «el 24/11 a las 09:00».
+ * Lo de otro día que no sea ayer lleva también la hora: sin ella «Último intento el 24/11» no dice si fue de mañana.
+ */
+fun whenText(at: Long, now: Long, zone: ZoneId): String {
+    val time = Instant.ofEpochSecond(at).atZone(zone)
+    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+    val clock = hhmm.format(time)
+    return when (time.toLocalDate()) {
+        today -> "hoy a las $clock"
+        today.minusDays(1) -> "ayer a las $clock"
+        else -> "el ${shortDate(time.toLocalDate())} a las $clock"
+    }
+}
+
+/** La forma corta de [whenText] para las filas de una lista: «10:15», «ayer 22:40» o «24/11 09:00». */
+fun shortWhen(at: Long, now: Long, zone: ZoneId): String {
+    val time = Instant.ofEpochSecond(at).atZone(zone)
+    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+    val clock = hhmm.format(time)
+    return when (time.toLocalDate()) {
+        today -> clock
+        today.minusDays(1) -> "ayer $clock"
+        else -> "${shortDate(time.toLocalDate())} $clock"
+    }
+}

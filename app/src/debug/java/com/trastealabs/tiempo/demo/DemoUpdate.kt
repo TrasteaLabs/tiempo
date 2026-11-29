@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.demo
 
+import com.trastealabs.tiempo.BuildConfig
 import com.trastealabs.tiempo.update.ApkProblem
 import com.trastealabs.tiempo.update.AppRelease
 import com.trastealabs.tiempo.update.CheckFailure
@@ -19,23 +20,24 @@ val demoUpdateKinds = listOf(
 
 fun demoUpdate(kind: String?, now: Long): UpdateState? {
     if (kind == null || kind !in demoUpdateKinds) return null
+    // 024: la instalada es la de esta compilación (la misma que dice «Acerca de»), y la nueva, una inventada por encima.
     val release = AppRelease(
-        versionName = if (kind == "beta") "1.2.0" else "1.1.0",
-        versionCode = if (kind == "beta") 530 else 512,
-        tag = if (kind == "beta") "v1.2.0-beta.1" else "v1.1.0",
+        versionName = if (kind == "beta") "1.3.0" else "1.2.0",
+        versionCode = if (kind == "beta") 630 else 612,
+        tag = if (kind == "beta") "v1.3.0-beta.1" else "v1.2.0",
         notes = "## Novedades\n- La ventana del día enseña la lluvia hora a hora.\n- **Arreglado:** el widget ya no se queda en blanco al girar.\n- Textos más claros en Ajustes.",
         prerelease = kind == "beta",
-        apkName = "tiempo-1.1.0-512.apk",
-        apkUrl = "https://github.com/trastealabs/tiempo/releases/download/v1.1.0/tiempo-1.1.0-512.apk",
+        apkName = "tiempo-1.2.0-612.apk",
+        apkUrl = "https://github.com/trastealabs/tiempo/releases/download/v1.2.0/tiempo-1.2.0-612.apk",
         apkSize = 9_412_608,
         sha256 = "0".repeat(64),
-        pageUrl = "https://github.com/trastealabs/tiempo/releases/tag/v1.1.0",
+        pageUrl = "https://github.com/trastealabs/tiempo/releases/tag/v1.2.0",
     )
-    val apk = File("/demo/tiempo-1.1.0-512.apk")
+    val apk = File("/demo/tiempo-1.2.0-612.apk")
     val base = UpdateState(
         enabled = kind != "dev",
-        installedName = "1.0.0",
-        installedCode = 500,
+        installedName = BuildConfig.VERSION_NAME,
+        installedCode = BuildConfig.VERSION_CODE,
         beta = kind == "beta",
         checking = false,
         lastCheck = now - 2 * 3600,

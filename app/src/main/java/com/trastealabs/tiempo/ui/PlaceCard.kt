@@ -85,7 +85,8 @@ private val TextStartEditing = 66.dp
 @Composable
 fun PlaceCard(
     card: PlaceCardModel,
-    onClick: () -> Unit,
+    /** Null: la postal no se toca (024: la de «donde estoy» mientras se borran sitios). */
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null,
     bands: PhotoBands,
@@ -116,6 +117,7 @@ fun PlaceCard(
         }.joinToString(", ")
     }
     val openLabel = stringResource(R.string.card_open, name)
+    val deleteLabel = stringResource(R.string.delete_place, name)
     val height = if (here) HerePostalHeight else PostalHeight
     val editing = onDelete != null
     // El texto se aparta en su capa (011, H9): la caja ya está en su sitio final y solo se mueve el dibujo, sin volver a medir
@@ -139,8 +141,17 @@ fun PlaceCard(
             .clip(CardShape)
             .then(if (photo != null) Modifier.photoBand(photo, here, bands) else Modifier)
             .then(border)
-            // Una sola frase para TalkBack; en «Editar», sin acción (no se abre).
-            .then(if (!editing) Modifier.clickable(interactionSource = press, role = Role.Button, onClickLabel = openLabel, onClick = onClick) else Modifier)
+            // Una sola frase para TalkBack. 024: borrando sitios, tocar la postal entera hace lo mismo que la papelera (abre
+            // la hoja de borrar), y la de «donde estoy» no hace nada.
+            .then(
+                when {
+                    onDelete != null ->
+                        Modifier.clickable(interactionSource = press, role = Role.Button, onClickLabel = deleteLabel, onClick = onDelete)
+                    onClick != null ->
+                        Modifier.clickable(interactionSource = press, role = Role.Button, onClickLabel = openLabel, onClick = onClick)
+                    else -> Modifier
+                },
+            )
             .semantics(mergeDescendants = true) { contentDescription = said },
     ) {
         // Sobre la foto el velo ya da la lectura: sin la sombra de la escena.

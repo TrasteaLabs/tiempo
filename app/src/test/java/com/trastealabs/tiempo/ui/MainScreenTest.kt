@@ -1090,10 +1090,19 @@ class MainScreenTest {
         rule.waitForIdle()
     }
 
-    @Test fun `la pildora Ajustes abre el consumo de Open-Meteo y nada mas (H11)`() {
+    /** 024: el consumo está en «Datos técnicos», que se abre desde «Widget y refrescos». */
+    private fun openTech() {
+        rule.onNodeWithTag("refresh_line_card").performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun `la pildora Ajustes abre Ajustes y Widget y refrescos el consumo de Open-Meteo (H11, 024)`() {
         show(withUsage())
         openSettings()
         rule.onNodeWithTag("settings_screen").assertIsDisplayed()
+        rule.onAllNodesWithText("Consumo de Open-Meteo", ignoreCase = true).assertCountEquals(0)
+        openTech()
+        rule.onNodeWithTag("tech_screen").assertIsDisplayed()
         rule.onNodeWithText("Consumo de Open-Meteo", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText("Hoy", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText("214 llamadas").assertIsDisplayed()
@@ -1102,14 +1111,47 @@ class MainScreenTest {
         rule.onNodeWithText("1.046 llamadas").assertIsDisplayed()
         rule.onNodeWithText("de 300.000 · 0,3 % · vuelve a 0 el día 1").assertIsDisplayed()
         rule.onNodeWithText("Estimación de esta app", substring = true).performScrollTo().assertIsDisplayed()
-        // Una sola sección: ni la previsión ni otros ajustes.
+        // Una sola tarjeta de consumo, y la previsión fuera.
         rule.onNodeWithTag("main_scroll").assertDoesNotExist()
         rule.onAllNodesWithTag("settings_section").assertCountEquals(1)
+    }
+
+    // 024: atrás desde «Datos técnicos» vuelve a Ajustes; otro atrás, a la principal.
+    @Test fun `atras desde Datos tecnicos vuelve a Ajustes y otro atras a la principal`() {
+        lateinit var back: OnBackPressedDispatcher
+        rule.setContent {
+            back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            MainScreen(withUsage(), {}, {}, {}, phoneZone = TestData.zone)
+        }
+        openSettings()
+        openTech()
+        rule.onNodeWithTag("tech_screen").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("tech_screen").assertCountEquals(0)
+        rule.onNodeWithTag("settings_screen").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("settings_screen").assertDoesNotExist()
+        rule.onNodeWithTag("main_scroll").assertExists()
+    }
+
+    // 024: sin datos (sin permiso, buscando, sin red) también se llega a Ajustes, con el panel que le pasa la app.
+    @Test fun `sin permiso tambien se abre Ajustes desde el mensaje`() {
+        val panel = SettingsPanel(usage = withUsage().usage, now = now)
+        rule.setContent { MainScreen(UiState.NeedsPermission, {}, {}, {}, phoneZone = TestData.zone, settings = panel) }
+        rule.onNodeWithTag("message_settings").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("settings_screen").assertIsDisplayed()
+        rule.onNodeWithText("Parte de la mañana").assertExists()
+        openTech()
+        rule.onNodeWithText("214 llamadas").assertExists()
     }
 
     @Test fun `tras reinstalar Ajustes sale con 0 de 10_000 y 0 de 300_000`() {
         show(content())
         openSettings()
+        openTech()
         rule.onAllNodesWithText("0 llamadas").assertCountEquals(2)
         rule.onNodeWithText("de 10.000 · 0 % · vuelve a 0 a medianoche").assertIsDisplayed()
     }

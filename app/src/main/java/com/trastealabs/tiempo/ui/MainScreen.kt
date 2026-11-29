@@ -160,6 +160,10 @@ fun MainScreen(
     onUpdate: (UpdateAction) -> Unit = {},
     /** Solo la demo: empieza en Ajustes, en «Versión de la app». */
     initialUpdateFocus: Boolean = false,
+    /** Lo de Ajustes, también sin previsión (024); null: lo que lleve el estado con datos. */
+    settings: SettingsPanel? = null,
+    /** Solo la demo: empieza en Ajustes, dentro de «Datos técnicos» o de «Acerca de». */
+    initialSettingsPage: Screen? = null,
 ) {
     val content = state as? UiState.Content
     // La foto del cielo (009): sin datos todavía, la de nubes, quieta (nunca un fondo liso).
@@ -178,10 +182,13 @@ fun MainScreen(
     val scroll = rememberScrollState()
     // Ajustes es otra «pantalla» dentro de esta, con la misma escena detrás (H11); volver la cierra. Las banderas
     // siguen siendo la verdad (se guardan); el host (011) anima hacia ellas y lleva el «atrás».
-    var settingsOpen by rememberSaveable { mutableStateOf(initialSettings || initialUpdateFocus) }
+    var settingsOpen by rememberSaveable { mutableStateOf(initialSettings || initialUpdateFocus || initialSettingsPage != null) }
     // Abierto desde la línea de versión nueva (021): Ajustes baja hasta «Versión de la app».
     var focusUpdate by rememberSaveable { mutableStateOf(initialUpdateFocus) }
-    val showSettings = settingsOpen && state is UiState.Content
+    // 024: Ajustes se abre en cualquier estado (sin permiso, sin conexión, sin datos) con lo que da el ViewModel; sin él
+    // (tests de antes), con lo que lleva la previsión.
+    val settingsData = settings ?: content?.let { SettingsPanel(it.usage, it.refreshes, it.ai, it.morning, it.now) }
+    val showSettings = settingsOpen && settingsData != null
     // La pantalla Sitios (006), también otra «pantalla» dentro de esta; se abre desde cualquier estado.
     var placesOpen by rememberSaveable { mutableStateOf(initialPlaces || initialQuery != null) }
     val showPlaces = placesOpen && !showSettings
@@ -293,7 +300,7 @@ fun MainScreen(
                 SecondaryBackdrop(photo) {
                     Box(modifier = modifier.fillMaxSize().secondaryContent().safeDrawingPadding()) {
                         when (screen) {
-                            Screen.SETTINGS -> (state as? UiState.Content)?.let {
+                            Screen.SETTINGS -> settingsData?.let {
                                 SettingsScreen(
                                     it.usage, it.now, onBack = {
                                         settingsOpen = false
@@ -303,6 +310,7 @@ fun MainScreen(
                                     ai = it.ai, onAi = onAi,
                                     morning = it.morning, onMorningToggle = onMorningToggle, onMorningTime = onMorningTime,
                                     update = update, onUpdate = onUpdate, focusUpdate = focusUpdate,
+                                    initialPage = initialSettingsPage,
                                 )
                             }
                             Screen.PLACES -> PlacesScreen(
@@ -323,7 +331,7 @@ fun MainScreen(
                                 initialQuery = initialQuery,
                                 bare = bare,
                             )
-                            Screen.MAIN -> Unit
+                            else -> Unit
                         }
                     }
                 }
@@ -411,10 +419,10 @@ private fun MainState(
     val here = stringResource(R.string.place_here)
     when (state) {
         UiState.Loading -> LoadingSkeleton()
-        is UiState.SavedDownloading -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces) {
+        is UiState.SavedDownloading -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces, onOpenSettings) {
             MainSkeleton(stringResource(R.string.saved_downloading, state.place.name), withPlace = false)
         }
-        is UiState.SavedNoData -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces) {
+        is UiState.SavedNoData -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces, onOpenSettings) {
             MessageScreen(
                 icon = R.drawable.ic_wx_cloud_off,
                 title = stringResource(R.string.saved_no_data_title, state.place.name),
@@ -424,7 +432,7 @@ private fun MainState(
             )
         }
         UiState.Searching -> MainSkeleton(stringResource(R.string.searching_place))
-        UiState.NeedsPermission -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces) {
+        UiState.NeedsPermission -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces, onOpenSettings) {
             MessageScreen(
                 icon = R.drawable.ic_wx_location,
                 title = stringResource(R.string.permission_title),
@@ -433,7 +441,7 @@ private fun MainState(
                 onButton = onRequestPermission,
             )
         }
-        UiState.NoConnection -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces) {
+        UiState.NoConnection -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces, onOpenSettings) {
             MessageScreen(
                 icon = R.drawable.ic_wx_cloud_off,
                 title = stringResource(R.string.offline_title),
@@ -442,7 +450,7 @@ private fun MainState(
                 onButton = onRetry,
             )
         }
-        UiState.NoLocation -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces) {
+        UiState.NoLocation -> WithPlaceButton(here, PlaceKind.PLAIN, onOpenPlaces, onOpenSettings) {
             MessageScreen(
                 icon = R.drawable.ic_wx_location,
                 title = stringResource(R.string.no_location_title),
@@ -459,12 +467,16 @@ private fun MainState(
     }
 }
 
-/** Un mensaje con el nombre que se toca arriba, donde va en la cabecera (diseño B). */
+/**
+ * Un mensaje con el nombre que se toca arriba, donde va en la cabecera (diseño B), y «Ajustes» abajo del todo, donde va
+ * con datos (024: Ajustes se abre también sin permiso, sin conexión o sin datos).
+ */
 @Composable
-private fun WithPlaceButton(name: String, kind: PlaceKind, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun WithPlaceButton(name: String, kind: PlaceKind, onClick: () -> Unit, onOpenSettings: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         content()
         PlaceButton(name, kind, onClick, Modifier.padding(start = 22.dp, end = 14.dp, top = 6.dp))
+        SettingsPill(onOpenSettings, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).testTag("message_settings"))
     }
 }
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.PlaceCardModel
+import com.trastealabs.tiempo.ui.glass.GlassButton
 import com.trastealabs.tiempo.ui.glass.WhiteButton
 import com.trastealabs.tiempo.ui.scene.PhotoBands
 import com.trastealabs.tiempo.ui.theme.CristalType
@@ -105,7 +106,61 @@ fun DeleteSheet(card: PlaceCardModel, bands: PhotoBands, onDismiss: () -> Unit, 
                         },
                         Modifier.padding(top = 20.dp),
                     )
+                    // 024: la salida sin borrar, a la vista (antes solo bajando la hoja).
+                    GlassButton(
+                        stringResource(R.string.keep_as_is),
+                        { scope.launch { sheetState.hide() }.invokeOnCompletion { latestDismiss() } },
+                        Modifier.padding(top = 10.dp).testTag("delete_keep"),
+                    )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Una confirmación en hoja (024), como la de borrar un sitio: título, qué pasa, [confirmText] en blanco y «Dejar como está».
+ * La usa «Borrar» la clave de la IA. [onConfirm] llega al momento y la hoja baja; [onDismiss], al acabar de bajar.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfirmSheet(title: String, body: String, confirmText: String, onDismiss: () -> Unit, onConfirm: () -> Unit, tag: String) {
+    val latestConfirm by rememberUpdatedState(onConfirm)
+    val latestDismiss by rememberUpdatedState(onDismiss)
+    var confirmed by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag(tag),
+        containerColor = CristalColors.SheetSurface,
+        contentColor = Color.White,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = OnSky.Control) },
+    ) {
+        CompositionLocalProvider(
+            LocalTextStyle provides LocalTextStyle.current.copy(shadow = null),
+            LocalBackdrop provides null,
+        ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 26.dp)) {
+                Text(title, color = Color.White, style = CristalType.titleLarge)
+                Text(body, color = OnSheet.Secondary, style = CristalType.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                WhiteButton(
+                    confirmText,
+                    {
+                        if (!confirmed) {
+                            confirmed = true
+                            latestConfirm()
+                            scope.launch { sheetState.hide() }.invokeOnCompletion { latestDismiss() }
+                        }
+                    },
+                    Modifier.padding(top = 20.dp).testTag("${tag}_confirm"),
+                )
+                GlassButton(
+                    stringResource(R.string.keep_as_is),
+                    { scope.launch { sheetState.hide() }.invokeOnCompletion { latestDismiss() } },
+                    Modifier.padding(top = 10.dp).testTag("${tag}_keep"),
+                )
             }
         }
     }

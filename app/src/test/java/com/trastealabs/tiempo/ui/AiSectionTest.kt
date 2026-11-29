@@ -39,9 +39,22 @@ class AiSectionTest {
     private val zone = TestData.zone
     private val actions = mutableListOf<AiAction>()
 
-    private fun show(panel: AiPanel) {
+    private fun show(panel: AiPanel, configure: Boolean = true) {
         actions.clear()
         rule.setContent { WeatherTheme { Box { AiSection(panel, now, zone) { actions += it } } } }
+        if (configure) configure()
+    }
+
+    /** 024: proveedor, clave, «Probar» y «Borrar» van tras «Configurar». */
+    private fun configure() {
+        rule.onNodeWithTag("ai_configure").performClick()
+        rule.waitForIdle()
+    }
+
+    /** 024: la explicación larga y la privacidad entera van tras «Más». */
+    private fun more() {
+        rule.onNodeWithTag("ai_more").performClick()
+        rule.waitForIdle()
     }
 
     @Test fun `los proveedores tienen 48 dp de zona (019)`() {
@@ -58,6 +71,7 @@ class AiSectionTest {
 
     @Test fun `sin clave explica que hace y que hace falta`() {
         show(AiPanel())
+        more()
         rule.onNodeWithTag("ai_intro").assertIsDisplayed()
         rule.onNodeWithTag("ai_intro").assertTextContains("clave de API", substring = true)
         rule.onNodeWithTag("ai_key_field").assertIsDisplayed()
@@ -77,6 +91,8 @@ class AiSectionTest {
                 },
             ) { WeatherTheme { Box { AiSection(AiPanel(provider = AiProvider.GEMINI), now, zone) { actions += it } } } }
         }
+        configure()
+        more()
         rule.onNodeWithTag("ai_intro").assertTextContains("Opcional", substring = true)
         rule.onNodeWithTag("ai_intro").assertTextContains("pago por uso", substring = true)
         rule.onNodeWithTag("ai_privacy").assertTextContains("sin tu ubicación ni el nombre del sitio", substring = true)
@@ -88,6 +104,7 @@ class AiSectionTest {
 
     @Test fun `con clave sigue diciendo que sale del movil y ya no ofrece sacar otra (021)`() {
         show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234")))
+        more()
         rule.onNodeWithTag("ai_privacy").assertIsDisplayed()
         rule.onNodeWithTag("ai_key_where").assertDoesNotExist()
     }
@@ -129,6 +146,7 @@ class AiSectionTest {
         var panel by mutableStateOf(AiPanel())
         actions.clear()
         rule.setContent { WeatherTheme { Box { AiSection(panel, now, zone) { actions += it } } } }
+        configure()
         rule.onNodeWithTag("ai_key_field").performTextInput("clave-de-prueba-1234")
         rule.onNodeWithTag("ai_save").performClick()
         panel = AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"))
@@ -159,9 +177,19 @@ class AiSectionTest {
 
     @Test fun `borrar llama a ClearKey y probar a Test`() {
         show(AiPanel(provider = AiProvider.CLAUDE, hints = mapOf(AiProvider.CLAUDE to "1234")))
-        rule.onNodeWithTag("ai_clear").performClick()
         rule.onNodeWithTag("ai_test").performClick()
-        assertEquals(listOf(AiAction.ClearKey(AiProvider.CLAUDE), AiAction.Test), actions)
+        rule.onNodeWithTag("ai_clear").performClick()
+        rule.waitForIdle()
+        // 024: borrar pide confirmar; «Dejar como está» no borra.
+        assertEquals(listOf<AiAction>(AiAction.Test), actions)
+        rule.onNodeWithTag("ai_clear_sheet_keep").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf<AiAction>(AiAction.Test), actions)
+        rule.onNodeWithTag("ai_clear").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("ai_clear_sheet_confirm").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(AiAction.Test, AiAction.ClearKey(AiProvider.CLAUDE)), actions)
     }
 
     @Test fun `probar ahora solo sale con clave`() {
@@ -189,11 +217,12 @@ class AiSectionTest {
         assertEquals(AiFailure.entries.toSet(), expected.keys)
         var panel by mutableStateOf(AiPanel())
         rule.setContent { WeatherTheme { Box { AiSection(panel, now, zone) {} } } }
+        configure()
         for ((failure, text) in expected) {
             panel = AiPanel(status = AiStatus(now - 60, failure))
             rule.waitForIdle()
             rule.onNodeWithTag("ai_status").assertTextContains(text, substring = true)
-            rule.onNodeWithTag("ai_status").assertTextContains("Último intento a las 10:19", substring = true)
+            rule.onNodeWithTag("ai_status").assertTextContains("Último intento hoy a las 10:19", substring = true)
         }
     }
 
@@ -217,9 +246,10 @@ class AiSectionTest {
         rule.onNodeWithTag("ai_usage_month").assertTextContains("30 llamadas", substring = true)
     }
 
+    // 024: hoy suma también las preguntas, como el mes.
     @Test fun `el gasto de hoy suma las preguntas junto a las llamadas (018 P4, H5)`() {
         show(AiPanel(usage = AiUsage("2026-11-12", dayHere = 3, daySaved = 1, dayAsk = 3, month = "2026-11", monthCalls = 7)))
-        rule.onNodeWithTag("ai_usage_today").assertTextContains("Hoy: 4 llamadas · 3 preguntas de 20")
+        rule.onNodeWithTag("ai_usage_today").assertTextContains("Hoy: 7 llamadas · 3 preguntas de 20")
     }
 
     @Test fun `con una sola pregunta, en singular`() {
@@ -232,4 +262,60 @@ class AiSectionTest {
         rule.onNodeWithTag("ai_usage_today").assertTextContains("0 preguntas de 20", substring = true)
     }
 
+    // ---------- 024: la tarjeta compacta ----------
+
+    @Test fun `024 sin configurar solo se ven el estado, la privacidad corta, los botones y el gasto`() {
+        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), status = AiStatus(now - 60, null), testText = "Parte"), configure = false)
+        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude · …1234 · funciona")
+        rule.onNodeWithTag("ai_privacy_short").assertIsDisplayed()
+        rule.onNodeWithTag("ai_status").assertTextContains("Último intento hoy a las 10:19: bien")
+        for (tag in listOf("ai_provider", "ai_key_hint", "ai_test", "ai_clear", "ai_test_result", "ai_privacy", "ai_intro")) {
+            rule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+        rule.onNodeWithText("Configurar").performClick()
+        rule.onNodeWithText("Cerrar").assertIsDisplayed()
+        rule.onNodeWithTag("ai_test_result").assertIsDisplayed()
+    }
+
+    @Test fun `024 un fallo dice no funciona en la linea de estado`() {
+        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), status = AiStatus(now - 60, AiFailure.BAD_KEY)), configure = false)
+        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude · …1234 · no funciona")
+    }
+
+    @Test fun `024 el ultimo intento de otro proveedor no se ensena`() {
+        show(
+            AiPanel(
+                provider = AiProvider.GEMINI, hints = mapOf(AiProvider.GEMINI to "9876"),
+                status = AiStatus(now - 60, AiFailure.BAD_KEY), statusProvider = AiProvider.CLAUDE,
+            ),
+            configure = false,
+        )
+        rule.onNodeWithTag("ai_status_line").assertTextContains("Gemini · …9876")
+        rule.onNodeWithTag("ai_status").assertDoesNotExist()
+    }
+
+    @Test fun `024 elegir un proveedor sin clave no cambia la IA que funciona y lo avisa`() {
+        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234")))
+        rule.onNodeWithTag("ai_provider_GEMINI").performClick()
+        rule.waitForIdle()
+        assertTrue(actions.isEmpty())
+        rule.onNodeWithTag("ai_pending_provider").assertTextContains("Sin clave de Gemini: sigue Claude", substring = true)
+        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude · …1234")
+        // Su clave va a Gemini, no a Claude.
+        rule.onNodeWithTag("ai_key_field").performTextInput("clave-de-prueba-9876")
+        rule.onNodeWithTag("ai_save").performClick()
+        assertEquals(listOf<AiAction>(AiAction.SaveKey(AiProvider.GEMINI, "clave-de-prueba-9876")), actions)
+    }
+
+    @Test fun `024 elegir un proveedor que ya tiene clave lo cambia`() {
+        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234", AiProvider.OPENAI to "5555")))
+        rule.onNodeWithTag("ai_provider_OPENAI").performClick()
+        assertEquals(listOf<AiAction>(AiAction.Choose(AiProvider.OPENAI)), actions)
+    }
+
+    @Test fun `024 una llamada y una pregunta van en singular`() {
+        show(AiPanel(usage = AiUsage("2026-11-12", dayHere = 1, month = "2026-11", monthCalls = 1)), configure = false)
+        rule.onNodeWithTag("ai_usage_today").assertTextContains("Hoy: 1 llamada · 0 preguntas de 20")
+        rule.onNodeWithTag("ai_usage_month").assertTextContains("Este mes: 1 llamada · 0 tokens")
+    }
 }

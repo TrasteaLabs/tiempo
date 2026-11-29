@@ -3,6 +3,8 @@ package com.trastealabs.tiempo.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +17,7 @@ import com.trastealabs.tiempo.update.DownloadState
 import com.trastealabs.tiempo.update.UpdateState
 import com.trastealabs.tiempo.ui.theme.WeatherTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,9 +50,13 @@ class UpdateSectionTest {
 
     @Test fun `al dia dice cuando se comprobo y deja buscar`() {
         show(base)
-        rule.onNodeWithText("Instalada: 1.0.0 (500)").assertIsDisplayed()
-        rule.onNodeWithText("Está al día").assertIsDisplayed()
+        // 024: al día va en una línea con la versión, y «Buscar ahora» al lado.
+        rule.onNodeWithTag("update_line", useUnmergedTree = true).assertTextEquals("Al día · 1.0.0")
         rule.onNodeWithText("Comprobado hoy a las 17:00").assertIsDisplayed()
+        rule.onNodeWithTag("update_current").assertExists()
+        val line = rule.onNodeWithTag("update_current").fetchSemanticsNode().boundsInRoot
+        val button = rule.onNodeWithTag("update_check_now").fetchSemanticsNode().boundsInRoot
+        assertTrue("Buscar ahora va a la derecha de la línea", button.left >= line.right && button.top < line.bottom)
         rule.onNodeWithTag("update_check_now").performClick()
         assertEquals(listOf<UpdateAction>(UpdateAction.CheckNow), actions)
     }
@@ -61,7 +68,7 @@ class UpdateSectionTest {
 
     @Test fun `sin red o sin repositorio dice no se ha podido comprobar, sin mas`() {
         show(base.copy(lastFailure = CheckFailure.NOT_FOUND, lastCheck = now - 26 * 3600))
-        rule.onNodeWithText("No se ha podido comprobar").assertIsDisplayed()
+        rule.onNodeWithText("No se ha podido comprobar · 1.0.0").assertIsDisplayed()
         rule.onNodeWithText("ayer a las 16:00", substring = true).assertIsDisplayed()
     }
 
@@ -130,5 +137,22 @@ class UpdateSectionTest {
     @Test fun `megas con coma`() {
         assertEquals("9,4 MB", megabytes(9_412_608))
         assertEquals("0,0 MB", megabytes(0))
+    }
+
+    // 024: mientras busca, el botón se apaga, dice «Buscando…» y lleva la rueda; tocarlo no busca otra vez.
+    @Test fun `buscando el boton se apaga y no busca dos veces`() {
+        show(base.copy(checking = true))
+        rule.onNodeWithText("Buscando…").assertIsDisplayed()
+        rule.onNodeWithTag("update_checking", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("update_check_now").performClick()
+        assertEquals(emptyList<UpdateAction>(), actions)
+        rule.onNode(androidx.compose.ui.test.hasText("Buscando…")).assert(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
+    }
+
+    @Test fun `con version nueva sale la instalada aparte y el boton a lo ancho`() {
+        show(base.copy(available = release))
+        rule.onNodeWithText("Instalada: 1.0.0 (500)").assertIsDisplayed()
+        rule.onNodeWithTag("update_line", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("Comprobado hoy a las 17:00").assertIsDisplayed()
     }
 }
