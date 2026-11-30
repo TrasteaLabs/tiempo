@@ -19,9 +19,9 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
   - La franja de la foto del día lleva un oscurecido extra por foto (`DAY_BAND_SHADE`) en las siete de día que no llegaban ni con el texto al 100 %.
 - Cristal (desenfoque) solo en la barra superior de Ajustes y Sitios (`glass/GlassTopBar.kt`). Con ahorro de batería, esa barra es opaca (`CristalColors.SheetSurface`). Tarjetas, chips y campos: `Modifier.translucent` sin desenfoque, con el tono de cada foto (`GlassTone.forPhoto`). Hojas, ventana del día y diálogos: opacos (`CristalColors.SheetSurface`).
 - Radios y espaciado de Cristal: tarjetas 28 (resumen, 24 horas, días, postales), fichas 22, piezas de dentro 18 o menos; pasos de 4 y margen lateral 16 en la principal, Ajustes y Sitios (024). Zona táctil de 48 dp en todo lo pulsable.
-- Iconos de la barra de estado y de navegación siempre claros (`enableSceneEdgeToEdge`, 024): todo fondo de la app es oscuro.
+- Iconos de la barra de estado y de navegación siempre claros (`enableSceneEdgeToEdge`, 024): todo fondo de la app es oscuro (el del widget no cuenta).
 - Pie de la principal: una línea corta sobre cristal que es entera el enlace a Open-Meteo; los créditos completos, en Acerca de (024).
-- Widget: bitmap pintado por `widget/WidgetPainter.kt` con velo medido (`WidgetVeil.kt`, objetivo 5:1 en el percentil 1). Ver «Widget» en Componentes y estados.
+- Widget: bitmap pintado por `widget/WidgetPainter.kt` sobre un fondo de color por escena (`WidgetBackdrop.kt`, sin foto ni velo) con tinta clara u oscura y contraste medido (≥ 4,5:1 en el peor punto). Ver «Widget» en Componentes y estados.
 
 ## Movimiento
 - El de Material 3 (`MotionScheme.standard()`), sin rebotes. Firma: el astro que sube y la cifra que viaja.
@@ -36,7 +36,8 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
 - Botones con verbo: el diálogo de la hora dice «Dejar como está» y «Poner hora».
 - Lector de pantalla: cada bloque se lee como una frase; la cifra que viaja se anuncia una sola vez con su valor final y su referencia.
 
-### Widget (025)
+### Widget (025, 026)
+- Fondo (026): de color, diseñado por escena (degradado diagonal con un brillo suave), uno por tipo de tiempo e igual de día que de noche; el despejado va por escalones de temperatura (fresco, templado, caluroso, achicharrante) y solo el despejado de noche es distinto. Sin hora dorada. Cada fondo trae su tinta (`WidgetInk`): clara (texto blanco; principal 100 %, secundario 88 %) u oscura (principal 100 %, secundario 74 %) en nublado, niebla y nieve. Sin datos, el de nublado. Textos, iconos y píldoras siguen a la tinta; «Sin conexión» y «Abre la app» llevan píldora fija por tinta, y las de aviso conservan su color con borde de 1 dp si no llegan a 3:1 con el fondo. La luna solo se pinta en fondos de tinta clara. Contraste vigilado por `WidgetBackdropTest` y `WidgetPainterTest`.
 - Cuatro versiones según el tamaño (dp): pequeña si el ancho es menor de 200 (2×1 y 2×2); mediana si el alto es menor de 130 (3×1, 4×1); grande de 130 a menos de 190 de alto (4×2, 3×2); alta desde 190 de alto (4×3 y más): la grande más una fila de próximos días (hasta 7, desde mañana: día corto, icono, % de lluvia desde 20 %, máxima y mínima en la misma línea, la mínima más apagada).
 - Selector, tres entradas: «Tiempo» (nace 4×1), «Tiempo (grande)» (4×2) y «Tiempo (próximos días)» (4×3). Cada una con su vista previa pintada por el mismo pintor con datos de la demo (`WidgetPreviewTest` con `-PwidgetPreviews=1`; `res/drawable-nodpi/widget_preview_*.webp`). `minWidth` de 250 dp porque el launcher de Pixel nace con `minWidth` e ignora `targetCellWidth`; se puede bajar a 2×1.
 - Mismas cifras y formas que la app: «Máx 26° · Mín 12°» (la máxima nunca por debajo de la cifra de ahora), hora del dato como «10:20», «ayer 08:20» o «7/6 09:00», aviso con el fenómeno entero y en mayúscula («Temperaturas máximas»); en 4×2 y días, «Tormentas · hasta las 21:00» si acaba hoy y cabe.
@@ -54,7 +55,7 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
 - Pantalla de bienvenida con el parte en grande: descartada.
 
 ## Excepciones aceptadas
-- Tema solo oscuro: la escena siempre se vela, no hay versión clara de la app.
+- Tema solo oscuro: la escena siempre se vela, no hay versión clara de la app. El widget es la excepción: sus fondos de nublado, niebla y nieve son claros, con tinta oscura.
 - Sin dinero en la app: la regla de importes de D25 no aplica (el gasto de IA se cuenta en llamadas y tokens).
 - Foco con teclado (D25 §12): no aplica en el móvil; los campos de texto sí cuidan la acción del teclado.
 - El widget es un bitmap: su texto no sigue la letra grande del sistema. TalkBack lee una descripción del widget entero: sitio, temperatura, cielo, máx y mín; lluvia o frase; las horas que se ven («Próximas horas: 11:00, 10° y 20 % de lluvia; …»); los días que se ven; el aviso; y la edad («Sin conexión, datos de las 08:15» si es viejo, aunque haya aviso).

@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
  * Solo debug. Escribe un snapshot inventado y repinta los widgets; el siguiente refresco real lo sustituye:
  * `adb shell am broadcast -a com.trastealabs.tiempo.debug.DEMO -n com.trastealabs.tiempo.dev/com.trastealabs.tiempo.demo.DemoReceiver --es scene STORM [--es badge WARNING|OFFLINE|EMPTY]`
  * `[--ef moon 0.84] [--ez south true]` (007): la fase de la luna de hoy y un sitio inventado del hemisferio sur.
- * `[--ez long true]` (010): el sitio «Sanlúcar de Barrameda»; `[--ez bare true]`: el 4×2 sin textos (para `tools/contraste.py`);
+ * `[--ez long true]` (010): el sitio «Sanlúcar de Barrameda»; `[--ez bare true]`: el 4×2 sin textos: solo el fondo (para `tools/contraste.py`);
  * `[--es level RED]`: el aviso de ese nivel (con `long`, «Temperaturas máximas»).
  * 018: `--es ask "<pregunta>"` (solo eso) hace la pregunta a la IA con la previsión guardada de esta app y escribe el
  * resultado en logcat (etiqueta `AskDemo`); no toca la previsión ni los widgets. Es la herramienta de la batería de H17.
