@@ -69,4 +69,4 @@ Reparto por modelo (de `consumo.py`, últimos 2 días, incluye el 024): Opus 79 
 Uso semanal: 12 % al empezar → 23 % al cerrar. El límite de 5 h quedó al 90 %.
 
 ## Para la casa
-- `sed` en Git Bash trata `\u` como «mayúscula siguiente», y el Edit normaliza ` `: los espacios de los bordes en `strings.xml` se escriben con Python.
+- Los espacios de los bordes en `strings.xml` (`\u0020`): `sed` en Git Bash lee `\u` como «mayúscula siguiente» y Edit no lo deja escrito; sale con Python (`chr(92)`).
