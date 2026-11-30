@@ -12,7 +12,7 @@ import com.trastealabs.tiempo.ui.Header
 import androidx.glance.testing.unit.hasContentDescription
 import com.trastealabs.tiempo.domain.AiProvider
 import com.trastealabs.tiempo.domain.AiReport
-import com.trastealabs.tiempo.domain.LOADING_PHOTO
+import com.trastealabs.tiempo.domain.SkyPhoto
 import com.trastealabs.tiempo.domain.reportFacts
 import com.trastealabs.tiempo.domain.skyPhotoNow
 import com.trastealabs.tiempo.domain.visibleReport
@@ -74,18 +74,26 @@ class WidgetMatchesAppTest {
         }
     }
 
-    @Test fun `widget y principal usan la misma foto`() {
-        // La principal elige su foto con skyPhotoNow (MainScreen); el widget, con widgetPhoto.
-        val cases = listOf(
-            TestData.at(2025, 6, 10, 10, 20) to 21.6, // día
-            TestData.at(2025, 6, 10, 22, 30) to 14.0, // noche
-            TestData.at(2025, 6, 10, 10, 20) to -5.0,
-            TestData.at(2025, 6, 10, 15, 0) to 44.0,
+    @Test fun `el fondo del widget es la misma escena que la foto de la principal (026)`() {
+        // La principal elige su foto con skyPhotoNow (MainScreen); el widget, su fondo con widgetBackdrop: el mismo cielo,
+        // la misma noche y, con sol, el mismo escalón de temperatura (sin hora dorada en el widget).
+        val photoToBackdrop = mapOf(
+            SkyPhoto.CLEAR_COOL to WidgetBackdrop.CLEAR_COOL, SkyPhoto.CLEAR_MILD to WidgetBackdrop.CLEAR_MILD,
+            SkyPhoto.CLEAR_HOT to WidgetBackdrop.CLEAR_HOT, SkyPhoto.SCORCHING to WidgetBackdrop.SCORCHING,
+            SkyPhoto.NIGHT_CLEAR to WidgetBackdrop.NIGHT_CLEAR, SkyPhoto.FOG to WidgetBackdrop.FOG,
+            SkyPhoto.STORM to WidgetBackdrop.STORM, SkyPhoto.SNOW to WidgetBackdrop.SNOW, SkyPhoto.RAIN to WidgetBackdrop.RAIN,
         )
-        for ((now, c) in cases) {
-            val snapshot = TestData.snapshot(now, currentC = c)
-            assertEquals("$now $c", skyPhotoNow(snapshot, now), widgetPhoto(StoredState(snapshot, false), now))
+        val day = TestData.at(2025, 6, 10, 10, 20)
+        val night = TestData.at(2025, 6, 10, 22, 30)
+        val codes = listOf(0, 2, 3, 45, 61, 95, 71)
+        for (code in codes) for ((now, isDay) in listOf(day to true, night to false)) for (c in listOf(-5.0, 19.6, 21.6, 33.0, 44.0)) {
+            val base = TestData.snapshot(now, currentC = c)
+            val snapshot = base.copy(current = base.current.copy(weatherCode = code, isDay = isDay))
+            val photo = skyPhotoNow(snapshot, now)
+            val backdrop = widgetBackdrop(StoredState(snapshot, false), now)
+            photoToBackdrop[photo]?.let { assertEquals("$code $isDay $c: $photo", it, backdrop) }
+            assertEquals("$code $isDay $c", photo == SkyPhoto.NIGHT_CLEAR, backdrop == WidgetBackdrop.NIGHT_CLEAR)
         }
-        assertEquals(LOADING_PHOTO, widgetPhoto(StoredState(null, false), cases[0].first))
+        assertEquals(LOADING_BACKDROP, widgetBackdrop(StoredState(null, false), day))
     }
 }

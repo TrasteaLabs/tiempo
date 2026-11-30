@@ -6,11 +6,9 @@ import android.content.Intent
 import androidx.annotation.DrawableRes
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.AiReport
-import com.trastealabs.tiempo.domain.LOADING_PHOTO
 import com.trastealabs.tiempo.domain.MoonShow
 import com.trastealabs.tiempo.domain.RAIN_SHOWN_FROM
 import com.trastealabs.tiempo.domain.Sky
-import com.trastealabs.tiempo.domain.SkyPhoto
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.WIDGET_MAX
 import com.trastealabs.tiempo.domain.WarningLevel
@@ -29,7 +27,6 @@ import com.trastealabs.tiempo.domain.shownDegrees
 import com.trastealabs.tiempo.domain.shownMaxMin
 import com.trastealabs.tiempo.domain.showsRainProbability
 import com.trastealabs.tiempo.domain.skyOf
-import com.trastealabs.tiempo.domain.skyPhotoNow
 import com.trastealabs.tiempo.domain.today
 import com.trastealabs.tiempo.domain.visibleReport
 import com.trastealabs.tiempo.ui.MainActivity
@@ -51,13 +48,14 @@ data class WidgetDay(
 )
 
 /**
- * Lo que pinta el widget en un tamaño (010, P3; 025): la foto, los textos ya escritos, las horas, los días, el aviso, la
- * edad del dato y la luna. Sin dibujar nada: lo dibuja [paintWidget]. Sin datos ([place] = `null`), solo la foto de nubes
- * y «Abre la app…».
+ * Lo que pinta el widget en un tamaño (010, P3; 025): el fondo (026), los textos ya escritos, las horas, los días, el
+ * aviso, la edad del dato y la luna. Sin dibujar nada: lo dibuja [paintWidget]. Sin datos ([place] = `null`), solo el
+ * fondo de sin datos y «Abre la app…».
  */
 data class WidgetFrame(
     val layout: WidgetLayout,
-    val photo: SkyPhoto,
+    /** 026: el fondo de color de la escena de ahora ([widgetBackdrop]), en lugar de la foto. */
+    val backdrop: WidgetBackdrop,
     val place: String?,
     val temp: String,
     @DrawableRes val skyIcon: Int,
@@ -88,10 +86,6 @@ data class WidgetFrame(
     val phrase: String? = null,
 )
 
-/** La misma foto que la principal ([skyPhotoNow]); sin datos, la de nubes. */
-fun widgetPhoto(state: StoredState, now: Long): SkyPhoto =
-    state.snapshot?.let { skyPhotoNow(it, now) } ?: LOADING_PHOTO
-
 private fun deg(c: Double): String = "${shownDegrees(c)}°"
 
 /** Los nombres largos de fenómeno van solos en la píldora; los cortos llevan «· hasta las 21:00» (maqueta). */
@@ -116,7 +110,7 @@ fun widgetPhrase(state: StoredState, report: AiReport?, now: Long): String? {
 fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Context, phrase: String? = null): WidgetFrame {
     val snapshot = state.snapshot
         ?: return WidgetFrame(
-            layout, widgetPhoto(state, now), place = null, temp = "", skyIcon = 0, skyText = "", max = "", min = "", range = "",
+            layout, widgetBackdrop(state, now), place = null, temp = "", skyIcon = 0, skyText = "", max = "", min = "", range = "",
             hours = emptyList(), warning = null, age = null, moon = MoonShow.NONE, moonPhase = null, south = false,
         )
     val zone = ZoneId.of(snapshot.zoneId)
@@ -133,9 +127,11 @@ fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Co
     val rain = rainSoonText(snapshot, now, zone)
     val wide = layout == WidgetLayout.LARGE || layout == WidgetLayout.TALL
     val effects = effectsNow(snapshot, now)
+    val backdrop = widgetBackdrop(state, now)
+    val moon = if (backdrop.ink == WidgetInk.LIGHT) effects.moon else MoonShow.NONE
     return WidgetFrame(
         layout = layout,
-        photo = widgetPhoto(state, now),
+        backdrop = backdrop,
         place = snapshot.place.name,
         temp = deg(snapshot.current.temperatureC),
         skyIcon = weatherIcon(sky, snapshot.current.isDay),
@@ -149,8 +145,10 @@ fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Co
         days = if (layout == WidgetLayout.TALL) widgetDays(state, now, context) else emptyList(),
         warning = widgetWarning(state, now)?.let { if (wide) withUntil(it, state, now, context) else it },
         age = widgetAge(state, now),
-        moon = effects.moon,
-        moonPhase = if (effects.moon == MoonShow.NONE) null else moonPhaseToday(snapshot, now),
+        // 026: la luna solo sobre un fondo de tinta clara; en uno claro (nublado, niebla, nieve de noche) sería un disco
+        // gris, y sin ella el nombre y el aviso no le guardan sitio.
+        moon = moon,
+        moonPhase = if (moon == MoonShow.NONE) null else moonPhaseToday(snapshot, now),
         south = isSouth(snapshot),
         phrase = phrase?.takeIf { wide && rain == null },
     )

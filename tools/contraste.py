@@ -3,7 +3,7 @@
 Uso: python tools/contraste.py <captura.png> [<captura2.png> ...] --zona tarjetas|cabecera
      python tools/contraste.py <captura.png> [...] --rect x,y,w,h [--alpha 0.9]   (010, P2)
 
-Pensado para capturas de la demo con `--ez bare true` (sin textos, con la foto y el cristal): pasa la captura a dp
+Pensado para capturas de la demo con `--ez bare true` (sin textos: en el widget 4×2, solo el fondo): pasa la captura a dp
 (420 de ancho), la parte en bloques de 20 × 20 dp y calcula, en cada uno, el contraste del blanco sobre su color medio
 (WCAG). Da el de los bloques peores como `solveGlass` de la maqueta:
   - tarjetas: el cristal de la zona de las tarjetas (del 33 al 95 % del alto, entre los márgenes), el 3 % peor;

@@ -9,7 +9,7 @@ del punto más claro, con la misma zona y el mismo percentil con los que esos sc
   - card: las tarjetas translúcidas de la principal, con el borde más claro de su degradado (20 dp, 3 %);
   - scene: la escena desenfocada de Ajustes y Sitios con su velo `sceneVeil` (percentil 98);
   - screen_card: tarjetas y campos de Ajustes y Sitios sobre esa escena, con su tono `screenTint`;
-  - postal: las zonas de texto de las postales de Sitios con su velo (percentil 99, como `WidgetVeil`);
+  - postal: las zonas de texto de las postales de Sitios con su velo (percentil 99);
   - day_band: la franja de la foto de la ventana del día con su oscurecido, en la zona del texto (percentil 99). Aquí,
     con el texto al 100 %, siete fotos de día no llegaban: el script calcula un oscurecido extra por foto (el más suave
     que llega a 4,6:1) y lo escribe en `ui/scene/DayBandLooks.kt`.

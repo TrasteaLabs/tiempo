@@ -10,14 +10,11 @@ import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.TestData
 import com.trastealabs.tiempo.domain.MoonShow
 import com.trastealabs.tiempo.domain.Place
-import com.trastealabs.tiempo.domain.SkyPhoto
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.Warning
 import com.trastealabs.tiempo.domain.WarningLevel
 import com.trastealabs.tiempo.ui.scene.MoonLook
-import com.trastealabs.tiempo.ui.scene.PhotoCache
 import com.trastealabs.tiempo.ui.scene.decodeBand
-import com.trastealabs.tiempo.ui.scene.photoCrop
 import com.trastealabs.tiempo.ui.theme.CristalType
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,20 +47,26 @@ class WidgetPainterTest {
     private val oppoSizes = listOf(328f to 146f, 310f to 146f, 335.33f to 158f)
 
     /**
-     * Robolectric no decodifica por regiones (`BitmapRegionDecoder` da un bitmap vacío): en los tests, la foto de verdad se
-     * decodifica entera y se recorta con [photoCrop], que es lo que hace `decodeBand` en el móvil.
+     * 026: el peor contraste de [t] sobre el fondo solo ([bare], la misma imagen sin textos) bajo su caja, con su color y su
+     * opacidad; si va en una píldora, sobre esa píldora puesta encima del fondo. Mide del 18 al 82 % de la altura, cada 1,5 px.
      */
-    @Before fun realPhotos() {
-        bandDecoder = BandDecoder { ctx, photo, w, h, sample ->
-            val full = ctx.resources.openRawResource(PhotoCache.resOf(photo)).use { BitmapFactory.decodeStream(it) }
-            val r = photoCrop(photo, w, h)
-            val cut = Bitmap.createBitmap(full, r.left, r.top, r.width(), r.height())
-            Bitmap.createScaledBitmap(cut, (r.width() + sample - 1) / sample, (r.height() + sample - 1) / sample, true)
+    private fun worstUnder(t: PaintedText, bare: Bitmap): Float {
+        val pill = t.pill
+        var worst = 99f
+        var y = t.rect.top + t.rect.height() * 0.18f
+        while (y < t.rect.top + t.rect.height() * 0.82f) {
+            var x = t.rect.left + 1f
+            while (x < t.rect.right - 1f) {
+                val p = bare.getPixel(x.toInt().coerceIn(0, bare.width - 1), y.toInt().coerceIn(0, bare.height - 1))
+                if (Color.alpha(p) == 255) {
+                    val bg = if (pill == null) p else over(pill, p)
+                    worst = minOf(worst, contrast(over(t.color, bg, t.alpha), bg))
+                }
+                x += 1.5f
+            }
+            y += 1.5f
         }
-    }
-
-    @After fun restoreDecoder() {
-        bandDecoder = BandDecoder { ctx, photo, w, h, sample -> decodeBand(ctx, photo, w, h, sample) }
+        return worst
     }
 
     private fun frameOf(
@@ -161,22 +164,95 @@ class WidgetPainterTest {
         labels.zipWithNext().forEach { (a, b) -> assertTrue("${a.text} / ${b.text}", a.rect.right <= b.rect.left) }
     }
 
-    // ---------- velo (H10) ----------
+    // ---------- fondo y contraste (026) ----------
 
-    @Test fun `el velo da al menos 4,5 en las 14 fotos`() {
-        for (size in oppoSizes) for (photo in SkyPhoto.entries) {
-            val image = paint(frameOf().copy(photo = photo), size = size)
-            assertTrue("$photo a $size: ${image.veil.minContrast}", image.veil.minContrast >= 4.5f)
+    /** Cada texto de [image], medido en los píxeles del fondo solo, llega a 4,5 (con su color, su opacidad y su píldora). */
+    private fun assertReadable(label: String, frame: WidgetFrame, size: Pair<Float, Float>) {
+        val image = paint(frame, size)
+        val bare = paint(frame, size, bare = true).bitmap
+        for (t in image.texts) {
+            val r = worstUnder(t, bare)
+            assertTrue("$label ${frame.backdrop} $size «${t.text}»: $r", r >= 4.5f)
         }
     }
 
-    @Test fun `antes de abrir la app, el texto de la pildora llega a 4,5 en las 14 fotos`() {
-        val empty = widgetFrame(StoredState(null, false), WidgetLayout.LARGE, now, context)
-        for (photo in SkyPhoto.entries) {
-            val image = paint(empty.copy(photo = photo))
-            assertTrue("$photo: ${image.veil.minContrast}", image.veil.minContrast >= 4.5f)
-            assertEquals("Abre la app para empezar", image.texts.single().text)
+    @Test fun `el fondo pintado es el de colorAt, sin foto`() {
+        for (b in WidgetBackdrop.entries) for (size in listOf(large, 152f to 82f, 328f to 280f)) {
+            val bare = paint(frameOf().copy(backdrop = b), size, bare = true).bitmap
+            val w = bare.width.toFloat()
+            val h = bare.height.toFloat()
+            for (i in 1..9) for (j in 1..5) {
+                val x = w * i / 10
+                val y = h * j / 6
+                val p = bare.getPixel(x.toInt(), y.toInt())
+                val e = b.colorAt(x.toInt() + 0.5f, y.toInt() + 0.5f, w, h)
+                for (sh in listOf(16, 8, 0)) {
+                    val d = kotlin.math.abs(((p shr sh) and 0xFF) - ((e shr sh) and 0xFF))
+                    assertTrue("$b $size ($x, $y): ${Integer.toHexString(p)} / ${Integer.toHexString(e)}", d <= 4)
+                }
+            }
         }
+    }
+
+    @Test fun `cada texto llega a 4,5 sobre cada fondo en el 4x2, el 4x1, el 2x1 y el de dias`() {
+        val cases = listOf(
+            Triple(WidgetLayout.LARGE, large, false), Triple(WidgetLayout.MEDIUM, 313f to 82f, false),
+            Triple(WidgetLayout.SMALL, 152f to 82f, false), Triple(WidgetLayout.TALL, 328f to 210f, false),
+            Triple(WidgetLayout.LARGE, large, true), Triple(WidgetLayout.SMALL, 152f to 82f, true),
+        )
+        for (b in WidgetBackdrop.entries) for ((layout, size, failed) in cases) {
+            assertReadable("$layout${if (failed) " sin conexión" else ""}", frameOf(failed = failed, layout = layout).copy(backdrop = b), size)
+        }
+    }
+
+    @Test fun `con aviso amarillo, naranja y rojo el texto se lee y la pildora se distingue en cada fondo`() {
+        for (b in WidgetBackdrop.entries) for (level in WarningLevel.entries) {
+            for ((layout, size) in listOf(WidgetLayout.LARGE to large, WidgetLayout.SMALL to (152f to 82f))) {
+                assertReadable("$level $layout", warned(level, "tormentas", layout = layout).copy(backdrop = b), size)
+            }
+        }
+    }
+
+    @Test fun `antes de abrir la app, el texto de la pildora llega a 4,5 en cada fondo`() {
+        val empty = widgetFrame(StoredState(null, false), WidgetLayout.LARGE, now, context)
+        assertEquals(LOADING_BACKDROP, empty.backdrop)
+        for (b in WidgetBackdrop.entries) {
+            val frame = empty.copy(backdrop = b)
+            assertEquals("Abre la app para empezar", paint(frame).texts.single().text)
+            assertReadable("sin datos", frame, large)
+        }
+    }
+
+    @Test fun `todo lo de encima sigue a la tinta - en un fondo claro no queda nada blanco`() {
+        for (b in WidgetBackdrop.entries.filter { it.ink == WidgetInk.DARK }) {
+            val frame = frameOf(failed = true).copy(backdrop = b)
+            val image = paint(frame)
+            assertTrue(image.texts.filter { it.pill == null }.all { it.color == WidgetInk.DARK.color })
+            // El punto más claro del fondo solo, y ningún píxel (textos, iconos, píldoras) más claro que él.
+            val bare = paint(frame, bare = true).bitmap
+            var brightest = 0f
+            for (y in 0 until bare.height step 3) for (x in 0 until bare.width step 3) {
+                val p = bare.getPixel(x, y)
+                if (Color.alpha(p) == 255) brightest = maxOf(brightest, luminance(p))
+            }
+            for (y in 0 until image.bitmap.height) for (x in 0 until image.bitmap.width) {
+                val p = image.bitmap.getPixel(x, y)
+                if (Color.alpha(p) == 255) assertTrue("$b ($x, $y) ${Integer.toHexString(p)}", luminance(p) <= brightest + 0.02f)
+            }
+        }
+    }
+
+    @Test fun `el widget ya no decodifica fotos ni mide velo`() {
+        val dir = java.io.File("src/main/java/com/trastealabs/tiempo/widget")
+        assertTrue(dir.absolutePath, dir.isDirectory)
+        assertFalse(java.io.File(dir, "WidgetVeil.kt").exists())
+        val banned = Regex("\\b(decodeBand|bandDecoder|SkyPhoto|PhotoCache|skyPhotoNow|solveVeil|solvePill|drawVeil|VEIL_[A-Z]+)\\b")
+        dir.listFiles()!!.filter { it.extension == "kt" }.forEach { f ->
+            val hit = banned.find(f.readText())
+            assertTrue("${f.name}: ${hit?.value}", hit == null)
+        }
+        // Y la expresión caza lo que promete.
+        assertTrue(banned.containsMatchIn("val band = bandDecoder.decode(ctx, SkyPhoto.FOG)"))
     }
 
     // ---------- etiqueta y nombre largo ----------
@@ -202,12 +278,12 @@ class WidgetPainterTest {
 
     // ---------- bare, determinismo, luna ----------
 
-    @Test fun `bare no pinta textos y deja el mismo velo`() {
+    @Test fun `bare no pinta textos y deja el mismo fondo`() {
         val frame = frameOf()
         val full = paint(frame)
         val bare = paint(frame, bare = true)
         assertTrue(bare.texts.isEmpty())
-        assertEquals(full.veil, bare.veil)
+        assertEquals(full.backdrop, bare.backdrop)
         assertFalse(full.bitmap.sameAs(bare.bitmap))
     }
 
@@ -217,12 +293,45 @@ class WidgetPainterTest {
 
     @Test fun `la luna se pinta si el frame la trae`() {
         val night = TestData.at(2025, 6, 10, 23, 30)
-        val frame = frameOf(TestData.snapshot(night).let { it.copy(current = it.current.copy(isDay = false)) }, at = night)
+        val frame = frameOf(TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = 0, isDay = false)) }, at = night)
         assertTrue(frame.moon != MoonShow.NONE)
         val lit = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         val withMoon = paint(frame, moon = MoonLook(frame.moonPhase!!, false, lit))
         val without = paint(frame)
         assertFalse(withMoon.bitmap.sameAs(without.bitmap))
+    }
+
+    @Test fun `la luna va en el despejado de noche y no en un fondo claro, donde seria un disco gris (026)`() {
+        val night = TestData.at(2025, 6, 10, 23, 30)
+        val lit = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        fun frame(code: Int) = frameOf(TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = code, isDay = false)) }, at = night)
+        val clear = frame(0)
+        assertEquals(WidgetBackdrop.NIGHT_CLEAR, clear.backdrop)
+        assertFalse(paint(clear, moon = MoonLook(clear.moonPhase!!, false, lit)).bitmap.sameAs(paint(clear).bitmap))
+        val fog = frame(45)
+        assertEquals(WidgetBackdrop.FOG, fog.backdrop)
+        // Sin luna en el frame: ni se pinta ni se le guarda sitio en la fila del sitio (revisión del 026).
+        assertEquals(MoonShow.NONE, fog.moon)
+        assertEquals(null, fog.moonPhase)
+        assertTrue(paint(fog, moon = MoonLook(0.5, false, lit)).bitmap.sameAs(paint(fog).bitmap))
+        val long = Place("Sanlúcar de Barrameda", "ES", TestData.place.position)
+        val fogLong = frameOf(TestData.snapshot(night, place = long).let { it.copy(current = it.current.copy(weatherCode = 45, isDay = false)) }, at = night)
+        assertTrue(paint(fogLong).texts.any { it.text == "Sanlúcar de Barrameda" })
+    }
+
+    @Test fun `la pildora de aviso lleva su borde donde no se distingue del fondo y no donde si (026)`() {
+        // El borde es de 1 dp por dentro: a medio dp del borde izquierdo de la píldora, a la altura de su texto.
+        fun edge(b: WidgetBackdrop): Int {
+            val image = paint(warned(WarningLevel.YELLOW, "vientos").copy(backdrop = b))
+            val chip = image.texts.first { it.pill == warningColor(WarningLevel.YELLOW) }
+            val x = chip.rect.left - (6f + 13f + 3f) * density + 0.5f * density
+            return image.bitmap.getPixel(x.toInt(), chip.rect.centerY().toInt())
+        }
+        assertTrue(needsRim(WarningLevel.YELLOW, WidgetBackdrop.FOG))
+        val rimmed = edge(WidgetBackdrop.FOG)
+        assertTrue(Integer.toHexString(rimmed), contrast(rimmed, WidgetBackdrop.FOG.colorAt(300f, 20f, 328f, 146f)) >= 3f)
+        assertFalse(needsRim(WarningLevel.YELLOW, WidgetBackdrop.STORM))
+        assertTrue(contrast(edge(WidgetBackdrop.STORM), warningColor(WarningLevel.YELLOW)) < 1.2f)
     }
 
     // ---------- memoria (H11) ----------
@@ -334,15 +443,8 @@ class WidgetPainterTest {
         assertEquals(36f * density, paintAt(smallFrame(), small).text("12°").sizePx, 0.01f)
     }
 
-    @Test fun `el velo da al menos 4,5 en las 14 fotos y en los tres tamanos`() {
-        for (photo in SkyPhoto.entries) {
-            for (size in mediumSizes) {
-                val i = paintAt(mediumFrame().copy(photo = photo), size)
-                assertTrue("4×1 $photo $size: ${i.veil.minContrast}", i.veil.minContrast >= 4.5f)
-            }
-            val s = paintAt(smallFrame().copy(photo = photo), small)
-            assertTrue("2×1 $photo: ${s.veil.minContrast}", s.veil.minContrast >= 4.5f)
-        }
+    @Test fun `el 4x1 llega a 4,5 en cada fondo y en los tres tamanos`() {
+        for (b in WidgetBackdrop.entries) for (size in mediumSizes) assertReadable("4×1", mediumFrame().copy(backdrop = b), size)
     }
 
     @Test fun `un tamano intermedio elige su version y no saca textos fuera`() {
@@ -481,11 +583,7 @@ class WidgetPainterTest {
         }
     }
 
-    @Test fun `el velo del de dias da al menos 4,5 en las 14 fotos, y su memoria cabe (025)`() {
-        for (photo in SkyPhoto.entries) {
-            val i = paint(frameOf(layout = WidgetLayout.TALL).copy(photo = photo), tall)
-            assertTrue("$photo: ${i.veil.minContrast}", i.veil.minContrast >= 4.5f)
-        }
+    @Test fun `la memoria del de dias cabe (025)`() {
         val limit = 1080L * 2400 * 4 / 2
         assertTrue(paint(frameOf(layout = WidgetLayout.TALL), 328f to 280f).bitmap.allocationByteCount <= limit)
     }
@@ -518,27 +616,14 @@ class WidgetPainterTest {
         }
     }
 
-    @Test fun `la pildora de sin conexion entra en la medida del velo y su texto llega a 4,5 en las 14 fotos (017 H4)`() {
-        for (size in listOf(large, mediumOppo)) for (photo in SkyPhoto.entries) {
+    @Test fun `el texto de la pildora de sin conexion llega a 4,5 en cada fondo (017 H4, 026)`() {
+        for (size in listOf(large, mediumOppo)) for (b in WidgetBackdrop.entries) {
             val layout = if (size == large) WidgetLayout.LARGE else WidgetLayout.MEDIUM
-            val frame = frameOf(failed = true, layout = layout).copy(photo = photo)
-            val withText = paint(frame, size)
-            val bare = paint(frame, size, bare = true).bitmap
-            val chip = withText.texts.firstOrNull { it.text.endsWith("10:20") } ?: error("$layout $photo: ${withText.texts.map { it.text }}")
-            val ratios = ArrayList<Float>()
-            var y = chip.rect.top + chip.rect.height() * 0.18f
-            while (y < chip.rect.top + chip.rect.height() * 0.82f) {
-                var x = chip.rect.left + 3f
-                while (x < chip.rect.right - 3f) {
-                    val p = bare.getPixel(x.toInt(), y.toInt())
-                    ratios.add(ratioAt(Color.red(p).toFloat(), Color.green(p).toFloat(), Color.blue(p).toFloat(), 1f))
-                    x += 4.5f
-                }
-                y += 4.5f
-            }
-            ratios.sort()
-            val worst = ratios[(ratios.size * 0.01).toInt()]
-            assertTrue("$layout $photo: $worst", worst >= 4.5f)
+            val frame = frameOf(failed = true, layout = layout).copy(backdrop = b)
+            val image = paint(frame, size)
+            val chip = image.texts.firstOrNull { it.text.endsWith("10:20") } ?: error("$layout $b: ${image.texts.map { it.text }}")
+            assertEquals(b.ink.pill, chip.pill)
+            assertTrue("$layout $b", worstUnder(chip, paint(frame, size, bare = true).bitmap) >= 4.5f)
         }
     }
 
@@ -624,12 +709,13 @@ class WidgetPainterTest {
         assertPhraseClean(image, "corta")
     }
 
-    @Test fun `la frase va a 12 sp de peso 400 al 92 por ciento, la letra de R font`() {
+    @Test fun `la frase va a 12 sp de peso 400 con la tinta principal del fondo, la letra de R font`() {
         val image = paint(frameOf(phrase = longPhrase))
         for (l in image.phraseLines()) {
             assertEquals(12f * density, l.sizePx, 0.01f)
             assertEquals(400, l.weight)
-            assertEquals(0.92f, l.alpha, 0.001f)
+            assertEquals(image.backdrop.ink.primary, l.alpha, 0.001f)
+            assertEquals(image.backdrop.ink.color, l.color)
             assertEquals(ResourcesCompat.getFont(context, R.font.google_sans_flex_400), l.typeface)
         }
     }
@@ -723,7 +809,6 @@ class WidgetPainterTest {
         assertTrue(plain.bitmap.sameAs(paint(frameOf(phrase = "")).bitmap))
         assertTrue(plain.bitmap.sameAs(paint(frameOf(phrase = "   ")).bitmap))
         assertEquals(plain.texts.map { it.text }, paint(frameOf(phrase = null)).texts.map { it.text })
-        assertEquals(plain.veil, paint(frameOf(phrase = null)).veil)
         assertTrue(plain.texts.any { it.text == "Nublado" })
     }
 
@@ -751,15 +836,7 @@ class WidgetPainterTest {
         }
     }
 
-    @Test fun `la frase queda dentro de la capa de arriba del velo, a menos de 86 dp, para que no vuelva la linea del 017`() {
-        val image = paint(frameOf(phrase = longPhrase))
-        val range = image.text("Máx 18° · Mín 9°")
-        val top = VEIL_LAYERS.getValue(WidgetLayout.LARGE).first { it.side == VeilSide.TOP }
-        assertTrue("el bloque acaba en ${range.rect.bottom / density} dp", range.rect.bottom <= top.fullDp * density)
-        for (l in image.phraseLines()) assertTrue(l.rect.bottom <= top.fullDp * density)
-    }
-
-    @Test fun `el texto de la frase llega a 4,5 en las 14 fotos, de dia y de noche, con aviso y con la mas larga`() {
+    @Test fun `el texto de la frase llega a 4,5 en cada fondo, de dia y de noche, con aviso y con la mas larga`() {
         val night = TestData.at(2025, 6, 10, 23, 30)
         val nightSnapshot = TestData.snapshot(night, currentC = 14.0).let { it.copy(current = it.current.copy(isDay = false)) }
         val cases = listOf(
@@ -770,34 +847,8 @@ class WidgetPainterTest {
             "sin conexión" to frameOf(failed = true, phrase = stormPhrase),
             "noche" to frameOf(nightSnapshot, at = night, phrase = longPhrase),
         )
-        for ((label, base) in cases) for (photo in SkyPhoto.entries) for (size in oppoSizes) {
-            val frame = base.copy(photo = photo)
-            val image = paint(frame, size)
-            assertTrue("$label $photo $size: velo ${image.veil.minContrast}", image.veil.minContrast >= 4.5f)
-        }
-    }
-
-    @Test fun `medido en los pixeles, el texto de la frase llega a 4,5 sobre las 14 fotos`() {
-        for (photo in SkyPhoto.entries) {
-            val frame = frameOf(phrase = longPhrase).copy(photo = photo)
-            val withText = paint(frame)
-            val bare = paint(frame, bare = true).bitmap
-            val ratios = ArrayList<Float>()
-            for (line in withText.phraseLines()) {
-                var y = line.rect.top + line.rect.height() * 0.18f
-                while (y < line.rect.top + line.rect.height() * 0.82f) {
-                    var x = line.rect.left + 3f
-                    while (x < line.rect.right - 3f) {
-                        val p = bare.getPixel(x.toInt(), y.toInt())
-                        ratios.add(ratioAt(Color.red(p).toFloat(), Color.green(p).toFloat(), Color.blue(p).toFloat(), 0.92f))
-                        x += 4.5f
-                    }
-                    y += 4.5f
-                }
-            }
-            ratios.sort()
-            val worst = ratios[(ratios.size * 0.01).toInt()]
-            assertTrue("$photo: $worst", worst >= 4.5f)
+        for ((label, base) in cases) for (b in WidgetBackdrop.entries) for (size in oppoSizes) {
+            assertReadable(label, base.copy(backdrop = b), size)
         }
     }
 

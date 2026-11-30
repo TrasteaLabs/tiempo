@@ -19,12 +19,7 @@ import com.trastealabs.tiempo.domain.Scene
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.WarningLevel
 import com.trastealabs.tiempo.ui.scene.MoonLook
-import com.trastealabs.tiempo.ui.scene.PhotoCache
-import com.trastealabs.tiempo.ui.scene.decodeBand
-import com.trastealabs.tiempo.ui.scene.photoCrop
-import org.junit.After
 import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -47,19 +42,6 @@ class WidgetSheetTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val zone = ZoneId.of("Europe/Madrid")
     private fun at(h: Int, m: Int = 0) = ZonedDateTime.of(2025, 6, 10, h, m, 0, 0, zone).toEpochSecond()
-
-    @Before fun realPhotos() {
-        bandDecoder = BandDecoder { ctx, photo, w, h, sample ->
-            val full = ctx.resources.openRawResource(PhotoCache.resOf(photo)).use { BitmapFactory.decodeStream(it) }
-            val r = photoCrop(photo, w, h)
-            val cut = Bitmap.createBitmap(full, r.left, r.top, r.width(), r.height())
-            Bitmap.createScaledBitmap(cut, (r.width() + sample - 1) / sample, (r.height() + sample - 1) / sample, true)
-        }
-    }
-
-    @After fun restoreDecoder() {
-        bandDecoder = BandDecoder { ctx, photo, w, h, sample -> decodeBand(ctx, photo, w, h, sample) }
-    }
 
     /** Una situación: su nombre, lo guardado, la hora a la que se mira y el parte de la IA (si lo hay). */
     private class Case(val name: String, val state: StoredState, val now: Long, val report: AiReport? = null)
@@ -121,6 +103,76 @@ class WidgetSheetTest {
         "4x4 328x280" to (328f to 280f),
     )
 
+    /**
+     * 026: la hoja de solo fondos, para elegir y afinar la paleta: cada fondo a 328 × 146 con texto de muestra en sus dos
+     * opacidades, la píldora de «Sin conexión» y la de aviso amarillo y roja (con su borde si lo lleva).
+     */
+    @Test fun `pinta la hoja de fondos`() {
+        val name = System.getProperty("widgetSheet")
+        assumeTrue("solo con -PwidgetSheet", !name.isNullOrBlank())
+        val out = File("build/widget-sheet/$name").apply { mkdirs() }
+        val d = 2f
+        val w = 328f
+        val h = 146f
+        val cols = 3
+        val all = WidgetBackdrop.entries
+        val cellW = (w * d).toInt()
+        val cellH = (h * d).toInt()
+        val gap = 16
+        val labelH = 34
+        val rows = (all.size + cols - 1) / cols
+        val sheet = Bitmap.createBitmap(cols * (cellW + gap) + gap, rows * (cellH + labelH + gap) + gap, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet)
+        canvas.drawColor(Color.rgb(0x5A, 0x60, 0x6E))
+        val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 20f; typeface = Typeface.DEFAULT_BOLD }
+        fun face(res: Int) = androidx.core.content.res.ResourcesCompat.getFont(context, res)
+        all.forEachIndexed { i, b ->
+            val x0 = gap + (i % cols) * (cellW + gap).toFloat()
+            val y0 = gap + (i / cols) * (cellH + labelH + gap).toFloat()
+            canvas.drawText("${b.name} · ${b.ink.name}", x0, y0 + 24f, label)
+            val cell = Bitmap.createBitmap(cellW, cellH, Bitmap.Config.ARGB_8888)
+            val c = Canvas(cell)
+            drawBackdrop(c, b, cellW.toFloat(), cellH.toFloat())
+            fun text(t: String, x: Float, y: Float, size: Float, weight: Int, alpha: Float) = c.drawText(t, x * d, y * d, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = face(if (weight <= 300) com.trastealabs.tiempo.R.font.google_sans_flex_300 else if (weight <= 400) com.trastealabs.tiempo.R.font.google_sans_flex_400 else com.trastealabs.tiempo.R.font.google_sans_flex_500)
+                textSize = size * d
+                color = b.ink.color
+                this.alpha = (alpha * 255).toInt()
+            })
+            text("Madrid", 14f, 24f, 16f, 500, b.ink.primary)
+            text("24°", 14f, 82f, 57f, 300, b.ink.primary)
+            text("Despejado", 210f, 60f, 14f, 500, b.ink.primary)
+            text("Máx 26° · Mín 12°", 196f, 80f, 14f, 400, b.ink.secondary)
+            listOf("11:00", "12:00", "13:00", "14:00", "15:00").forEachIndexed { k, t -> text(t, 18f + k * 62f, 112f, 12f, 500, b.ink.secondary) }
+            listOf("21°", "23°", "24°", "25°", "26°").forEachIndexed { k, t -> text(t, 24f + k * 62f, 136f, 12f, 500, b.ink.primary) }
+            fun pill(left: Float, top: Float, wDp: Float, color: Int, rim: Int?) {
+                val r = android.graphics.RectF(left * d, top * d, (left + wDp) * d, (top + 20f) * d)
+                c.drawRoundRect(r, 10f * d, 10f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+                if (rim != null) c.drawRoundRect(r.apply { inset(0.5f * d, 0.5f * d) }, 9.5f * d, 9.5f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE; strokeWidth = d; this.color = rim
+                })
+            }
+            pill(150f, 10f, 70f, b.ink.pill, null)
+            text("Sin conexión", 158f, 24f, 12f, 500, 1f)
+            pill(226f, 10f, 44f, warningColor(WarningLevel.YELLOW), if (needsRim(WarningLevel.YELLOW, b)) b.ink.rim else null)
+            pill(276f, 10f, 40f, warningColor(WarningLevel.RED), if (needsRim(WarningLevel.RED, b)) b.ink.rim else null)
+            clearCornersForSheet(c, cellW.toFloat(), cellH.toFloat(), WIDGET_CORNER * d)
+            canvas.drawBitmap(cell, x0, y0 + labelH, null)
+            cell.recycle()
+        }
+        File(out, "fondos.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        sheet.recycle()
+    }
+
+    private fun clearCornersForSheet(canvas: Canvas, w: Float, h: Float, radius: Float) {
+        val outside = android.graphics.Path().apply {
+            fillType = android.graphics.Path.FillType.EVEN_ODD
+            addRect(0f, 0f, w, h, android.graphics.Path.Direction.CW)
+            addRoundRect(0f, 0f, w, h, radius, radius, android.graphics.Path.Direction.CW)
+        }
+        canvas.drawPath(outside, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) })
+    }
+
     @Test fun `pinta la hoja de contactos`() {
         val name = System.getProperty("widgetSheet")
         assumeTrue("solo con -PwidgetSheet", !name.isNullOrBlank())
@@ -155,7 +207,7 @@ class WidgetSheetTest {
                 canvas.drawText(c.name, x.toFloat(), (y + 24).toFloat(), ink)
                 canvas.drawBitmap(image.bitmap, x.toFloat(), (y + labelH).toFloat(), null)
                 val shown = if (image.phraseShown) frame else frame.copy(phrase = null)
-                descriptions.append("${c.name}: ${widgetDescription(shown, context, image.hoursShown, image.daysShown)}  [contraste ${"%.1f".format(image.veil.minContrast)}]\n")
+                descriptions.append("${c.name}: ${widgetDescription(shown, context, image.hoursShown, image.daysShown)}  [fondo ${image.backdrop}]\n")
                 image.bitmap.recycle()
             }
             File(out, label.replace(' ', '_') + ".png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
