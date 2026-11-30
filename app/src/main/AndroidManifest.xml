@@ -54,6 +54,18 @@
                 android:resource="@xml/weather_widget_large_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.WeatherWidgetDaysReceiver"
+            android:exported="true"
+            android:label="@string/widget_days_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_widget_days_info" />
+        </receiver>
+
         <!-- Alarmas de respaldo, de medianoche y de la mañana; tras reiniciar, actualizar o cambiar de huso u hora, las vuelve a poner (y repinta el widget, 025). -->
         <receiver
             android:name=".refresh.RefreshAlarmReceiver"

@@ -440,6 +440,35 @@ class WidgetPainterTest {
         assertTrue("$total B > $limit B", total <= limit)
     }
 
+    // ---------- 025 · el de días (4×3) ----------
+
+    private val tall = 328f to 210f
+
+    @Test fun `el de dias lleva las horas y debajo una fila de dias, sin pisarse y dentro (025)`() {
+        val image = paint(frameOf(layout = WidgetLayout.TALL), tall)
+        val hours = image.texts.filter { it.text.matches(clock) }
+        val days = image.texts.filter { it.text in listOf("Mié", "Jue", "Vie", "Sáb", "Dom") }
+        assertEquals(5, image.daysShown)
+        assertEquals(5, days.size)
+        assertTrue(days.minOf { it.rect.top } >= hours.maxOf { it.rect.bottom })
+        // Máxima y mínima en la misma línea, la mínima más apagada.
+        val max = image.text("19°").let { image.texts.first { t -> t.text == "19°" && t.rect.top > days.first().rect.top } }
+        val min = image.texts.first { it.text == "10°" && it.rect.top == max.rect.top }
+        assertTrue(min.rect.left >= max.rect.right && min.alpha < max.alpha)
+        image.texts.forEach {
+            assertTrue("«${it.text}» ${it.rect}", it.rect.left >= 0f && it.rect.right <= 328f * density && it.rect.bottom <= 210f * density)
+        }
+    }
+
+    @Test fun `el velo del de dias da al menos 4,5 en las 14 fotos, y su memoria cabe (025)`() {
+        for (photo in SkyPhoto.entries) {
+            val i = paint(frameOf(layout = WidgetLayout.TALL).copy(photo = photo), tall)
+            assertTrue("$photo: ${i.veil.minContrast}", i.veil.minContrast >= 4.5f)
+        }
+        val limit = 1080L * 2400 * 4 / 2
+        assertTrue(paint(frameOf(layout = WidgetLayout.TALL), 328f to 280f).bitmap.allocationByteCount <= limit)
+    }
+
     // ---------- 017 P1 ----------
 
     @Test fun `con 1, 3 y 5 horas las horas se reparten por todo el ancho sin hueco a la derecha (017 H4)`() {

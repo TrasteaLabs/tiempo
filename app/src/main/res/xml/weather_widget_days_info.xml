@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 025: tamaño inicial 4×3, con la fila de los próximos días; se puede redimensionar como los otros dos.
+     updatePeriodMillis = 0: el widget no se actualiza solo, lo repintan el refresco y la alarma de medianoche. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_days_description"
+    android:initialLayout="@layout/widget_preview"
+    android:minWidth="250dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="3"
+    android:maxResizeWidth="530dp"
+    android:maxResizeHeight="450dp"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:previewLayout="@layout/widget_preview"
+    android:updatePeriodMillis="0" />

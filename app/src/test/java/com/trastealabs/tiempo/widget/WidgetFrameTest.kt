@@ -49,6 +49,45 @@ class WidgetFrameTest {
         assertEquals(SkyPhoto.CLOUDS, frame(StoredState(null, false)).photo)
     }
 
+    // ---------- 025 · los próximos días (el de días) ----------
+
+    @Test fun `el de dias empieza manana, con el dia corto, el icono, max y min y la lluvia de la lista de la app (025)`() {
+        val f = frame(layout = WidgetLayout.TALL)
+        // El 10-6-2025 es martes: los días, de miércoles a martes, siete como mucho.
+        assertEquals(listOf("Mié", "Jue", "Vie", "Sáb", "Dom", "Lun", "Mar"), f.days.map { it.label })
+        assertEquals("miércoles", f.days[0].spoken)
+        assertEquals("19°", f.days[0].max) // TestData: 18 + i y 9 + i
+        assertEquals("10°", f.days[0].min)
+        assertTrue(f.days.all { it.icon != 0 })
+        assertEquals("30 %", f.days[0].rain)
+        // Los demás tamaños no los calculan.
+        for (layout in listOf(WidgetLayout.SMALL, WidgetLayout.MEDIUM, WidgetLayout.LARGE)) assertTrue(frame(layout = layout).days.isEmpty())
+    }
+
+    @Test fun `los dias cruzan el cambio de mes y una lluvia por debajo del umbral no sale (025)`() {
+        val endOfMonth = TestData.at(2025, 6, 28, 10, 0) // sábado
+        val s = TestData.snapshot(endOfMonth).let { snap ->
+            snap.copy(daily = snap.daily.mapIndexed { i, d -> if (i == 2) d.copy(precipProbabilityMax = 19) else d })
+        }
+        val f = frame(StoredState(s, false), at = endOfMonth, layout = WidgetLayout.TALL)
+        assertEquals(listOf("Dom", "Lun", "Mar", "Mié"), f.days.take(4).map { it.label })
+        assertNull(f.days[1].rain) // lunes 30: 19 %
+    }
+
+    @Test fun `con pocos dias guardados salen los que hay, y con el dato de ayer no sale hoy como proximo (025)`() {
+        val short = snapshot.copy(daily = snapshot.daily.take(3)) // hoy, mañana y pasado
+        assertEquals(listOf("Mié", "Jue"), frame(StoredState(short, false), layout = WidgetLayout.TALL).days.map { it.label })
+        val old = TestData.snapshot(TestData.at(2025, 6, 9, 20, 0))
+        assertEquals("Mié", frame(StoredState(old, true), layout = WidgetLayout.TALL).days.first().label)
+        assertTrue(frame(StoredState(null, false), layout = WidgetLayout.TALL).days.isEmpty())
+    }
+
+    @Test fun `TalkBack lee los dias que se ven (025)`() {
+        val d = widgetDescription(frame(layout = WidgetLayout.TALL), context, hoursShown = 0, daysShown = 2)
+        assertTrue(d, d.contains(". Próximos días: miércoles, máxima 19° y mínima 10°, 30 % de lluvia; jueves,"))
+        assertFalse(d, d.contains("viernes"))
+    }
+
     @Test fun `sin datos no hay sitio y la foto es la de nubes`() {
         val f = frame(StoredState(null, false))
         assertNull(f.place)

@@ -3,7 +3,7 @@
 Actualizado: 2026-11-29. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1609 tests de la app, verde; también en GitHub). Versión 1.1.0 en betas.
 
 ## Encargo en curso
-025-widgets · fase: construcción (bloque 5 de 6) (plan en `docs/encargos/025-widgets/plan.md`: revisión, rediseño, lluvia y próximos días). Después: 026, elegir el sitio de cada widget (decidido por Álvaro el 29-11; faltan sus dos decisiones: refrescar sitios guardados en segundo plano y el dato nuevo guardado); 027, publicar en Play Store.
+025-widgets · fase: construcción (bloque 6 de 6) (plan en `docs/encargos/025-widgets/plan.md`: revisión, rediseño, lluvia y próximos días). Después: 026, elegir el sitio de cada widget (decidido por Álvaro el 29-11; faltan sus dos decisiones: refrescar sitios guardados en segundo plano y el dato nuevo guardado); 027, publicar en Play Store.
 
 Último entregado: 024-revision-completa (`docs/encargos/024-revision-completa/entrega.md`).
 

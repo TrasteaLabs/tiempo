@@ -219,7 +219,9 @@ fun widgetDescription(frame: WidgetFrame, context: Context, hoursShown: Int = fr
         val days = frame.days.take(daysShown)
         if (days.isNotEmpty()) {
             append(context.getString(R.string.widget_desc_days))
-            append(days.joinToString("; ") { d -> "${d.spoken}, ${d.max} y ${d.min}" + (d.rain?.let { context.getString(R.string.widget_desc_rain, it) } ?: "") })
+            append(days.joinToString("; ") { d ->
+                context.getString(R.string.widget_desc_day, d.spoken, d.max, d.min) + (d.rain?.let { context.getString(R.string.widget_desc_day_rain, it) } ?: "")
+            })
         }
         frame.warning?.let { append(context.getString(R.string.widget_desc_warning, levelWord(context, it.level), it.spoken)) }
         val age = frame.age

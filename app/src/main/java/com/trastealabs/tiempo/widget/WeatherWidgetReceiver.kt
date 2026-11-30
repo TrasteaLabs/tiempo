@@ -11,3 +11,8 @@ class WeatherWidgetReceiver : GlanceAppWidgetReceiver() {
 class WeatherWidgetLargeReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeatherWidget()
 }
+
+/** 025: la misma pantalla con su entrada en el selector, que nace en 4×3 y enseña los próximos días. */
+class WeatherWidgetDaysReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = WeatherWidget()
+}
