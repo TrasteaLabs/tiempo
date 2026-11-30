@@ -64,7 +64,7 @@ enum class WidgetBackdrop(
     STORM(0xFF463566.toInt(), 0xFF1D1633.toInt(), 0xFF9A82D0.toInt(), 0.22f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
 
     /** Nieve: blanco frío, azulado abajo. */
-    SNOW(0xFFF4F8FC.toInt(), 0xFFCFDDEC.toInt(), 0xFFFFFFFF.toInt(), 0.6f, 0.85f, -0.15f, 0.75f, WidgetInk.DARK),
+    SNOW(0xFFF6FAFF.toInt(), 0xFFC6DAEF.toInt(), 0xFFFFFFFF.toInt(), 0.6f, 0.85f, -0.15f, 0.75f, WidgetInk.DARK),
 
     /** Despejado de noche: azul tinta, con la luna. */
     NIGHT_CLEAR(0xFF1B2A5A.toInt(), 0xFF0A1130.toInt(), 0xFF3D5BA8.toInt(), 0.25f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
