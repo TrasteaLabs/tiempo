@@ -60,8 +60,24 @@
     <string name="sky_storm">Tormenta</string>
     <string name="widget_open_app">Abre la app para empezar</string>
     <string name="widget_open_app_short">Abre la app</string>
-    <string name="widget_warning">Aviso</string>
+    <string name="widget_offline">Sin conexión</string>
+    <string name="widget_until_offline">%1$s · %2$s</string>
+    <string name="widget_desc_hours">. Próximas horas:\u0020</string>
+    <string name="widget_desc_day">%1$s, máxima %2$s y mínima %3$s</string>
+    <string name="widget_desc_day_rain">, %1$s de lluvia</string>
+    <string name="widget_desc_days">. Próximos días:\u0020</string>
+    <string name="widget_desc_rain">\u0020y %1$s de lluvia</string>
+    <string-array name="weekdays_long">
+        <item>lunes</item>
+        <item>martes</item>
+        <item>miércoles</item>
+        <item>jueves</item>
+        <item>viernes</item>
+        <item>sábado</item>
+        <item>domingo</item>
+    </string-array>
     <string name="widget_until">%1$s · hasta las %2$s</string>
+    <string name="widget_until_spoken">%1$s hasta las %2$s</string>
     <string name="widget_desc_range">, máxima %1$s y mínima %2$s</string>
     <string name="widget_desc_warning">. Aviso %1$s: %2$s</string>
     <string name="widget_desc_offline">. Sin conexión, datos %1$s</string>
@@ -71,6 +87,8 @@
     <string name="widget_level_red">rojo</string>
     <string name="widget_large_label">Tiempo (grande)</string>
     <string name="widget_description">El tiempo de donde estás, con lo último guardado</string>
+    <string name="widget_days_label">Tiempo (próximos días)</string>
+    <string name="widget_days_description">El tiempo de donde estás y de los próximos días, con lo último guardado</string>
     <string name="battery_title">Para que el widget no se congele</string>
     <string name="battery_note">ColorOS cierra las apps en segundo plano para ahorrar batería. Te lo digo solo esta vez:</string>
     <string name="battery_step1_title">Ubicación: «Permitir todo el tiempo»</string>

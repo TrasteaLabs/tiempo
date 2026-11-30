@@ -18,6 +18,8 @@ data class VeilLayer(val side: VeilSide, val fullDp: Float, val fadeDp: Float, v
 /** Las capas de la maqueta (variante A, `L` de `widget()`). */
 val VEIL_LAYERS: Map<WidgetLayout, List<VeilLayer>> = mapOf(
     WidgetLayout.LARGE to listOf(VeilLayer(VeilSide.TOP, 86f, 10f, 0.8f), VeilLayer(VeilSide.BOTTOM, 56f, 30f)),
+    // 025: el de días lleva abajo dos filas (horas y días): la capa de abajo cubre las dos.
+    WidgetLayout.TALL to listOf(VeilLayer(VeilSide.TOP, 86f, 10f, 0.8f), VeilLayer(VeilSide.BOTTOM, 120f, 30f)),
     WidgetLayout.MEDIUM to listOf(VeilLayer(VeilSide.ALL, 0f, 0f)),
     WidgetLayout.SMALL to listOf(VeilLayer(VeilSide.ALL, 0f, 0f)),
 )

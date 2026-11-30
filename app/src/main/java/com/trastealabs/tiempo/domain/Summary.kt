@@ -99,6 +99,32 @@ private fun dayPhrase(date: LocalDate, today: LocalDate): String {
     }
 }
 
+/**
+ * 025: la lluvia de la regla 1 dicha corta, para el widget: la misma regla (desde 0,2 mm, en las 24 h desde la hora en
+ * curso) y las mismas horas que la línea del Resumen, sin la cantidad. «Lluvia a las 16:00», «Lluvia esta noche a las
+ * 22:00», «Lluvia mañana a las 08:00», «Lluvia hasta las 13:00», «Lluvia hasta medianoche», «Lluvia hasta mañana a las
+ * 01:00», «Lluvia todo el día» (o «Nieve…»). `null` si las 24 h están secas o no quedan horas.
+ */
+fun rainSoonText(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): String? {
+    val window = snapshot.hourly.filter { it.time + HOUR > now }.take(24)
+    val current = window.firstOrNull() ?: return null
+    if (current.wet) {
+        val noun = if (skyOf(current.weatherCode) == Sky.SNOW) "Nieve" else "Lluvia"
+        val stop = window.firstOrNull { !it.wet }
+        return when {
+            stop == null && window.size < 24 -> "$noun hasta el final de la previsión"
+            stop == null -> "$noun todo el día"
+            atMidnight(stop.time, zone) -> "$noun hasta medianoche"
+            sameDay(stop.time, now, zone) -> "$noun hasta las ${hhmm(stop.time, zone)}"
+            else -> "$noun hasta mañana a las ${hhmm(stop.time, zone)}"
+        }
+    }
+    val start = window.firstOrNull { it.wet } ?: return null
+    val noun = if (skyOf(start.weatherCode) == Sky.SNOW) "Nieve" else "Lluvia"
+    val word = whenWord(start.time, now, zone).let { if (it == "hoy") "" else "$it " }
+    return "$noun ${word}a las ${hhmm(start.time, zone)}"
+}
+
 /** Regla 1. Llueve ahora: cuándo para; si no, cuándo empieza. Con la cantidad del episodio desde ahora. */
 private fun rainLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryLine? {
     val current = window.first()

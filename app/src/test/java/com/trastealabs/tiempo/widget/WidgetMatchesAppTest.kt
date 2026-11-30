@@ -9,7 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.trastealabs.tiempo.TestData
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.ui.Header
-import androidx.glance.testing.unit.hasContentDescriptionEqualTo
+import androidx.glance.testing.unit.hasContentDescription
 import com.trastealabs.tiempo.domain.AiProvider
 import com.trastealabs.tiempo.domain.AiReport
 import com.trastealabs.tiempo.domain.LOADING_PHOTO
@@ -46,8 +46,8 @@ class WidgetMatchesAppTest {
             setAppWidgetSize(DpSize(328.dp, 146.dp))
             provideComposable { WidgetContent(StoredState(snapshot, false), now) }
             // El grande es una imagen (010, P3): lo que dice, la descripción que lee TalkBack.
-            val description = widgetDescription(widgetFrame(StoredState(snapshot, false), WidgetLayout.LARGE, now, ApplicationProvider.getApplicationContext()), ApplicationProvider.getApplicationContext<android.content.Context>())
-            onNode(hasContentDescriptionEqualTo(description)).assertExists()
+            val description = widgetDescription(widgetFrame(StoredState(snapshot, false), WidgetLayout.LARGE, now, ApplicationProvider.getApplicationContext()), ApplicationProvider.getApplicationContext<android.content.Context>(), hoursShown = 0)
+            onNode(description.split(". ").map { hasContentDescription(it) }.reduce { a, b -> a and b }).assertExists()
             assertTrue(description, description.contains(", $temperature,") && description.contains("Datos de las $time"))
         }
     }

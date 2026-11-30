@@ -113,6 +113,11 @@ android {
                 it.systemProperty("user.timezone", "UTC")
                 it.systemProperty("user.language", "en")
                 it.systemProperty("user.country", "US")
+                // 025: `-PwidgetSheet=<nombre>` pinta la hoja de contactos de los widgets (`WidgetSheetTest`) en
+                // `app/build/widget-sheet/<nombre>/`; sin la propiedad, esa prueba se salta.
+                project.findProperty("widgetSheet")?.let { name -> it.systemProperty("widgetSheet", name.toString()) }
+                // `-PwidgetPreviews=1` regenera las vistas previas del selector (`WidgetPreviewTest`).
+                project.findProperty("widgetPreviews")?.let { v -> it.systemProperty("widgetPreviews", v.toString()) }
             }
         }
     }

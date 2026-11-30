@@ -191,6 +191,21 @@ class RefreshSchedulerTest {
         assertTrue(RefreshAlarmReceiver.ACTION_MORNING in scheduledActions())
     }
 
+    @Test fun `un cambio de huso o de hora repinta los widgets y rearma la medianoche (025, N7)`() {
+        for (action in listOf(Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)) {
+            val repainted = CountDownLatch(1)
+            val before = RefreshAlarmReceiver.repaintWidgets
+            RefreshAlarmReceiver.repaintWidgets = { repainted.countDown() }
+            try {
+                RefreshAlarmReceiver().onReceive(context, Intent(action))
+                assertTrue(action, repainted.await(5, TimeUnit.SECONDS))
+                assertTrue(action, RefreshAlarmReceiver.ACTION_MIDNIGHT in scheduledActions())
+            } finally {
+                RefreshAlarmReceiver.repaintWidgets = before
+            }
+        }
+    }
+
     @Test fun `el origen MORNING se lee del inputData`() {
         assertEquals(RefreshOrigin.MORNING, originOf(androidx.work.workDataOf(RefreshScheduler.KEY_ORIGIN to "MORNING")))
     }

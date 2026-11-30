@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
 /**
  * El widget pintado entero en una imagen (010, P3): Glance solo admite letras del sistema por nombre, así que la foto, el
  * velo, los textos con la letra de la app, los iconos, la luna y la píldora se dibujan aquí, a [MAX_WIDGET_SCALE] px por dp
- * como mucho. Glance solo pone la imagen (con su descripción) y el toque que abre la app. Pinta los tres tamaños (4×2, 4×1 y 2×1).
+ * como mucho. Glance solo pone la imagen (con su descripción) y el toque que abre la app. Pinta los cuatro tamaños (2×1, 4×1, 4×2 y el de días, 025).
  */
 const val MAX_WIDGET_SCALE = 3f
 
@@ -57,7 +57,11 @@ data class PaintedText(
 )
 
 /** El resultado: la imagen, los textos pintados (vacío con `bare`) y el velo que se midió. */
-class WidgetImage(val bitmap: Bitmap, val texts: List<PaintedText>, val veil: VeilSolution, val phraseShown: Boolean = false)
+class WidgetImage(
+    val bitmap: Bitmap, val texts: List<PaintedText>, val veil: VeilSolution, val phraseShown: Boolean = false,
+    /** 025: cuántas horas y días se pintaron (los que lee TalkBack). */
+    val hoursShown: Int = 0, val daysShown: Int = 0,
+)
 
 private class Role(val sizeDp: Float, val lineDp: Float, val weight: Int)
 
@@ -108,21 +112,37 @@ private const val PAD_X = 14f
 private const val PAD_TOP = 10f
 private const val PAD_BOTTOM = 8f
 private const val TOP_ROW = 20f
-private const val HOURS_CELLS = 6
+private const val MAX_CELLS = 6
 private const val MOON_BOX = 26f
 private const val MOON_DISC = 22f
 private const val CHIP_MIN = 58f
 private const val NAME_MIN = 36f
 
+/** 025: lo mínimo que mide una celda de hora o de día (dp); con «100 %» al lado del icono, algo más. */
+private const val CELL_MIN = 48f
+private const val CELL_MIN_RAIN = 58f
+
+/** 025: el hueco entre la fila de horas y la de días (dp). */
+private const val ROWS_GAP = 8f
+
 /** Los márgenes del 4×1 y del 2×1 de la maqueta (dp). */
 private const val M_PAD_L = 12f
 private const val M_PAD_R = 10f
-private const val M_HOURS_W = 114f
+private const val M_CELL_W = 40f
 private const val M_GAP = 8f
 private const val M_MOON_BOX = 20f
 private const val S_MOON_BOX = 22f
 private const val PILL_H = 20f
 private const val LINE_GAP = 2f
+
+/** 025: el ancho (dp) desde el que el 4×1 lleva tres horas; por debajo, dos (un 3×1, o un 4×1 estrecho, que así deja sitio al aviso). */
+private const val M_THREE_HOURS_FROM = 300f
+
+/** 025: y por debajo de este, una (un 3×1, de 200 a 250 dp: así caben el cielo o la lluvia, la etiqueta y el aviso). */
+private const val M_TWO_HOURS_FROM = 260f
+
+/** El porcentaje de lluvia junto al icono de una hora o un día (025). */
+private val RainRole = role(CristalType.labelSmall)
 
 /**
  * Pinta el widget de [frame] en un bitmap de [widthDp] × [heightDp] a `min(density, MAX_WIDGET_SCALE)` px por dp. [moon]
@@ -150,6 +170,7 @@ fun paintWidget(
     } else {
         when (frame.layout) {
             WidgetLayout.LARGE -> plan.large(frame)
+            WidgetLayout.TALL -> plan.tall(frame)
             WidgetLayout.MEDIUM -> plan.medium(frame)
             WidgetLayout.SMALL -> plan.small(frame)
         }
@@ -159,12 +180,13 @@ fun paintWidget(
     val pixels = IntArray(w * h)
     bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
     var pillAlpha = 0f
+    val layers = VEIL_LAYERS.getValue(frame.layout)
     val veil = if (frame.place == null) {
         solvePill(pixels, w, h, s, plan.emptyPill, base = 0.42f).also { pillAlpha = it.k }
     } else {
-        solveVeil(pixels, w, h, s, plan.samples, VEIL_LAYERS.getValue(frame.layout))
+        solveVeil(pixels, w, h, s, plan.samples, layers)
     }
-    if (frame.place != null) drawVeil(canvas, VEIL_LAYERS.getValue(frame.layout), veil.k, s, w, h)
+    if (frame.place != null) drawVeil(canvas, layers, veil.k, s, w, h)
 
     // 4. Píldoras, iconos, luna y textos (nada de esto con `bare`).
     if (!bare) {
@@ -177,16 +199,22 @@ fun paintWidget(
             canvas.drawRoundRect(p.rect, p.rect.height() / 2, p.rect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.color })
         }
         plan.icons.forEach { drawIcon(context, canvas, it) }
-        if (moon != null && frame.moon.alpha > 0f) drawMoon(canvas, plan.moonCenter, plan.moonDiameter, moon, frame.moon.alpha)
+        if (moon != null && frame.moon.alpha > 0f && plan.moonDiameter > 0f) drawMoon(canvas, plan.moonCenter, plan.moonDiameter, moon, frame.moon.alpha)
         plan.texts.forEach { drawText(canvas, it) }
     }
 
     clearCorners(canvas, w.toFloat(), h.toFloat(), WIDGET_CORNER * s)
-    return WidgetImage(bitmap, if (bare) emptyList() else plan.texts.map { it.painted }, veil, phraseShown = plan.phraseShown)
+    return WidgetImage(
+        bitmap, if (bare) emptyList() else plan.texts.map { it.painted }, veil,
+        phraseShown = plan.phraseShown, hoursShown = plan.hoursShown, daysShown = plan.daysShown,
+    )
 }
 
 /** Un texto por pintar: lo que lleva [PaintedText], su color y dónde queda su línea base. */
 private class TextOp(val painted: PaintedText, val color: Int, val baseline: Float, val align: Paint.Align)
+
+/** Lo que va en la esquina de arriba: el aviso, la nube tachada (dato viejo) o la hora del dato a secas. */
+private enum class ChipKind { WARNING, OFFLINE, TIME }
 
 /** La disposición: cada pieza con su caja en px. */
 private class Plan(val context: Context, val s: Float, val widthDp: Float, val heightDp: Float) {
@@ -201,6 +229,10 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
     /** 018 P3: `true` si la frase del parte cabía y se pintó (si no, se pintó la palabra del cielo). */
     var phraseShown = false
 
+    /** 025: cuántas horas y cuántos días se pintaron (los que lee TalkBack). */
+    var hoursShown = 0
+    var daysShown = 0
+
     private fun fontFace(weight: Int): Typeface =
         ResourcesCompat.getFont(context, fontOf(weight)) ?: Typeface.DEFAULT
 
@@ -212,12 +244,15 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
 
     private fun width(text: String, r: Role): Float = paintOf(r).measureText(text)
 
+    private fun widthDp(text: String, r: Role): Float = width(text, r) / s
+
     /** [text] recortado con «…» para que quepa en [maxDp]. */
     private fun fit(text: String, r: Role, maxDp: Float): String {
         val paint = paintOf(r)
-        if (paint.measureText(text) <= maxDp * s) return text
+        // Medio píxel de holgura: un ancho que se midió en dp y vuelve a px no da justo lo mismo, y no debe cortar.
+        if (paint.measureText(text) <= maxDp * s + 0.5f) return text
         var t = text
-        while (t.isNotEmpty() && paint.measureText("$t…") > maxDp * s) t = t.dropLast(1)
+        while (t.isNotEmpty() && paint.measureText("$t…") > maxDp * s + 0.5f) t = t.dropLast(1)
         return t.trimEnd() + "…"
     }
 
@@ -248,6 +283,13 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         icons.add(IconOp(res, RectF(leftDp * s, (centerYDp - sizeDp / 2) * s, (leftDp + sizeDp) * s, (centerYDp + sizeDp / 2) * s), tint))
     }
 
+    /** Una píldora de [widthDp] centrada en [cy] desde [left], con su icono y su texto ya recortado. */
+    private fun pill(left: Float, cy: Float, w: Float, bg: Int, ink: Int, @DrawableRes res: Int, text: String, measured: Boolean) {
+        pills.add(PillOp(RectF(left * s, (cy - PILL_H / 2) * s, (left + w) * s, (cy + PILL_H / 2) * s), bg))
+        icon(res, left + 6f, cy, 13f, tint = ink)
+        add(text, ChipRole, left + 6f + 13f + 3f, cy - ChipRole.lineDp / 2, 1f, color = ink, measured = measured)
+    }
+
     /** Antes de abrir la app: «Abre la app para empezar» en su píldora, en medio. */
     fun empty(text: String) {
         val tw = width(text, EmptyRole) / s
@@ -260,85 +302,152 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         add(text, EmptyRole, left + 14f + 18f + 8f, top + pillH / 2 - EmptyRole.lineDp / 2, 1f, measured = false)
     }
 
-    /** 4×2: arriba sitio y etiqueta; en medio, temperatura y cielo; abajo, «Ahora» y cinco horas. */
+    private fun hoursHeight() = HourLabelRole.lineDp + 1f + 18f + 1f + HourLabelRole.lineDp
+
+    /** 4×2: arriba sitio y etiqueta; en medio, temperatura y lo que viene; abajo, las próximas horas. */
     fun large(frame: WidgetFrame) {
-        val hoursH = HourLabelRole.lineDp + 1f + 18f + 1f + HourLabelRole.lineDp
-        val hoursTop = heightDp - PAD_BOTTOM - hoursH
+        val hoursTop = heightDp - PAD_BOTTOM - hoursHeight()
         topRow(frame, PAD_X, widthDp - PAD_X, PAD_TOP + TOP_ROW / 2, MOON_BOX)
-        val topRowBottom = PAD_TOP + TOP_ROW
-        middle(frame, topRowBottom, hoursTop)
-        hours(frame, hoursTop)
+        middle(frame, PAD_TOP + TOP_ROW, hoursTop)
+        hoursShown = cells(frame.hours.map { Cell(it.label, it.icon, it.temp, null, it.rain) }, hoursTop)
     }
 
-    /** La fila del sitio, de [left] a [right] dp y centrada en [cy]: nombre, luna de [moonBox] dp y etiqueta. */
-    private fun topRow(frame: WidgetFrame, left: Float, right: Float, cy: Float, moonBox: Float) {
-        val moonSpace = if (frame.moon.alpha > 0f) moonBox + 6f else 0f
-        val badge = frame.badge
-        val name = frame.place.orEmpty()
-        val pinSpace = 14f + 3f
+    /** 025, el de días: el 4×2 y debajo una fila con los próximos días. */
+    fun tall(frame: WidgetFrame) {
+        val daysTop = heightDp - PAD_BOTTOM - hoursHeight()
+        val hoursTop = daysTop - ROWS_GAP - hoursHeight()
+        topRow(frame, PAD_X, widthDp - PAD_X, PAD_TOP + TOP_ROW / 2, MOON_BOX)
+        middle(frame, PAD_TOP + TOP_ROW, hoursTop)
+        hoursShown = cells(frame.hours.map { Cell(it.label, it.icon, it.temp, null, it.rain) }, hoursTop)
+        daysShown = cells(frame.days.map { Cell(it.label, it.icon, it.max, it.min, it.rain) }, daysTop)
+    }
 
-        // Anchuras naturales (dp) de la etiqueta (píldora o la hora a secas) y del nombre.
-        val chipText = when (badge) {
-            is WidgetBadge.Warning -> badge.text
-            is WidgetBadge.Offline -> badge.time.shown
-            is WidgetBadge.Updated -> badge.time.shown
+    /**
+     * La fila del sitio, de [left] a [right] dp y centrada en [cy]: nombre, luna de [moonBox] dp y etiqueta. La etiqueta es
+     * el aviso; si no hay, la nube tachada con «Sin conexión · 08:20» (o solo la hora si no cabe) cuando el dato es viejo;
+     * si no, la hora del dato a secas (solo en el 4×2 y el de días). 025: con aviso y dato viejo, la nube tachada y la hora
+     * van en lugar del alfiler, detrás del nombre.
+     */
+    private fun topRow(frame: WidgetFrame, left: Float, right: Float, cy: Float, moonBox: Float) {
+        val warning = frame.warning
+        val age = frame.age
+        val wide = frame.layout == WidgetLayout.LARGE || frame.layout == WidgetLayout.TALL
+        val kind = when {
+            warning != null -> ChipKind.WARNING
+            age?.stale == true -> ChipKind.OFFLINE
+            age != null && wide -> ChipKind.TIME
+            else -> null
+        }
+        val pinSpace = 14f + 3f
+        val gap = 6f
+        val isPill = kind == ChipKind.WARNING || kind == ChipKind.OFFLINE
+        val chipPad = if (isPill) 6f + 13f + 3f + 8f else 0f
+        val fullName = frame.place.orEmpty()
+        val fullNameFloor = min(widthDp(fullName, PlaceRole), max(NAME_MIN, widthDp(fullName.take(6) + "…", PlaceRole)))
+        val stale = warning != null && age?.stale == true
+        // Lo mínimo de la etiqueta: el aviso, su primera palabra (y en apuros 58 dp); sin conexión, la hora entera.
+        val chipMin = when (kind) {
+            ChipKind.WARNING -> max(CHIP_MIN, chipPad + widthDp(warning!!.text.substringBefore(" · ").substringBefore(' ') + "…", ChipRole))
+            ChipKind.OFFLINE, ChipKind.TIME -> chipPad + widthDp(age!!.time.shown, ChipRole)
+            null -> 0f
+        }
+        val longNote = if (stale) widthDp(" · ${age!!.time.shown}", PlaceRole) else 0f
+        // 025: la luna, solo si deja sitio a lo que importa (en un 4×1 estrecho con aviso o dato viejo, no).
+        val moonOn = frame.moon.alpha > 0f &&
+            right - left - (moonBox + 6f) - pinSpace - gap >= fullNameFloor + longNote + chipMin
+        val moonSpace = if (moonOn) moonBox + 6f else 0f
+        val base = right - left - moonSpace - pinSpace - gap
+        // Con aviso y dato viejo, la hora del dato va tras la nube tachada; si con el nombre no queda sitio para el aviso,
+        // el nombre se va (el aviso y la edad pesan más que saber cuál de los sitios es); si aun así no cabe la hora, queda
+        // la nube tachada en lugar del alfiler (y TalkBack lo dice entero).
+        val dropName = stale && fullNameFloor + longNote + CHIP_MIN > base
+        val shortNote = if (stale) age!!.time.shown else null
+        val showNote = stale && (!dropName || CHIP_MIN + widthDp(shortNote!!, ChipRole) + gap <= base)
+        val name = if (dropName) "" else fullName
+        val staleNote = if (!showNote) null else if (dropName) shortNote else " · $shortNote"
+        val noteW = staleNote?.let { widthDp(it, if (dropName) ChipRole else PlaceRole) } ?: 0f
+        var avail = right - left - moonSpace - pinSpace - noteW - (if (kind != null) gap else 0f)
+        var nameW = widthDp(name, PlaceRole)
+        val nameFloor = if (dropName) 0f else fullNameFloor
+
+        // El texto de la etiqueta: sin conexión, con palabras si caben junto al nombre; si no, la hora sola.
+        val chipText = when (kind) {
+            // «Vientos · hasta las 15:20» si cabe con el nombre; si no, «Vientos» entero antes que «Vientos · hasta las 1…».
+            ChipKind.WARNING -> warning!!.text.let { full ->
+                val short = full.substringBefore(" · ")
+                if (short == full || chipPad + widthDp(full, ChipRole) + nameFloor <= avail) full else short
+            }
+            ChipKind.OFFLINE -> {
+                val words = context.getString(R.string.widget_until_offline, context.getString(R.string.widget_offline), age!!.time.shown)
+                if (chipPad + widthDp(words, ChipRole) + nameFloor <= avail) words else age.time.shown
+            }
+            ChipKind.TIME -> age!!.time.shown
             null -> null
         }
-        val isPill = badge is WidgetBadge.Warning || badge is WidgetBadge.Offline
-        val chipPad = if (isPill) 6f + 13f + 3f + 8f else 0f
-        val chipTextW = chipText?.let { width(it, ChipRole) / s } ?: 0f
-        var chipW = if (chipText == null) 0f else chipPad + chipTextW
-        var nameW = width(name, PlaceRole) / s
-        val gap = 6f
-        val avail = right - left - moonSpace - pinSpace - (if (chipText != null) gap else 0f)
+        var chipW = if (chipText == null) 0f else chipPad + widthDp(chipText, ChipRole)
+        var pinOn = true
         val overflow = chipW + nameW - avail
         if (overflow > 0f) {
-            // Como la maqueta (la etiqueta se encoge mucho antes que el nombre): primero cede la etiqueta, hasta 58 dp;
-            // si aún no cabe, el nombre.
-            // Pero nunca por debajo de su primera palabra entera («Temperaturas…»): el aviso pesa más que el resto del nombre.
-            val firstWord = chipText?.substringBefore(' ')?.let { chipPad + width("$it…", ChipRole) / s } ?: 0f
-            val chipFloor = max(CHIP_MIN, min(firstWord, chipW))
-            val chipCut = if (badge is WidgetBadge.Warning) min(chipW - chipFloor, overflow).coerceAtLeast(0f) else 0f
+            // Como la maqueta (la etiqueta se encoge mucho antes que el nombre): primero cede el aviso, hasta su mínimo; si
+            // aún no cabe, el nombre.
+            val chipCut = if (kind == ChipKind.WARNING) min(chipW - min(chipMin, chipW), overflow).coerceAtLeast(0f) else 0f
             chipW -= chipCut
-            val sixLetters = width(name.take(6) + "…", PlaceRole) / s
-            nameW = max(min(nameW, max(NAME_MIN, sixLetters)), nameW - (overflow - chipCut))
-            if (chipW + nameW > avail) chipW = max(0f, avail - nameW)
+            nameW = max(nameFloor, nameW - (overflow - chipCut))
+            if (chipW + nameW > avail) {
+                if (kind == ChipKind.WARNING) {
+                    chipW = max(min(CHIP_MIN, chipW), avail - nameW)
+                    nameW = max(0f, avail - chipW)
+                } else {
+                    // La hora de un dato viejo no se recorta nunca: el nombre cede, y sin nombre tampoco va el alfiler.
+                    nameW = max(0f, avail - chipW)
+                }
+            }
         }
-        val shownName = fit(name, PlaceRole, nameW)
-        icon(R.drawable.ic_wx_location, left, cy, 14f)
-        add(shownName, PlaceRole, left + pinSpace, cy - PlaceRole.lineDp / 2, TEXT)
+        val shownName = if (name.isEmpty() || nameW < widthDp(name.take(2) + "…", PlaceRole)) "" else fit(name, PlaceRole, nameW)
+        if (shownName.isEmpty() && staleNote == null && !stale) {
+            pinOn = false
+            avail += pinSpace
+        }
+        if (kind != null) chipW = min(chipW, avail - (if (shownName.isEmpty()) 0f else widthDp(shownName, PlaceRole)) + 0.5f)
+        val textLeft = if (pinOn) left + pinSpace else left
+        if (pinOn) icon(if (stale) R.drawable.ic_wx_cloud_off else R.drawable.ic_wx_location, left, cy, 14f)
+        val nameRect = if (shownName.isEmpty()) RectF(textLeft * s, 0f, textLeft * s, 0f)
+            else add(shownName, PlaceRole, textLeft, cy - PlaceRole.lineDp / 2, TEXT)
+        // Sin nombre, la hora va en la letra de la etiqueta, para dejar sitio al aviso.
+        if (staleNote != null) {
+            val r = if (dropName) ChipRole else PlaceRole
+            add(staleNote, r, nameRect.right / s, cy - r.lineDp / 2, MUTED)
+        }
 
         var x = right
-        if (chipText != null) {
+        if (chipText != null && chipW > 0f) {
             val chipLeft = x - chipW
-            when (badge) {
-                is WidgetBadge.Warning, is WidgetBadge.Offline -> {
-                    val (bg, ink) = if (badge is WidgetBadge.Warning) {
-                        warningColor(badge.level) to warningTextColor(badge.level)
-                    } else {
-                        Color.argb(128, VEIL_R, VEIL_G, VEIL_B) to Color.WHITE
-                    }
-                    pills.add(PillOp(RectF(chipLeft * s, (cy - 10f) * s, x * s, (cy + 10f) * s), bg))
-                    icon(
-                        if (badge is WidgetBadge.Warning) R.drawable.ic_wx_warning else R.drawable.ic_wx_cloud_off,
-                        chipLeft + 6f, cy, 13f, tint = ink,
-                    )
-                    val text = fit(chipText, ChipRole, chipW - chipPad)
-                    add(text, ChipRole, chipLeft + 6f + 13f + 3f, cy - ChipRole.lineDp / 2, 1f, color = ink, measured = badge is WidgetBadge.Offline)
-                }
+            when (kind) {
+                ChipKind.WARNING -> pill(
+                    chipLeft, cy, chipW, warningColor(warning!!.level), warningTextColor(warning.level), R.drawable.ic_wx_warning,
+                    fit(chipText, ChipRole, chipW - chipPad), measured = false,
+                )
+                ChipKind.OFFLINE -> pill(
+                    chipLeft, cy, chipW, Color.argb(128, VEIL_R, VEIL_G, VEIL_B), Color.WHITE, R.drawable.ic_wx_cloud_off,
+                    fit(chipText, ChipRole, chipW - chipPad), measured = true,
+                )
                 else -> add(chipText, ChipRole, x, cy - ChipRole.lineDp / 2, MUTED, align = Paint.Align.RIGHT)
             }
             x = chipLeft - gap
         }
-        if (frame.moon.alpha > 0f) {
+        if (moonOn) {
             moonDiameter = moonBox * (MOON_DISC / MOON_BOX) * s
             moonCenter = PointF2((x - moonBox / 2) * s, cy * s)
         }
     }
 
-    /** 4×1: a la izquierda sitio (y etiqueta), temperatura y cielo con máx/mín; a la derecha, tres horas. */
+    /**
+     * 4×1: a la izquierda sitio (y etiqueta), temperatura y, a su lado, lo que viene (la lluvia; si no, el cielo) con la
+     * máxima y la mínima; a la derecha, tres horas (dos si es estrecho).
+     */
     fun medium(frame: WidgetFrame) {
-        val hoursW = M_HOURS_W
+        val count = if (widthDp >= M_THREE_HOURS_FROM) 3 else if (widthDp >= M_TWO_HOURS_FROM) 2 else 1
+        val hoursW = M_CELL_W * count
         val hoursLeft = widthDp - M_PAD_R - hoursW
         val leftRight = hoursLeft - M_GAP
         val tempH = TempCompactRole.lineDp
@@ -348,21 +457,75 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         val digits = digitsHeightDp(frame.temp, TempCompactRole)
         val tempRect = add(frame.temp, TempCompactRole, M_PAD_L, 0f, TEXT, baselineDp = cy + digits / 2)
         val condLeft = tempRect.right / s + M_GAP
-        val availW = leftRight - condLeft
-        val range = if (frame.max.isNotEmpty() && frame.min.isNotEmpty()) "${frame.max} / ${frame.min}" else ""
-        val iconSize = 15f
-        val rowGap = 4f
-        // El cielo manda sobre la cifra secundaria (017 H3): puede usar el hueco de antes de las horas; el máx / mín se recorta primero.
-        val sky = fit(frame.skyText, SkyRole, availW + M_GAP - iconSize - rowGap)
-        val rows = if (range.isEmpty()) 1 else 2
-        val blockTop = cy - rows * SkyRole.lineDp / 2
-        icon(frame.skyIcon, condLeft, blockTop + SkyRole.lineDp / 2, iconSize)
-        add(sky, SkyRole, condLeft + iconSize + rowGap, blockTop, TEXT)
-        if (range.isNotEmpty()) add(fit(range, RangeRole, availW), RangeRole, condLeft, blockTop + SkyRole.lineDp, MUTED)
-        hours(frame, (heightDp - hoursHeight()) / 2, hoursLeft, hoursW / 3, 3)
+        // Lo que viene puede usar el hueco de antes de las horas (017 H3); el máx · mín se recorta primero.
+        conditions(frame, condLeft, leftRight + M_GAP, cy, 15f, Paint.Align.LEFT)
+        hoursShown = cells(frame.hours.map { Cell(it.label, it.icon, it.temp, null, null) }, (heightDp - hoursHeight()) / 2, hoursLeft, M_CELL_W, count)
     }
 
-    /** 2×1: icono y temperatura (y la luna); debajo «Córdoba · 26°/13°» (el nombre se corta antes que las cifras), «Aviso» o la nube tachada. */
+    /**
+     * El bloque de al lado de la temperatura, de [leftDp] a [rightDp] y centrado en [cy]: arriba, con su icono, la lluvia
+     * que viene, la frase del parte (solo 4×2 y de días) o la palabra del cielo; abajo, «Máx 26° · Mín 12°». La lluvia y
+     * la frase van en una o dos líneas, nunca recortadas: si la lluvia no cabe en una, va en dos y el máx · mín se queda
+     * fuera si tampoco cabe; la frase que no cabe entera deja paso a la palabra del cielo.
+     */
+    private fun conditions(
+        frame: WidgetFrame, leftDp: Float, rightDp: Float, cy: Float, iconSize: Float, align: Paint.Align, maxH: Float = Float.MAX_VALUE,
+    ) {
+        val rowGap = 4f
+        val availW = rightDp - leftDp
+        val textW = availW - iconSize - rowGap
+        val range = frame.range
+        val rangeRole = if (range.isEmpty() || widthDp(range, RangeRole) <= availW) RangeRole else PhraseRole
+
+        // Qué va arriba y en cuántas líneas.
+        var role = SkyRole
+        var lines: List<String> = listOf(frame.skyText)
+        var icon = frame.skyIcon
+        val rain = frame.rain
+        if (rain != null) {
+            icon = frame.rainIcon
+            lines = if (widthDp(rain, SkyRole) <= textW) {
+                listOf(rain)
+            } else {
+                role = PhraseRole
+                val shorter = rain.replace(" las ", " ")
+                wrap(rain, PhraseRole, textW) ?: wrap(shorter, PhraseRole, textW) ?: listOf(fit(shorter, PhraseRole, textW))
+            }
+        } else if (frame.phrase != null) {
+            val wrapped = wrap(frame.phrase, PhraseRole, textW)
+            if (wrapped != null) {
+                role = PhraseRole
+                lines = wrapped
+                phraseShown = true
+            }
+        }
+        if (role == SkyRole && lines.size == 1) {
+            // Sin sitio ni para «Nub…», solo el icono (el cielo lo dice TalkBack).
+            lines = listOf(fit(lines[0], SkyRole, textW).takeIf { it.removeSuffix("…").length >= 3 || it == lines[0] } ?: "")
+        }
+        // El máx · mín va entero o no va: recortado («Máx 18° · M…») no se entiende.
+        // 025: y solo si el bloque cabe en su hueco, sin pisar la fila de arriba ni las horas.
+        val showRange = range.isNotEmpty() && widthDp(range, rangeRole) <= availW && (lines.size == 1 || frame.layout != WidgetLayout.MEDIUM) &&
+            lines.size * role.lineDp + rangeRole.lineDp <= maxH
+        val shownRange = if (showRange) range else ""
+        val blockH = lines.size * role.lineDp + if (showRange) rangeRole.lineDp else 0f
+        val top = cy - blockH / 2
+        val firstW = widthDp(lines.first(), role)
+        if (align == Paint.Align.RIGHT) {
+            lines.forEachIndexed { i, line -> if (line.isNotEmpty()) add(line, role, rightDp, top + i * role.lineDp, TEXT, align = Paint.Align.RIGHT) }
+            icon(icon, rightDp - firstW - rowGap - iconSize, top + role.lineDp / 2, iconSize)
+            if (showRange) add(shownRange, rangeRole, rightDp, top + lines.size * role.lineDp, MUTED, align = Paint.Align.RIGHT)
+        } else {
+            icon(icon, leftDp, top + role.lineDp / 2, iconSize)
+            lines.forEachIndexed { i, line -> if (line.isNotEmpty()) add(line, role, leftDp + iconSize + rowGap, top + i * role.lineDp, TEXT) }
+            if (showRange) add(shownRange, rangeRole, leftDp, top + lines.size * role.lineDp, MUTED)
+        }
+    }
+
+    /**
+     * 2×1: icono y temperatura (y la luna); debajo, una línea con lo más importante que quepa: el aviso (y la nube tachada
+     * si además el dato es viejo), el dato viejo, la lluvia que viene o «Máx 26° · Mín 12°».
+     */
     fun small(frame: WidgetFrame) {
         val rowH = TempCompactRole.lineDp
         val top = (heightDp - (rowH + LINE_GAP + PILL_H)) / 2
@@ -380,34 +543,44 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         }
         val lineCy = top + rowH + LINE_GAP + PILL_H / 2
         val availW = widthDp - M_PAD_L - M_PAD_R
-        val badge = frame.badge
-        if (badge is WidgetBadge.Warning || badge is WidgetBadge.Offline) {
-            val text: String
-            val bg: Int
-            val ink: Int
-            val res: Int
-            if (badge is WidgetBadge.Warning) {
-                text = badge.text; bg = warningColor(badge.level); ink = warningTextColor(badge.level); res = R.drawable.ic_wx_warning
-            } else {
-                text = (badge as WidgetBadge.Offline).time.shown
-                bg = Color.argb(128, VEIL_R, VEIL_G, VEIL_B); ink = Color.WHITE; res = R.drawable.ic_wx_cloud_off
+        val chipPad = 6f + 13f + 3f + 8f
+        val warning = frame.warning
+        val age = frame.age
+        when {
+            warning != null -> {
+                // Con el dato viejo, detrás de la píldora la nube tachada y la hora (o solo la nube si no cabe): la hora
+                // manda sobre el nombre entero del aviso, que se recorta hasta 58 dp (hallazgo 1: nunca un dato viejo sin decirlo).
+                val note = if (age?.stale == true) age.time.shown else null
+                val noteW = note?.let { 4f + 13f + 3f + widthDp(it, ChipRole) } ?: 0f
+                val shownNote = note != null && CHIP_MIN + noteW <= availW
+                val room = availW - (if (note == null) 0f else if (shownNote) noteW else 4f + 13f)
+                val text = fit(warning.text, ChipRole, room - chipPad)
+                val pillW = chipPad + widthDp(text, ChipRole)
+                pill(M_PAD_L, lineCy, pillW, warningColor(warning.level), warningTextColor(warning.level), R.drawable.ic_wx_warning, text, measured = false)
+                if (note != null) {
+                    icon(R.drawable.ic_wx_cloud_off, M_PAD_L + pillW + 4f, lineCy, 13f)
+                    if (shownNote) add(note, ChipRole, M_PAD_L + pillW + 4f + 13f + 3f, lineCy - ChipRole.lineDp / 2, MUTED)
+                }
             }
-            val chipPad = 6f + 13f + 3f + 8f
-            val shown = fit(text, ChipRole, availW - chipPad)
-            val pillW = chipPad + width(shown, ChipRole) / s
-            pills.add(PillOp(RectF(M_PAD_L * s, (lineCy - PILL_H / 2) * s, (M_PAD_L + pillW) * s, (lineCy + PILL_H / 2) * s), bg))
-            icon(res, M_PAD_L + 6f, lineCy, 13f, tint = ink)
-            add(shown, ChipRole, M_PAD_L + 6f + 13f + 3f, lineCy - ChipRole.lineDp / 2, 1f, color = ink, measured = badge is WidgetBadge.Offline)
-        } else {
-            val range = if (frame.max.isNotEmpty() && frame.min.isNotEmpty()) " · ${frame.max}/${frame.min}" else ""
-            val rangeW = width(range, LineRole) / s
-            val name = fit(frame.place.orEmpty(), LineRole, (availW - rangeW).coerceAtLeast(NAME_MIN))
-            add(name + range, LineRole, M_PAD_L, lineCy - LineRole.lineDp / 2, MUTED)
+            age?.stale == true -> {
+                val words = context.getString(R.string.widget_until_offline, context.getString(R.string.widget_offline), age.time.shown)
+                val text = if (chipPad + widthDp(words, ChipRole) <= availW) words else fit(age.time.shown, ChipRole, availW - chipPad)
+                pill(M_PAD_L, lineCy, chipPad + widthDp(text, ChipRole), Color.argb(128, VEIL_R, VEIL_G, VEIL_B), Color.WHITE, R.drawable.ic_wx_cloud_off, text, measured = true)
+            }
+            frame.rain != null -> {
+                icon(frame.rainIcon, M_PAD_L, lineCy, 14f)
+                // Si no cabe, sin el «las» («Lluvia hasta 13:00») antes que con la hora cortada.
+                val room = availW - 18f
+                val text = listOf(frame.rain, frame.rain.replace(" las ", " ")).firstOrNull { widthDp(it, LineRole) <= room }
+                    ?: fit(frame.rain.replace(" las ", " "), LineRole, room)
+                add(text, LineRole, M_PAD_L + 18f, lineCy - LineRole.lineDp / 2, TEXT)
+            }
+            frame.range.isNotEmpty() && widthDp(frame.range, LineRole) <= availW ->
+                add(frame.range, LineRole, M_PAD_L, lineCy - LineRole.lineDp / 2, MUTED)
         }
     }
 
-    private fun hoursHeight() = HourLabelRole.lineDp + 1f + 18f + 1f + HourLabelRole.lineDp
-
+    /** La parte de en medio del 4×2 y del de días: la temperatura a la izquierda y [conditions] a la derecha. */
     private fun middle(frame: WidgetFrame, zoneTop: Float, zoneBottom: Float) {
         val cy = (zoneTop + zoneBottom) / 2
         val zoneH = zoneBottom - zoneTop
@@ -416,80 +589,69 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         val r = if (big) TempRole else TempSmallRole
         val digits = digitsHeightDp(frame.temp, r)
         val tempRect = add(frame.temp, r, PAD_X, 0f, TEXT, baselineDp = cy + digits / 2)
-        val tempRight = tempRect.right / s
-
-        val range = if (frame.max.isNotEmpty() && frame.min.isNotEmpty()) "Máx ${frame.max} · Mín ${frame.min}" else ""
-        val iconSize = 18f
-        val rowGap = 4f
-        val availW = widthDp - PAD_X - (tempRight + 10f)
-
-        // 018 P3: con frase del parte, en lugar de la palabra del cielo, en una o dos líneas; si no cabe entera, el bloque de hoy.
-        val lines = frame.phrase?.let { wrapPhrase(it, availW - (iconSize + rowGap)) }
-        if (lines != null) {
-            phraseShown = true
-            val rightEdge = widthDp - PAD_X
-            val blockH = lines.size * PhraseRole.lineDp + if (range.isEmpty()) 0f else RangeRole.lineDp
-            val top = cy - blockH / 2
-            lines.forEachIndexed { i, line -> add(line, PhraseRole, rightEdge, top + i * PhraseRole.lineDp, TEXT, align = Paint.Align.RIGHT) }
-            val firstW = width(lines.first(), PhraseRole) / s
-            icon(frame.skyIcon, rightEdge - firstW - rowGap - iconSize, top + PhraseRole.lineDp / 2, iconSize)
-            if (range.isNotEmpty()) {
-                add(fit(range, RangeRole, availW), RangeRole, rightEdge, top + lines.size * PhraseRole.lineDp, MUTED, align = Paint.Align.RIGHT)
-            }
-            return
-        }
-
-        var sky = frame.skyText
-        var rangeText = range
-        var skyW = iconSize + rowGap + width(sky, SkyRole) / s
-        var rangeW = if (range.isEmpty()) 0f else width(range, RangeRole) / s
-        if (max(skyW, rangeW) > availW) {
-            if (rangeW > availW) {
-                rangeText = fit(range, RangeRole, availW)
-                rangeW = width(rangeText, RangeRole) / s
-            }
-            if (skyW > availW) {
-                sky = fit(sky, SkyRole, availW - iconSize - rowGap)
-                skyW = iconSize + rowGap + width(sky, SkyRole) / s
-            }
-        }
-        val right = widthDp - PAD_X
-        val rows = if (range.isEmpty()) 1 else 2
-        val blockH = rows * SkyRole.lineDp
-        val top = cy - blockH / 2
-        add(sky, SkyRole, right, top, TEXT, align = Paint.Align.RIGHT)
-        icon(frame.skyIcon, right - skyW, top + SkyRole.lineDp / 2, iconSize)
-        if (range.isNotEmpty()) add(rangeText, RangeRole, right, top + SkyRole.lineDp, MUTED, align = Paint.Align.RIGHT)
+        conditions(frame, tempRect.right / s + 10f, widthDp - PAD_X, cy, 18f, Paint.Align.RIGHT, maxH = zoneH)
     }
 
     /**
      * [text] partido por palabras en una o dos líneas de [maxDp] como mucho (la maqueta de 018: cada palabra a la línea de
      * antes si cabe), o `null` si no cabe entera en dos: nunca se recorta ni se pone «…». Una palabra suelta más ancha que la línea tampoco cabe.
      */
-    private fun wrapPhrase(text: String, maxDp: Float): List<String>? {
+    private fun wrap(text: String, r: Role, maxDp: Float): List<String>? {
         val words = text.trim().split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty() || maxDp <= 0f) return null
         val lines = mutableListOf("")
         for (word in words) {
             val joined = if (lines.last().isEmpty()) word else lines.last() + " " + word
-            if (width(joined, PhraseRole) / s <= maxDp) lines[lines.lastIndex] = joined else lines.add(word)
+            if (widthDp(joined, r) <= maxDp) lines[lines.lastIndex] = joined else lines.add(word)
         }
-        return lines.takeIf { it.size <= 2 && it.all { line -> width(line, PhraseRole) / s <= maxDp } }
+        return lines.takeIf { it.size <= 2 && it.all { line -> widthDp(line, r) <= maxDp } }
     }
 
-    private fun hours(
-        frame: WidgetFrame, top: Float, left: Float = PAD_X, cellW: Float = (widthDp - 2 * PAD_X) / HOURS_CELLS, count: Int = HOURS_CELLS,
-    ) {
-        val cells = frame.hours.take(count)
-        // Con menos horas que celdas (017 H4), el ancho de todas se reparte entre las que hay: sin hueco a la derecha.
-        val shareW = if (cells.isEmpty()) cellW else cellW * count / cells.size
-        cells.forEachIndexed { i, hour ->
-            val cx = left + shareW * (i + 0.5f)
-            add(hour.label, HourLabelRole, cx, top, MUTED, align = Paint.Align.CENTER)
-            val iconTop = top + HourLabelRole.lineDp + 1f
-            icon(hour.icon, cx - 9f, iconTop + 9f, 18f)
-            add(hour.temp, HourLabelRole, cx, iconTop + 18f + 1f, TEXT, align = Paint.Align.CENTER)
+    /** Una celda de la fila de horas o de días: arriba la etiqueta, en medio el icono (y la lluvia), abajo la cifra (y la mínima). */
+    private class Cell(val label: String, @DrawableRes val icon: Int, val value: String, val second: String?, val rain: String?)
+
+    /**
+     * Una fila de celdas desde [top]. En el 4×2 y el de días, tantas como quepan a lo ancho (como mucho 6, y algo más
+     * anchas si alguna lleva «60 %» junto al icono); en el 4×1, [count] de [cellW]. Con menos celdas que sitio (017 H4),
+     * el ancho se reparte entre las que hay. Devuelve cuántas pintó.
+     */
+    private fun cells(all: List<Cell>, top: Float, left: Float = PAD_X, cellW: Float? = null, count: Int? = null): Int {
+        val rowW = if (cellW != null && count != null) cellW * count else widthDp - 2 * PAD_X
+        val fits = count ?: run {
+            val minW = if (all.take(MAX_CELLS).any { it.rain != null }) CELL_MIN_RAIN else CELL_MIN
+            (rowW / minW).toInt().coerceIn(1, MAX_CELLS)
         }
+        val shown = all.take(fits)
+        if (shown.isEmpty()) return 0
+        val shareW = rowW / shown.size
+        shown.forEachIndexed { i, c ->
+            val cx = left + shareW * (i + 0.5f)
+            add(c.label, HourLabelRole, cx, top, MUTED, align = Paint.Align.CENTER)
+            val iconTop = top + HourLabelRole.lineDp + 1f
+            val rain = c.rain
+            if (rain == null) {
+                icon(c.icon, cx - 9f, iconTop + 9f, 18f)
+            } else {
+                // El icono y su «60 %» juntos, centrados en la celda.
+                val rw = widthDp(rain, RainRole)
+                val groupW = 18f + 2f + rw
+                icon(c.icon, cx - groupW / 2, iconTop + 9f, 18f)
+                add(rain, RainRole, cx - groupW / 2 + 20f, iconTop + 9f - RainRole.lineDp / 2, TEXT)
+            }
+            val valueTop = iconTop + 18f + 1f
+            val second = c.second
+            if (second == null) {
+                add(c.value, HourLabelRole, cx, valueTop, TEXT, align = Paint.Align.CENTER)
+            } else {
+                // Un día: máxima y mínima en la misma línea, la mínima más apagada (como la lista de días de la app).
+                val gap = 5f
+                val total = widthDp(c.value, HourLabelRole) + gap + widthDp(second, HourLabelRole)
+                val x0 = cx - total / 2
+                val maxRect = add(c.value, HourLabelRole, x0, valueTop, TEXT)
+                add(second, HourLabelRole, maxRect.right / s + gap, valueTop, MUTED)
+            }
+        }
+        return shown.size
     }
 
     /** Lo que miden los dígitos de [text] (sin la caja de línea), en dp. */
