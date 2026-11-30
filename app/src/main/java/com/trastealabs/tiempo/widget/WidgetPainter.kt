@@ -23,7 +23,6 @@ import androidx.core.content.res.ResourcesCompat
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.WarningLevel
 import com.trastealabs.tiempo.ui.scene.MoonLook
-import com.trastealabs.tiempo.ui.scene.decodeBand
 import com.trastealabs.tiempo.ui.scene.moonRadius
 import com.trastealabs.tiempo.ui.theme.CristalType
 import kotlin.math.max
@@ -31,9 +30,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * El widget pintado entero en una imagen (010, P3): Glance solo admite letras del sistema por nombre, así que la foto, el
- * velo, los textos con la letra de la app, los iconos, la luna y la píldora se dibujan aquí, a [MAX_WIDGET_SCALE] px por dp
- * como mucho. Glance solo pone la imagen (con su descripción) y el toque que abre la app. Pinta los cuatro tamaños (2×1, 4×1, 4×2 y el de días, 025).
+ * El widget pintado entero en una imagen (010, P3): Glance solo admite letras del sistema por nombre, así que el fondo, los
+ * textos con la letra de la app, los iconos, la luna y la píldora se dibujan aquí, a [MAX_WIDGET_SCALE] px por dp como
+ * mucho. Glance solo pone la imagen (con su descripción) y el toque que abre la app. Pinta los cuatro tamaños (2×1, 4×1,
+ * 4×2 y el de días, 025). 026: el fondo es un color diseñado por escena ([WidgetBackdrop]), sin foto ni velo, y todo lo
+ * de encima sigue a su tinta ([WidgetInk]).
  */
 const val MAX_WIDGET_SCALE = 3f
 
@@ -45,21 +46,18 @@ object WidgetDemo {
     @Volatile var bare = false
 }
 
-/** Quién saca la franja de la foto: [decodeBand] en el móvil; los tests de píxeles (Robolectric no sabe decodificar por regiones) la cambian. */
-internal fun interface BandDecoder {
-    fun decode(context: Context, photo: com.trastealabs.tiempo.domain.SkyPhoto, widthPx: Int, heightPx: Int, sample: Int): Bitmap
-}
-
-internal var bandDecoder = BandDecoder { context, photo, w, h, sample -> decodeBand(context, photo, w, h, sample) }
-
-/** Un texto pintado: su caja de línea en px del bitmap, el tamaño de su rol (en px), su peso, su opacidad y su letra. */
+/**
+ * Un texto pintado: su caja de línea en px del bitmap, el tamaño de su rol (en px), su peso, su opacidad, su letra, su
+ * color y, si va en una píldora, el color de esa píldora ([pill], `null` si va sobre el fondo).
+ */
 data class PaintedText(
     val text: String, val rect: RectF, val sizePx: Float, val weight: Int, val alpha: Float, val typeface: Typeface,
+    val color: Int = Color.WHITE, val pill: Int? = null,
 )
 
-/** El resultado: la imagen, los textos pintados (vacío con `bare`) y el velo que se midió. */
+/** El resultado: la imagen, los textos pintados (vacío con `bare`) y el fondo que lleva. */
 class WidgetImage(
-    val bitmap: Bitmap, val texts: List<PaintedText>, val veil: VeilSolution, val phraseShown: Boolean = false,
+    val bitmap: Bitmap, val texts: List<PaintedText>, val backdrop: WidgetBackdrop, val phraseShown: Boolean = false,
     /** 025: cuántas horas y días se pintaron (los que lee TalkBack). */
     val hoursShown: Int = 0, val daysShown: Int = 0,
 )
@@ -90,13 +88,10 @@ private fun fontOf(weight: Int): Int = when (weight) {
     else -> R.font.google_sans_flex_700
 }
 
-private const val TEXT = 0.92f
-private const val MUTED = 0.75f
+private class IconOp(@DrawableRes val res: Int, val rect: RectF, val tint: Int)
 
-
-private class IconOp(@DrawableRes val res: Int, val rect: RectF, val tint: Int?)
-
-private class PillOp(val rect: RectF, val color: Int)
+/** Una píldora: su caja, su color y, si lo lleva, su borde de 1 dp. */
+private class PillOp(val rect: RectF, val color: Int, val rim: Int? = null)
 
 /** Los márgenes del 4×2 de la maqueta (dp). */
 private const val PAD_X = 14f
@@ -137,8 +132,8 @@ private val RainRole = role(CristalType.labelSmall)
 
 /**
  * Pinta el widget de [frame] en un bitmap de [widthDp] × [heightDp] a `min(density, MAX_WIDGET_SCALE)` px por dp. [moon]
- * es la luna de la NASA ya calculada (solo con `frame.moon` ≠ NONE). Con [bare] solo van la foto y el velo (para medir el
- * contraste con capturas del móvil).
+ * es la luna de la NASA ya calculada (solo con `frame.moon` ≠ NONE; se pinta solo sobre los fondos de tinta clara: en
+ * uno claro sería un disco gris). Con [bare] solo va el fondo (para medir el contraste con capturas del móvil).
  */
 fun paintWidget(
     context: Context, frame: WidgetFrame, widthDp: Float, heightDp: Float, density: Float, moon: MoonLook?, bare: Boolean = false,
@@ -148,14 +143,13 @@ fun paintWidget(
     val h = (heightDp * s).roundToInt().coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { this.density = (s * 160).roundToInt() }
     val canvas = Canvas(bitmap)
+    val backdrop = frame.backdrop
 
-    // 1. La foto, en su franja y sin estirarse.
-    val band = bandDecoder.decode(context, frame.photo, w, h, 2)
-    canvas.drawBitmap(band, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
-    band.recycle()
+    // 1. El fondo de la escena.
+    drawBackdrop(canvas, backdrop, w.toFloat(), h.toFloat())
 
     // 2. La maqueta de textos, con sus cajas.
-    val plan = Plan(context, s, widthDp, heightDp)
+    val plan = Plan(context, s, widthDp, heightDp, backdrop)
     if (frame.place == null) {
         plan.empty(context.getString(if (frame.layout == WidgetLayout.SMALL) R.string.widget_open_app_short else R.string.widget_open_app))
     } else {
@@ -167,36 +161,33 @@ fun paintWidget(
         }
     }
 
-    // 3. El velo, medido con los textos reales sobre los píxeles de la foto.
-    val pixels = IntArray(w * h)
-    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-    var pillAlpha = 0f
-    val layers = VEIL_LAYERS.getValue(frame.layout)
-    val veil = if (frame.place == null) {
-        solvePill(pixels, w, h, s, plan.emptyPill, base = 0.42f).also { pillAlpha = it.k }
-    } else {
-        solveVeil(pixels, w, h, s, plan.samples, layers)
-    }
-    if (frame.place != null) drawVeil(canvas, layers, veil.k, s, w, h)
-
-    // 4. Píldoras, iconos, luna y textos (nada de esto con `bare`).
+    // 3. Píldoras, iconos, luna y textos (nada de esto con `bare`).
     if (!bare) {
-        if (frame.place == null) {
-            canvas.drawRoundRect(plan.emptyPill, plan.emptyPill.height() / 2, plan.emptyPill.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb((pillAlpha * 255).roundToInt(), VEIL_R, VEIL_G, VEIL_B)
-            })
-        }
+        if (frame.place == null) plan.pills.add(PillOp(plan.emptyPill, backdrop.ink.pill))
         plan.pills.forEach { p ->
-            canvas.drawRoundRect(p.rect, p.rect.height() / 2, p.rect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.color })
+            val r = p.rect.height() / 2
+            canvas.drawRoundRect(p.rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.color })
+            p.rim?.let { rim ->
+                // El borde, de 1 dp, por dentro de la píldora: no la agranda ni pisa lo de al lado.
+                val half = s / 2
+                val inner = RectF(p.rect).apply { inset(half, half) }
+                canvas.drawRoundRect(inner, r - half, r - half, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = s
+                    color = rim
+                })
+            }
         }
         plan.icons.forEach { drawIcon(context, canvas, it) }
-        if (moon != null && frame.moon.alpha > 0f && plan.moonDiameter > 0f) drawMoon(canvas, plan.moonCenter, plan.moonDiameter, moon, frame.moon.alpha)
+        if (moon != null && backdrop.ink == WidgetInk.LIGHT && frame.moon.alpha > 0f && plan.moonDiameter > 0f) {
+            drawMoon(canvas, plan.moonCenter, plan.moonDiameter, moon, frame.moon.alpha)
+        }
         plan.texts.forEach { drawText(canvas, it) }
     }
 
     clearCorners(canvas, w.toFloat(), h.toFloat(), WIDGET_CORNER * s)
     return WidgetImage(
-        bitmap, if (bare) emptyList() else plan.texts.map { it.painted }, veil,
+        bitmap, if (bare) emptyList() else plan.texts.map { it.painted }, backdrop,
         phraseShown = plan.phraseShown, hoursShown = plan.hoursShown, daysShown = plan.daysShown,
     )
 }
@@ -208,11 +199,15 @@ private class TextOp(val painted: PaintedText, val color: Int, val baseline: Flo
 private enum class ChipKind { WARNING, OFFLINE, TIME }
 
 /** La disposición: cada pieza con su caja en px. */
-private class Plan(val context: Context, val s: Float, val widthDp: Float, val heightDp: Float) {
+private class Plan(val context: Context, val s: Float, val widthDp: Float, val heightDp: Float, val backdrop: WidgetBackdrop) {
     val texts = ArrayList<TextOp>()
     val icons = ArrayList<IconOp>()
     val pills = ArrayList<PillOp>()
-    val samples = ArrayList<TextSample>()
+
+    /** 026: la tinta del fondo: color y opacidades de los dos roles de texto. */
+    private val ink = backdrop.ink
+    private val TEXT = ink.primary
+    private val MUTED = ink.secondary
     var moonCenter = PointF2(0f, 0f)
     var moonDiameter = 0f
     var emptyPill = RectF()
@@ -249,8 +244,8 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
 
     /** Añade un texto de la caja de línea que empieza en ([xDp], [topDp]); [align] RIGHT/CENTER: [xDp] es el borde/centro. */
     private fun add(
-        text: String, r: Role, xDp: Float, topDp: Float, alpha: Float, color: Int = Color.WHITE,
-        align: Paint.Align = Paint.Align.LEFT, measured: Boolean = true, baselineDp: Float? = null,
+        text: String, r: Role, xDp: Float, topDp: Float, alpha: Float, color: Int = ink.color,
+        align: Paint.Align = Paint.Align.LEFT, baselineDp: Float? = null, pill: Int? = null,
     ): RectF {
         val paint = paintOf(r)
         val wPx = paint.measureText(text)
@@ -264,22 +259,32 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         val top = if (baselineDp != null) baselineDp * s - ((lineH - (fm.descent - fm.ascent)) / 2 - fm.ascent) else topDp * s
         val base = top + (lineH - (fm.descent - fm.ascent)) / 2 - fm.ascent
         val rect = RectF(left, top, left + wPx, top + lineH)
-        val painted = PaintedText(text, rect, r.sizeDp * s, r.weight, alpha, paint.typeface)
+        val painted = PaintedText(text, rect, r.sizeDp * s, r.weight, alpha, paint.typeface, color, pill)
         texts.add(TextOp(painted, color, base, Paint.Align.LEFT))
-        if (measured) samples.add(TextSample(rect, alpha))
         return rect
     }
 
-    private fun icon(@DrawableRes res: Int, leftDp: Float, centerYDp: Float, sizeDp: Float, tint: Int? = null) {
+    /** Un icono (blanco en el recurso), tintado con la tinta del fondo salvo que se diga otro color. */
+    private fun icon(@DrawableRes res: Int, leftDp: Float, centerYDp: Float, sizeDp: Float, tint: Int = ink.color) {
         icons.add(IconOp(res, RectF(leftDp * s, (centerYDp - sizeDp / 2) * s, (leftDp + sizeDp) * s, (centerYDp + sizeDp / 2) * s), tint))
     }
 
     /** Una píldora de [widthDp] centrada en [cy] desde [left], con su icono y su texto ya recortado. */
-    private fun pill(left: Float, cy: Float, w: Float, bg: Int, ink: Int, @DrawableRes res: Int, text: String, measured: Boolean) {
-        pills.add(PillOp(RectF(left * s, (cy - PILL_H / 2) * s, (left + w) * s, (cy + PILL_H / 2) * s), bg))
-        icon(res, left + 6f, cy, 13f, tint = ink)
-        add(text, ChipRole, left + 6f + 13f + 3f, cy - ChipRole.lineDp / 2, 1f, color = ink, measured = measured)
+    private fun pill(left: Float, cy: Float, w: Float, bg: Int, fg: Int, @DrawableRes res: Int, text: String, rim: Int? = null) {
+        pills.add(PillOp(RectF(left * s, (cy - PILL_H / 2) * s, (left + w) * s, (cy + PILL_H / 2) * s), bg, rim))
+        icon(res, left + 6f, cy, 13f, tint = fg)
+        add(text, ChipRole, left + 6f + 13f + 3f, cy - ChipRole.lineDp / 2, 1f, color = fg, pill = bg)
     }
+
+    /** La píldora de un aviso: su color de nivel y, si sobre este fondo no se distingue, su borde ([needsRim]). */
+    private fun warningPill(left: Float, cy: Float, w: Float, level: WarningLevel, text: String) = pill(
+        left, cy, w, warningColor(level), warningTextColor(level), R.drawable.ic_wx_warning, text,
+        rim = if (needsRim(level, backdrop)) ink.rim else null,
+    )
+
+    /** La píldora de «Sin conexión», con el fondo y el texto de la tinta. */
+    private fun offlinePill(left: Float, cy: Float, w: Float, text: String) =
+        pill(left, cy, w, ink.pill, ink.color, R.drawable.ic_wx_cloud_off, text)
 
     /** Antes de abrir la app: «Abre la app para empezar» en su píldora, en medio. */
     fun empty(text: String) {
@@ -290,7 +295,7 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         val top = (heightDp - pillH) / 2
         emptyPill = RectF(left * s, top * s, (left + pillW) * s, (top + pillH) * s)
         icon(R.drawable.ic_wx_touch, left + 14f, top + pillH / 2, 18f)
-        add(text, EmptyRole, left + 14f + 18f + 8f, top + pillH / 2 - EmptyRole.lineDp / 2, 1f, measured = false)
+        add(text, EmptyRole, left + 14f + 18f + 8f, top + pillH / 2 - EmptyRole.lineDp / 2, 1f, pill = ink.pill)
     }
 
     private fun hoursHeight() = HourLabelRole.lineDp + 1f + 18f + 1f + HourLabelRole.lineDp
@@ -414,14 +419,8 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
         if (chipText != null && chipW > 0f) {
             val chipLeft = x - chipW
             when (kind) {
-                ChipKind.WARNING -> pill(
-                    chipLeft, cy, chipW, warningColor(warning!!.level), warningTextColor(warning.level), R.drawable.ic_wx_warning,
-                    fit(chipText, ChipRole, chipW - chipPad), measured = false,
-                )
-                ChipKind.OFFLINE -> pill(
-                    chipLeft, cy, chipW, Color.argb(128, VEIL_R, VEIL_G, VEIL_B), Color.WHITE, R.drawable.ic_wx_cloud_off,
-                    fit(chipText, ChipRole, chipW - chipPad), measured = true,
-                )
+                ChipKind.WARNING -> warningPill(chipLeft, cy, chipW, warning!!.level, fit(chipText, ChipRole, chipW - chipPad))
+                ChipKind.OFFLINE -> offlinePill(chipLeft, cy, chipW, fit(chipText, ChipRole, chipW - chipPad))
                 else -> add(chipText, ChipRole, x, cy - ChipRole.lineDp / 2, MUTED, align = Paint.Align.RIGHT)
             }
             x = chipLeft - gap
@@ -547,7 +546,7 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
                 val room = availW - (if (note == null) 0f else if (shownNote) noteW else 4f + 13f)
                 val text = fit(warning.text, ChipRole, room - chipPad)
                 val pillW = chipPad + widthDp(text, ChipRole)
-                pill(M_PAD_L, lineCy, pillW, warningColor(warning.level), warningTextColor(warning.level), R.drawable.ic_wx_warning, text, measured = false)
+                warningPill(M_PAD_L, lineCy, pillW, warning.level, text)
                 if (note != null) {
                     icon(R.drawable.ic_wx_cloud_off, M_PAD_L + pillW + 4f, lineCy, 13f)
                     if (shownNote) add(note, ChipRole, M_PAD_L + pillW + 4f + 13f + 3f, lineCy - ChipRole.lineDp / 2, MUTED)
@@ -556,7 +555,7 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
             age?.stale == true -> {
                 val words = context.getString(R.string.widget_until_offline, context.getString(R.string.widget_offline), age.time.shown)
                 val text = if (chipPad + widthDp(words, ChipRole) <= availW) words else fit(age.time.shown, ChipRole, availW - chipPad)
-                pill(M_PAD_L, lineCy, chipPad + widthDp(text, ChipRole), Color.argb(128, VEIL_R, VEIL_G, VEIL_B), Color.WHITE, R.drawable.ic_wx_cloud_off, text, measured = true)
+                offlinePill(M_PAD_L, lineCy, chipPad + widthDp(text, ChipRole), text)
             }
             frame.rain != null -> {
                 icon(frame.rainIcon, M_PAD_L, lineCy, 14f)
@@ -670,7 +669,7 @@ private fun drawText(canvas: Canvas, op: TextOp) {
 
 private fun drawIcon(context: Context, canvas: Canvas, op: IconOp) {
     val d = ContextCompat.getDrawable(context, op.res)?.mutate() ?: return
-    op.tint?.let { d.setTint(it) }
+    d.setTint(op.tint)
     d.setBounds(op.rect.left.roundToInt(), op.rect.top.roundToInt(), op.rect.right.roundToInt(), op.rect.bottom.roundToInt())
     d.draw(canvas)
 }
@@ -684,60 +683,6 @@ private fun drawMoon(canvas: Canvas, center: PointF2, diameter: Float, moon: Moo
         postTranslate(center.x - photo.width / 2f * k, center.y - photo.height / 2f * k)
     }
     canvas.drawBitmap(photo, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.alpha = (alpha * 255).roundToInt() })
-}
-
-/** Las paradas del degradado de una capa: pleno hasta [fullAt] (0 a 1) y luego la rampa de [veilFade] en [FADE_STOPS] pasos. */
-internal fun veilStops(fullAt: Float, alpha: Float): Pair<FloatArray, IntArray> {
-    val n = FADE_STOPS
-    val stops = FloatArray(n + 2)
-    val colors = IntArray(n + 2)
-    stops[0] = 0f
-    colors[0] = Color.argb((alpha * 255).roundToInt(), VEIL_R, VEIL_G, VEIL_B)
-    for (i in 0..n) {
-        val t = i / n.toFloat()
-        stops[i + 1] = fullAt + (1f - fullAt) * t
-        colors[i + 1] = Color.argb((alpha * veilFade(t) * 255).roundToInt(), VEIL_R, VEIL_G, VEIL_B)
-    }
-    return stops to colors
-}
-
-private const val FADE_STOPS = 12
-
-/** Las capas del velo, una encima de otra: cada una, tinta que se desvanece desde su lado (o plana, `ALL`). */
-private fun drawVeil(canvas: Canvas, layers: List<VeilLayer>, k: Float, s: Float, w: Int, h: Int) {
-    if (k <= 0.001f) return
-    for (l in layers) {
-        val a = min(VEIL_MAX, k * l.weight)
-        val solid = Color.argb((a * 255).roundToInt(), VEIL_R, VEIL_G, VEIL_B)
-        val paint = Paint()
-        if (l.side == VeilSide.ALL) {
-            paint.color = solid
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-            continue
-        }
-        val full = l.fullDp * s
-        val total = (l.fullDp + l.fadeDp) * s
-        val (stops, colors) = veilStops(full / total, a)
-        when (l.side) {
-            VeilSide.TOP -> {
-                paint.shader = LinearGradient(0f, 0f, 0f, total, colors, stops, Shader.TileMode.CLAMP)
-                canvas.drawRect(0f, 0f, w.toFloat(), min(total, h.toFloat()), paint)
-            }
-            VeilSide.BOTTOM -> {
-                paint.shader = LinearGradient(0f, h.toFloat(), 0f, h - total, colors, stops, Shader.TileMode.CLAMP)
-                canvas.drawRect(0f, max(0f, h - total), w.toFloat(), h.toFloat(), paint)
-            }
-            VeilSide.LEFT -> {
-                paint.shader = LinearGradient(0f, 0f, total, 0f, colors, stops, Shader.TileMode.CLAMP)
-                canvas.drawRect(0f, 0f, min(total, w.toFloat()), h.toFloat(), paint)
-            }
-            VeilSide.RIGHT -> {
-                paint.shader = LinearGradient(w.toFloat(), 0f, w - total, 0f, colors, stops, Shader.TileMode.CLAMP)
-                canvas.drawRect(max(0f, w - total), 0f, w.toFloat(), h.toFloat(), paint)
-            }
-            VeilSide.ALL -> Unit
-        }
-    }
 }
 
 /** Las paradas del brillo: muchas, para que la curva `(1 − d)²` no deje escalones ni línea. */

@@ -100,8 +100,11 @@ fun glowFade(d: Float): Float {
     return t * t
 }
 
-/** El fondo del widget sin datos: el nublado, con «Abre la app» en su píldora. */
-val LOADING_BACKDROP = WidgetBackdrop.CLOUDY
+/**
+ * El fondo del widget sin datos: el nublado, con «Abre la app» en su píldora. Con `get()`: un valor guardado en este
+ * fichero se inicializa a medias (null) si lo pide primero el enum, que usa [argb] de aquí.
+ */
+val LOADING_BACKDROP: WidgetBackdrop get() = WidgetBackdrop.CLOUDY
 
 /**
  * 026: la regla del fondo. Un fondo por tipo de tiempo, igual de día que de noche, salvo el despejado: de noche el suyo

@@ -20,9 +20,9 @@ import com.trastealabs.tiempo.ui.scene.MoonCache
 import com.trastealabs.tiempo.ui.scene.MoonLook
 
 /**
- * El widget (010, P3 y P4; 025): los cuatro tamaños son una imagen pintada por [paintWidget] (foto, velo, letra de la app, iconos,
- * luna y píldora). La versión sale del tamaño ([widgetLayout]); Glance solo la enseña, con lo que lee TalkBack, y el
- * toque que abre la app. Sin datos, la foto de nubes y «Abre la app» (H18). Nunca descarga nada (C6).
+ * El widget (010, P3 y P4; 025): los cuatro tamaños son una imagen pintada por [paintWidget] (fondo de color de la escena, 026; letra
+ * de la app, iconos, luna y píldora). La versión sale del tamaño ([widgetLayout]); Glance solo la enseña, con lo que lee
+ * TalkBack, y el toque que abre la app. Sin datos, el fondo de nublado y «Abre la app» (H18). Nunca descarga nada (C6).
  */
 @Composable
 fun WidgetContent(state: StoredState, now: Long, report: AiReport? = null) {

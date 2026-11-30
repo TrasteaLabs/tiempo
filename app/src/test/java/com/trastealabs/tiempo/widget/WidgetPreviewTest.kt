@@ -7,10 +7,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.trastealabs.tiempo.demo.demoRain
 import com.trastealabs.tiempo.demo.demoState
 import com.trastealabs.tiempo.domain.Scene
-import com.trastealabs.tiempo.ui.scene.PhotoCache
-import com.trastealabs.tiempo.ui.scene.decodeBand
-import com.trastealabs.tiempo.ui.scene.photoCrop
-import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -39,19 +35,6 @@ class WidgetPreviewTest {
         "widget_preview_large" to (328f to 146f),
         "widget_preview_days" to (328f to 210f),
     )
-
-    @Before fun realPhotos() {
-        bandDecoder = BandDecoder { ctx, photo, w, h, sample ->
-            val full = ctx.resources.openRawResource(PhotoCache.resOf(photo)).use { BitmapFactory.decodeStream(it) }
-            val r = photoCrop(photo, w, h)
-            val cut = Bitmap.createBitmap(full, r.left, r.top, r.width(), r.height())
-            Bitmap.createScaledBitmap(cut, (r.width() + sample - 1) / sample, (r.height() + sample - 1) / sample, true)
-        }
-    }
-
-    @After fun restoreDecoder() {
-        bandDecoder = BandDecoder { ctx, photo, w, h, sample -> decodeBand(ctx, photo, w, h, sample) }
-    }
 
     @Test fun `pinta las vistas previas`() {
         assumeTrue("solo con -PwidgetPreviews", !System.getProperty("widgetPreviews").isNullOrBlank())

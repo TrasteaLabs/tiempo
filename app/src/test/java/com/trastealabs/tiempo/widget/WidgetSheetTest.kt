@@ -19,12 +19,7 @@ import com.trastealabs.tiempo.domain.Scene
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.WarningLevel
 import com.trastealabs.tiempo.ui.scene.MoonLook
-import com.trastealabs.tiempo.ui.scene.PhotoCache
-import com.trastealabs.tiempo.ui.scene.decodeBand
-import com.trastealabs.tiempo.ui.scene.photoCrop
-import org.junit.After
 import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -47,19 +42,6 @@ class WidgetSheetTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val zone = ZoneId.of("Europe/Madrid")
     private fun at(h: Int, m: Int = 0) = ZonedDateTime.of(2025, 6, 10, h, m, 0, 0, zone).toEpochSecond()
-
-    @Before fun realPhotos() {
-        bandDecoder = BandDecoder { ctx, photo, w, h, sample ->
-            val full = ctx.resources.openRawResource(PhotoCache.resOf(photo)).use { BitmapFactory.decodeStream(it) }
-            val r = photoCrop(photo, w, h)
-            val cut = Bitmap.createBitmap(full, r.left, r.top, r.width(), r.height())
-            Bitmap.createScaledBitmap(cut, (r.width() + sample - 1) / sample, (r.height() + sample - 1) / sample, true)
-        }
-    }
-
-    @After fun restoreDecoder() {
-        bandDecoder = BandDecoder { ctx, photo, w, h, sample -> decodeBand(ctx, photo, w, h, sample) }
-    }
 
     /** Una situación: su nombre, lo guardado, la hora a la que se mira y el parte de la IA (si lo hay). */
     private class Case(val name: String, val state: StoredState, val now: Long, val report: AiReport? = null)
@@ -225,7 +207,7 @@ class WidgetSheetTest {
                 canvas.drawText(c.name, x.toFloat(), (y + 24).toFloat(), ink)
                 canvas.drawBitmap(image.bitmap, x.toFloat(), (y + labelH).toFloat(), null)
                 val shown = if (image.phraseShown) frame else frame.copy(phrase = null)
-                descriptions.append("${c.name}: ${widgetDescription(shown, context, image.hoursShown, image.daysShown)}  [contraste ${"%.1f".format(image.veil.minContrast)}]\n")
+                descriptions.append("${c.name}: ${widgetDescription(shown, context, image.hoursShown, image.daysShown)}  [fondo ${image.backdrop}]\n")
                 image.bitmap.recycle()
             }
             File(out, label.replace(' ', '_') + ".png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }

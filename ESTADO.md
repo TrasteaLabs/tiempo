@@ -3,7 +3,7 @@
 Actualizado: 2026-11-30. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (unos 1640 tests de la app, verde; también en GitHub). Versión 1.1.0 en betas.
 
 ## Encargo en curso
-026-fondo-widgets · fase: construcción (bloque 1 de 4)
+026-fondo-widgets · fase: construcción (bloque 2 de 4)
 026-fondo-widgets (`docs/encargos/026-fondo-widgets/plan.md`): fondo de color por escena en los widgets, sin foto ni velo, con texto oscuro en las escenas claras. Fase: construcción.
 Siguientes: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; faltan sus dos decisiones: refrescar sitios guardados en segundo plano y el dato nuevo guardado); 028, publicar en Play Store.
 
