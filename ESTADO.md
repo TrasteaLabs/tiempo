@@ -1,10 +1,10 @@
 # Estado del proyecto
 
-Actualizado: 2026-11-30. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (unos 1640 tests de la app, verde; también en GitHub). Versión 1.1.0 en betas.
+Actualizado: 2026-11-30. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (unos 1640 tests de la app, verde; también en GitHub). Estable 1.1.0 publicada el 30-11-2026 (= beta 64). El siguiente cambio sube `versionName`: un encargo a 1.2.0, un retoque a 1.1.1.
 
 ## Encargo en curso
-026-fondo-widgets · fase: entregado
-Ninguno en marcha. Siguientes: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; faltan sus dos decisiones: refrescar sitios guardados en segundo plano y el dato nuevo guardado); 028, publicar en Play Store.
+Ninguno. **En pausa por decisión de Álvaro (30-11-2026): no se hacen cambios hasta que la gente pruebe la 1.1.0 y le cuente cosas.** No empezar nada sin que lo pida él.
+Cuando se retome, en cola: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; faltan sus dos decisiones: refrescar sitios guardados en segundo plano y el dato nuevo guardado); 028, publicar en Play Store.
 
 Último entregado: 026-fondo-widgets (`docs/encargos/026-fondo-widgets/entrega.md`): los widgets llevan un fondo de color por tipo de tiempo (`widget/WidgetBackdrop.kt`), sin foto ni velo, con texto oscuro en nublado, niebla y nieve; solo el despejado de noche tiene fondo propio.
 
@@ -13,7 +13,7 @@ Anteriores: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-c
 ## Qué hay hecho
 - Repo público `TrasteaLabs/tiempo` (remoto `origin`), con historial limpio desde «Tiempo 1.0.0: primera versión pública». El repo privado de antes está archivado en GitHub y copiado en `../WeatherApp-privado.git` (con las etiquetas `antes-011` … `antes-021` y los encargos 001–020).
 - GitHub Actions: `check.yml` (cada push y pull request), `beta.yml` (cada cambio de la app en `main` → «prerelease» `vX.Y.Z-beta.N` firmada, huella comprobada contra `firma.sha256`) y `estable.yml` (etiqueta `vX.Y.Z` → publica el mismo APK de la beta). La estable la pone `sh tools/publicar.sh estable`, solo cuando Álvaro lo pide.
-- Releases: 1.0.0 beta 4 y 6, estable 1.0.0 (= beta 6), 1.0.1 beta 10 (arreglos de la revisión del 022).
+- Releases: estable 1.0.0 (= beta 6); 1.0.1 solo en betas; estable 1.1.0 (= beta 64, 30-11-2026), con los encargos 023–026.
 - La app: `com.trastealabs.tiempo` (dev: `.dev`), actualizador desde Releases (con interruptor de betas), Acerca de con atribuciones, licencias y el correo `hola@trastealabs.com`; tiempo de donde estoy y sitios guardados (Open-Meteo), avisos de AEMET, fiabilidad, aire y polen, parte opcional con IA, widgets 4×1, 4×2 y 4×3 con próximos días (el 2×1 y el 3×1, encogiéndolos).
 - Ajustes del repo: avisos privados de seguridad, detección de secretos con bloqueo al subir, alertas de dependencias, Actions de solo lectura y con acciones fijadas por hash, aprobación para forks, `main` y `v*` protegidas.
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
@@ -22,7 +22,7 @@ Anteriores: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-c
 - Del 026, de Álvaro: unos días con la beta mirando los widgets del OPPO con el tiempo que haga y decir qué escena no le convence. En el móvil: colores reales, esquinas sobre su fondo y el 2×1.
 - Del 025, en el OPPO: los tres widgets (sobre todo el 4×3) y el selector de ColorOS con las vistas previas; que un cambio de huso u hora repinte el widget. Para más adelante: letra grande del sistema en el widget (escalar roles hasta 1,3) y borrar el AVD `Tiempo025`.
 - Del 024: `saved_places.json.roto` aprobado por Álvaro el 29-11 (ya en `CLAUDE.md` y `PRIVACY.md`). En el OPPO: widget gris sin red con ColorOS, atrás predictivo y «Quitar animaciones» en el Ajustes nuevo, y con `installPerf` si el desenfoque de Ajustes se nota al arrancar. Para más adelante, lo de su entrega (desenfoque fuera del hilo principal, ancho máximo en tableta). Retoques del 29-11: tarjetas de noche y tormenta con el cristal de Ajustes (`FROST_BELOW` en `Glass.kt`, Álvaro las ve bien en la beta 44) y `MainViewModelTest` sin carreras (almacenes con dispatcher inyectable). Queda `C:/Users/alvar/wa-024a`, vacía y bloqueada por otro proceso: borrarla tras reiniciar.
-- Del usuario: en la Tiempo nueva, sus sitios y la clave de IA; «Recibir versiones beta» en los móviles de la familia; cuando la vea bien, desinstalar la antigua. Decir «publica la estable» cuando quiera la 1.0.1.
+- Del usuario: en la Tiempo nueva, sus sitios y la clave de IA; «Recibir versiones beta» en los móviles de la familia; cuando la vea bien, desinstalar la antigua.
 - Play Protect (023): cuenta personal de Play Console «Trastea Labs» creada el 27-11-2026, declarada no comerciante; identidad y teléfono verificados. `com.trastealabs.tiempo` **registrado** el 27-11-2026 con la huella de `firma.sha256` (paquete «Registrada», clave «Verificado»), sin prueba de propiedad: no hizo falta `adi-registration.properties`. Primera prueba en el OPPO el 27-11-2026 a las 20:01, a las pocas horas del registro (APK de la beta 10 bajado con el navegador y reinstalado encima): **Play Protect sigue bloqueando**, mismo texto («Aplicación bloqueada para proteger tu dispositivo · Play Protect no conoce ninguna otra aplicación de este desarrollador. Puede que no sea segura.», con «Instalar de todas formas»). Repetir a los pocos días antes de enviar la apelación (`apelacion.md`). Siguiente: encargo 028, publicar en Play Store (Play para las apps publicadas allí, GitHub para las demás). Mientras, el README explica el «Instalar de todas formas».
 - Del 022 (para más adelante): el aviso «ColorOS cierra las apps…» sale también en móviles que no son OPPO; «Hay una beta nueva: 1.0.0» no dice el número si la instalada se llama igual; valorar «releases inmutables» de GitHub.
 - Del 020: los tests que fallaban a ratos: `WidgetMatchesAppTest` era la zona (arreglado en el 022); `MainViewModelTest` y `MoonIconTest` no han fallado en GitHub.
