@@ -203,7 +203,7 @@ class WidgetFrameTest {
         val s = withWarnings(warning(WarningLevel.ORANGE, "tormentas", expires = TestData.at(2025, 6, 10, 21, 0)))
         assertEquals(
             "Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Próximas horas: 11:00, 10° y 20 % de lluvia; 12:00, 10° y 20 % de lluvia" +
-                ". Aviso naranja: Tormentas · hasta las 21:00. Datos de las 10:20",
+                ". Aviso naranja: Tormentas hasta las 21:00. Datos de las 10:20",
             widgetDescription(frame(s), context, hoursShown = 2),
         )
         assertEquals("Villa Ejemplo, 12°, Nublado, máxima 18° y mínima 9°. Datos de las 10:20", widgetDescription(frame(), context, hoursShown = 0))

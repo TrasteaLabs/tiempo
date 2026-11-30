@@ -21,7 +21,7 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
 - Radios y espaciado de Cristal: tarjetas 28 (resumen, 24 horas, días, postales), fichas 22, piezas de dentro 18 o menos; pasos de 4 y margen lateral 16 en la principal, Ajustes y Sitios (024). Zona táctil de 48 dp en todo lo pulsable.
 - Iconos de la barra de estado y de navegación siempre claros (`enableSceneEdgeToEdge`, 024): todo fondo de la app es oscuro.
 - Pie de la principal: una línea corta sobre cristal que es entera el enlace a Open-Meteo; los créditos completos, en Acerca de (024).
-- Widget: bitmap pintado por `widget/WidgetPainter.kt` con velo medido (`WidgetVeil.kt`, objetivo 5:1 en el percentil 1).
+- Widget: bitmap pintado por `widget/WidgetPainter.kt` con velo medido (`WidgetVeil.kt`, objetivo 5:1 en el percentil 1). Ver «Widget» en Componentes y estados.
 
 ## Movimiento
 - El de Material 3 (`MotionScheme.standard()`), sin rebotes. Firma: el astro que sube y la cifra que viaja.
@@ -36,6 +36,17 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
 - Botones con verbo: el diálogo de la hora dice «Dejar como está» y «Poner hora».
 - Lector de pantalla: cada bloque se lee como una frase; la cifra que viaja se anuncia una sola vez con su valor final y su referencia.
 
+### Widget (025)
+- Cuatro versiones según el tamaño (dp): pequeña si el ancho es menor de 200 (2×1 y 2×2); mediana si el alto es menor de 130 (3×1, 4×1); grande de 130 a menos de 190 de alto (4×2, 3×2); alta desde 190 de alto (4×3 y más): la grande más una fila de próximos días (hasta 7, desde mañana: día corto, icono, % de lluvia desde 20 %, máxima y mínima en la misma línea, la mínima más apagada).
+- Selector, tres entradas: «Tiempo» (nace 4×1), «Tiempo (grande)» (4×2) y «Tiempo (próximos días)» (4×3). Cada una con su vista previa pintada por el mismo pintor con datos de la demo (`WidgetPreviewTest` con `-PwidgetPreviews=1`; `res/drawable-nodpi/widget_preview_*.webp`). `minWidth` de 250 dp porque el launcher de Pixel nace con `minWidth` e ignora `targetCellWidth`; se puede bajar a 2×1.
+- Mismas cifras y formas que la app: «Máx 26° · Mín 12°» (la máxima nunca por debajo de la cifra de ahora), hora del dato como «10:20», «ayer 08:20» o «7/6 09:00», aviso con el fenómeno entero y en mayúscula («Temperaturas máximas»); en 4×2 y días, «Tormentas · hasta las 21:00» si acaba hoy y cabe.
+- Lluvia: una línea corta en todos los tamaños («Lluvia a las 16:00», «Lluvia hasta las 13:00», «Lluvia todo el día», «Nieve…»), con la misma regla que la app (desde 0,2 mm en 24 h). Va en lugar de la palabra del cielo y gana a la frase de la IA. En la fila de horas del 4×2 y de días, el % junto al icono desde 20 %. Sin celda «Ahora»: las horas empiezan en la siguiente.
+- Dato viejo (sin conexión o de más de 90 min): píldora «Sin conexión · 08:20» (o solo la hora si no cabe) en la esquina. Con aviso a la vez, la nube tachada y la hora van detrás del nombre (o en su lugar en el 4×1 si no cabe) y el aviso sigue en su píldora. Nunca un dato viejo sin decirlo.
+- 2×1: icono y temperatura; debajo una línea por prioridad: aviso (con nube y hora si además es viejo), sin conexión, lluvia, «Máx · Mín». Sin nombre del sitio.
+- 4×1: dos horas por debajo de 300 dp de ancho, tres desde 300; celdas de 40 dp.
+- Ningún texto se recorta a medias en cifras: el máx · mín va entero o no va; la lluvia pierde «las» antes que la hora.
+- Tocar el widget abre la app en «donde estoy», también si estaba abierta en un sitio guardado.
+
 ## Lo que no hacemos
 - Cristal sobre lo que se mueve (`D24GuardTest`), cristal sobre cristal, escena en movimiento continuo.
 - Rojo para algo que no sea un aviso. Solo color para decir algo (lluvia, nivel de aire): siempre va con cifra o palabra.
@@ -46,7 +57,7 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
 - Tema solo oscuro: la escena siempre se vela, no hay versión clara de la app.
 - Sin dinero en la app: la regla de importes de D25 no aplica (el gasto de IA se cuenta en llamadas y tokens).
 - Foco con teclado (D25 §12): no aplica en el móvil; los campos de texto sí cuidan la acción del teclado.
-- El widget es un bitmap: su texto no sigue la letra grande del sistema y TalkBack lee la descripción del widget entero.
+- El widget es un bitmap: su texto no sigue la letra grande del sistema. TalkBack lee una descripción del widget entero: sitio, temperatura, cielo, máx y mín; lluvia o frase; las horas que se ven («Próximas horas: 11:00, 10° y 20 % de lluvia; …»); los días que se ven; el aviso; y la edad («Sin conexión, datos de las 08:15» si es viejo, aunque haya aviso).
 - Cifras fuera de la escala de letra (`AppFigures` en `ui/theme/Type.kt`, decidido el 10/11): la temperatura de ahora a 112 sp y la de «donde estoy» en Sitios a 68, las dos en Light. Es la decisión 9 de Cristal: aquí la cifra es la pantalla.
 - Colores de nivel (`ui/AirPollenTiles.kt`), siempre con la palabra del nivel al lado, nunca solos. Aire, escala europea aclarada para el cristal: buena `#6EE7DC`, razonablemente buena `#7FD9A8`, regular `#F2E36A`, desfavorable `#FF7B6E`, muy desfavorable `#E8577F`, extremadamente desfavorable `#B98AF0`. Polen: bajo `#8FDDA0`, moderado `#F5D36B`, alto `#FF8A6B`; «nada» va apagado, sin color.
 

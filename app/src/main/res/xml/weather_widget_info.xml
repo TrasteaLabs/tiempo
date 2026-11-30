@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tamaño inicial 4×1 (mediano); se puede redimensionar de 2×1 a 4×2 o más (H8).
+<!-- Tamaño inicial 4×1 (mediano); se puede redimensionar de 2×1 a 4×2 o más (H8). 025: minWidth de ~4 celdas, porque
+     el launcher de Pixel nace con minWidth e ignora targetCellWidth; minResizeWidth deja bajar a 2×1.
      updatePeriodMillis = 0: el widget no se actualiza solo, lo repintan el refresco y la alarma de medianoche. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_preview"
-    android:minWidth="110dp"
+    android:minWidth="250dp"
     android:minHeight="40dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="40dp"
@@ -14,5 +15,6 @@
     android:maxResizeHeight="450dp"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:previewLayout="@layout/widget_preview"
+    android:previewImage="@drawable/widget_preview_medium"
+    android:previewLayout="@layout/widget_preview_medium"
     android:updatePeriodMillis="0" />

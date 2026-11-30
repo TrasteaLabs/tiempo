@@ -187,8 +187,12 @@ private fun withUntil(warning: WidgetWarning, state: StoredState, now: Long, con
     val end = Instant.ofEpochSecond(active.expires).atZone(zone)
     val sameDay = end.toLocalDate() == Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
     if (warning.text.length > SHORT_PHENOMENON || !sameDay) return warning
-    val text = context.getString(R.string.widget_until, warning.text, clockAt(active.expires, zone))
-    return warning.copy(text = text, spoken = text)
+    val clock = clockAt(active.expires, zone)
+    // Se ve «Tormentas · hasta las 21:00» y se lee «Tormentas hasta las 21:00» (TalkBack no lee bien el punto medio).
+    return warning.copy(
+        text = context.getString(R.string.widget_until, warning.text, clock),
+        spoken = context.getString(R.string.widget_until_spoken, warning.spoken, clock),
+    )
 }
 
 private fun levelWord(context: Context, level: WarningLevel): String = context.getString(

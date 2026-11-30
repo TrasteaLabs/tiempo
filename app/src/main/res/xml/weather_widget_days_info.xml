@@ -14,5 +14,6 @@
     android:maxResizeHeight="450dp"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:previewLayout="@layout/widget_preview"
+    android:previewImage="@drawable/widget_preview_days"
+    android:previewLayout="@layout/widget_preview_days"
     android:updatePeriodMillis="0" />
