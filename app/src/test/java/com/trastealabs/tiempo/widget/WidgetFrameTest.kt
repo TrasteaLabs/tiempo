@@ -187,11 +187,15 @@ class WidgetFrameTest {
 
     @Test fun `la luna sale de noche segun el cielo y no de dia`() {
         val night = TestData.at(2025, 6, 10, 23, 30)
-        // El código 3 de TestData es nublado: de noche, luna velada; de día, ninguna.
-        val nightSnapshot = TestData.snapshot(night).let { it.copy(current = it.current.copy(isDay = false)) }
+        // Poco nuboso (código 2): de noche, luna velada; de día, ninguna. 026: con nublado (código 3 de TestData), fondo
+        // claro de tinta oscura, tampoco: sería un disco gris.
+        val nightSnapshot = TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = 2, isDay = false)) }
         val nightFrame = frame(StoredState(nightSnapshot, false), at = night)
         assertEquals(MoonShow.VEILED, nightFrame.moon)
         assertTrue(nightFrame.moonPhase != null)
+        val cloudyNight = frame(StoredState(nightSnapshot.copy(current = nightSnapshot.current.copy(weatherCode = 3)), false), at = night)
+        assertEquals(MoonShow.NONE, cloudyNight.moon)
+        assertNull(cloudyNight.moonPhase)
         assertEquals(MoonShow.NONE, frame().moon)
         assertNull(frame().moonPhase)
     }
@@ -315,7 +319,7 @@ class WidgetFrameTest {
 
     @Test fun `el mediano y el pequeno llevan luna de noche como el grande`() {
         val night = TestData.at(2025, 6, 10, 23, 30)
-        val s = TestData.snapshot(night).let { it.copy(current = it.current.copy(isDay = false)) }
+        val s = TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = 2, isDay = false)) }
         for (layout in WidgetLayout.entries) assertEquals(MoonShow.VEILED, frame(StoredState(s, false), layout = layout, at = night).moon)
     }
 }

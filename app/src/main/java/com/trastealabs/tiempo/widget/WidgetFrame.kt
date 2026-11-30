@@ -127,9 +127,11 @@ fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Co
     val rain = rainSoonText(snapshot, now, zone)
     val wide = layout == WidgetLayout.LARGE || layout == WidgetLayout.TALL
     val effects = effectsNow(snapshot, now)
+    val backdrop = widgetBackdrop(state, now)
+    val moon = if (backdrop.ink == WidgetInk.LIGHT) effects.moon else MoonShow.NONE
     return WidgetFrame(
         layout = layout,
-        backdrop = widgetBackdrop(state, now),
+        backdrop = backdrop,
         place = snapshot.place.name,
         temp = deg(snapshot.current.temperatureC),
         skyIcon = weatherIcon(sky, snapshot.current.isDay),
@@ -143,8 +145,10 @@ fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Co
         days = if (layout == WidgetLayout.TALL) widgetDays(state, now, context) else emptyList(),
         warning = widgetWarning(state, now)?.let { if (wide) withUntil(it, state, now, context) else it },
         age = widgetAge(state, now),
-        moon = effects.moon,
-        moonPhase = if (effects.moon == MoonShow.NONE) null else moonPhaseToday(snapshot, now),
+        // 026: la luna solo sobre un fondo de tinta clara; en uno claro (nublado, niebla, nieve de noche) sería un disco
+        // gris, y sin ella el nombre y el aviso no le guardan sitio.
+        moon = moon,
+        moonPhase = if (moon == MoonShow.NONE) null else moonPhaseToday(snapshot, now),
         south = isSouth(snapshot),
         phrase = phrase?.takeIf { wide && rain == null },
     )

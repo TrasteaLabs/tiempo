@@ -310,8 +310,28 @@ class WidgetPainterTest {
         assertFalse(paint(clear, moon = MoonLook(clear.moonPhase!!, false, lit)).bitmap.sameAs(paint(clear).bitmap))
         val fog = frame(45)
         assertEquals(WidgetBackdrop.FOG, fog.backdrop)
-        assertTrue(fog.moon != MoonShow.NONE)
-        assertTrue(paint(fog, moon = MoonLook(fog.moonPhase!!, false, lit)).bitmap.sameAs(paint(fog).bitmap))
+        // Sin luna en el frame: ni se pinta ni se le guarda sitio en la fila del sitio (revisión del 026).
+        assertEquals(MoonShow.NONE, fog.moon)
+        assertEquals(null, fog.moonPhase)
+        assertTrue(paint(fog, moon = MoonLook(0.5, false, lit)).bitmap.sameAs(paint(fog).bitmap))
+        val long = Place("Sanlúcar de Barrameda", "ES", TestData.place.position)
+        val fogLong = frameOf(TestData.snapshot(night, place = long).let { it.copy(current = it.current.copy(weatherCode = 45, isDay = false)) }, at = night)
+        assertTrue(paint(fogLong).texts.any { it.text == "Sanlúcar de Barrameda" })
+    }
+
+    @Test fun `la pildora de aviso lleva su borde donde no se distingue del fondo y no donde si (026)`() {
+        // El borde es de 1 dp por dentro: a medio dp del borde izquierdo de la píldora, a la altura de su texto.
+        fun edge(b: WidgetBackdrop): Int {
+            val image = paint(warned(WarningLevel.YELLOW, "vientos").copy(backdrop = b))
+            val chip = image.texts.first { it.pill == warningColor(WarningLevel.YELLOW) }
+            val x = chip.rect.left - (6f + 13f + 3f) * density + 0.5f * density
+            return image.bitmap.getPixel(x.toInt(), chip.rect.centerY().toInt())
+        }
+        assertTrue(needsRim(WarningLevel.YELLOW, WidgetBackdrop.FOG))
+        val rimmed = edge(WidgetBackdrop.FOG)
+        assertTrue(Integer.toHexString(rimmed), contrast(rimmed, WidgetBackdrop.FOG.colorAt(300f, 20f, 328f, 146f)) >= 3f)
+        assertFalse(needsRim(WarningLevel.YELLOW, WidgetBackdrop.STORM))
+        assertTrue(contrast(edge(WidgetBackdrop.STORM), warningColor(WarningLevel.YELLOW)) < 1.2f)
     }
 
     // ---------- memoria (H11) ----------
