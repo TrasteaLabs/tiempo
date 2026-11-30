@@ -4,12 +4,11 @@ Actualizado: 2026-11-30. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claud
 
 ## Encargo en curso
 026-fondo-widgets · fase: entregado
-026-fondo-widgets (`docs/encargos/026-fondo-widgets/plan.md`): fondo de color por escena en los widgets, sin foto ni velo, con texto oscuro en las escenas claras. Fase: construcción.
-Siguientes: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; faltan sus dos decisiones: refrescar sitios guardados en segundo plano y el dato nuevo guardado); 028, publicar en Play Store.
+Ninguno en marcha. Siguientes: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; faltan sus dos decisiones: refrescar sitios guardados en segundo plano y el dato nuevo guardado); 028, publicar en Play Store.
 
-Último entregado: 025-widgets (`docs/encargos/025-widgets/entrega.md`): lluvia en los widgets, widget nuevo de próximos días (4×3), dato viejo siempre a la vista, mismas cifras que la app y vistas previas en el selector.
+Último entregado: 026-fondo-widgets (`docs/encargos/026-fondo-widgets/entrega.md`): los widgets llevan un fondo de color por tipo de tiempo (`widget/WidgetBackdrop.kt`), sin foto ni velo, con texto oscuro en nublado, niebla y nieve; solo el despejado de noche tiene fondo propio.
 
-Anteriores: 024-revision-completa (`docs/encargos/024-revision-completa/entrega.md`); 023-registro-google (`docs/encargos/023-registro-google/entrega.md`); 022 (`docs/encargos/022-tiempo-publicada/entrega.md`).
+Anteriores: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-completa (`docs/encargos/024-revision-completa/entrega.md`); 023-registro-google (`docs/encargos/023-registro-google/entrega.md`); 022 (`docs/encargos/022-tiempo-publicada/entrega.md`).
 
 ## Qué hay hecho
 - Repo público `TrasteaLabs/tiempo` (remoto `origin`), con historial limpio desde «Tiempo 1.0.0: primera versión pública». El repo privado de antes está archivado en GitHub y copiado en `../WeatherApp-privado.git` (con las etiquetas `antes-011` … `antes-021` y los encargos 001–020).
@@ -20,6 +19,7 @@ Anteriores: 024-revision-completa (`docs/encargos/024-revision-completa/entrega.
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
 
 ## Pendiente
+- Del 026, de Álvaro: unos días con la beta mirando los widgets del OPPO con el tiempo que haga y decir qué escena no le convence. En el móvil: colores reales, esquinas sobre su fondo y el 2×1.
 - Del 025, en el OPPO: los tres widgets (sobre todo el 4×3) y el selector de ColorOS con las vistas previas; que un cambio de huso u hora repinte el widget. Para más adelante: letra grande del sistema en el widget (escalar roles hasta 1,3) y borrar el AVD `Tiempo025`.
 - Del 024: `saved_places.json.roto` aprobado por Álvaro el 29-11 (ya en `CLAUDE.md` y `PRIVACY.md`). En el OPPO: widget gris sin red con ColorOS, atrás predictivo y «Quitar animaciones» en el Ajustes nuevo, y con `installPerf` si el desenfoque de Ajustes se nota al arrancar. Para más adelante, lo de su entrega (desenfoque fuera del hilo principal, ancho máximo en tableta). Retoques del 29-11: tarjetas de noche y tormenta con el cristal de Ajustes (`FROST_BELOW` en `Glass.kt`, Álvaro las ve bien en la beta 44) y `MainViewModelTest` sin carreras (almacenes con dispatcher inyectable). Queda `C:/Users/alvar/wa-024a`, vacía y bloqueada por otro proceso: borrarla tras reiniciar.
 - Del usuario: en la Tiempo nueva, sus sitios y la clave de IA; «Recibir versiones beta» en los móviles de la familia; cuando la vea bien, desinstalar la antigua. Decir «publica la estable» cuando quiera la 1.0.1.
@@ -37,5 +37,5 @@ Anteriores: 024-revision-completa (`docs/encargos/024-revision-completa/entrega.
 - Texto (019): niveles medidos por superficie en `Type.kt` (`OnSky` 100 %, `OnScreen` 85 %, `OnSheet` 78/62 %), `tools/medir_niveles.py` y `TextLevelsTest`.
 - Previsión de Open-Meteo; de AEMET solo avisos, sin clave. Nombre del sitio con GeoNames dentro de la APK.
 - Refresco: worker de 30 min + alarma de respaldo; el widget nunca descarga. El actualizador es la única otra descarga, y solo al abrir la app o cuando se pide.
-- Cielo: 14 fotos del 009; escena quieta; widget pintado con `WidgetPainter`.
+- Cielo: 14 fotos del 009 en la app; escena quieta. Widget pintado con `WidgetPainter` sobre un fondo de color por escena (026, sin foto).
 - Medidas: rápidas (una pasada) salvo que se note algo; `tools/framestats.py --slow`; apuntar siempre `renderFrameRate` y Hz.
