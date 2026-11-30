@@ -126,7 +126,8 @@ fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Co
     val hours = if (layout == WidgetLayout.SMALL) emptyList() else next24Hours(snapshot.hourly, now).drop(1).take(MAX_HOURS).map {
         WidgetHour(
             clockAt(it.time, zone), weatherIcon(skyOf(it.weatherCode), it.isDay), deg(it.temperatureC),
-            it.precipProbability?.takeIf { p -> p >= RAIN_SHOWN_FROM }?.let(::percentText),
+            // El % solo donde se pinta (4×2 y el de días): TalkBack no debe decir lo que no se ve.
+            it.precipProbability?.takeIf { p -> p >= RAIN_SHOWN_FROM && layout != WidgetLayout.MEDIUM }?.let(::percentText),
         )
     }
     val rain = rainSoonText(snapshot, now, zone)

@@ -43,7 +43,7 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
 - Lluvia: una línea corta en todos los tamaños («Lluvia a las 16:00», «Lluvia hasta las 13:00», «Lluvia todo el día», «Nieve…»), con la misma regla que la app (desde 0,2 mm en 24 h). Va en lugar de la palabra del cielo y gana a la frase de la IA. En la fila de horas del 4×2 y de días, el % junto al icono desde 20 %. Sin celda «Ahora»: las horas empiezan en la siguiente.
 - Dato viejo (sin conexión o de más de 90 min): píldora «Sin conexión · 08:20» (o solo la hora si no cabe) en la esquina. Con aviso a la vez, la nube tachada y la hora van detrás del nombre (o en su lugar en el 4×1 si no cabe) y el aviso sigue en su píldora. Nunca un dato viejo sin decirlo.
 - 2×1: icono y temperatura; debajo una línea por prioridad: aviso (con nube y hora si además es viejo), sin conexión, lluvia, «Máx · Mín». Sin nombre del sitio.
-- 4×1: dos horas por debajo de 300 dp de ancho, tres desde 300; celdas de 40 dp.
+- 4×1 y 3×1: una hora por debajo de 260 dp de ancho, dos hasta 300 y tres desde 300; celdas de 40 dp. La luna solo si caben antes el nombre, la hora del dato y el aviso.
 - Ningún texto se recorta a medias en cifras: el máx · mín va entero o no va; la lluvia pierde «las» antes que la hora.
 - Tocar el widget abre la app en «donde estoy», también si estaba abierta en un sitio guardado.
 

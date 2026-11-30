@@ -82,6 +82,22 @@ class WidgetFrameTest {
         assertTrue(frame(StoredState(null, false), layout = WidgetLayout.TALL).days.isEmpty())
     }
 
+    @Test fun `la lluvia gana a la frase de la IA, y sin lluvia va la frase (025)`() {
+        val wet = snapshot.copy(hourly = snapshot.hourly.map { if (it.time in now + 3 * 3600..now + 5 * 3600) it.copy(precipMm = 2.0, weatherCode = 61) else it })
+        val withRain = widgetFrame(StoredState(wet, false), WidgetLayout.LARGE, now, context, "Sol toda la mañana")
+        assertEquals("Lluvia a las 14:00", withRain.rain)
+        assertNull(withRain.phrase)
+        val dry = widgetFrame(StoredState(snapshot, false), WidgetLayout.LARGE, now, context, "Sol toda la mañana")
+        assertNull(dry.rain)
+        assertEquals("Sol toda la mañana", dry.phrase)
+    }
+
+    @Test fun `en el 4x1 las horas no llevan porcentaje, ni en la pantalla ni en TalkBack (025)`() {
+        val f = frame(layout = WidgetLayout.MEDIUM)
+        assertTrue(f.hours.all { it.rain == null })
+        assertFalse(widgetDescription(f, context, hoursShown = 3).contains("de lluvia"))
+    }
+
     @Test fun `TalkBack lee los dias que se ven (025)`() {
         val d = widgetDescription(frame(layout = WidgetLayout.TALL), context, hoursShown = 0, daysShown = 2)
         assertTrue(d, d.contains(". Próximos días: miércoles, máxima 19° y mínima 10°, 30 % de lluvia; jueves,"))

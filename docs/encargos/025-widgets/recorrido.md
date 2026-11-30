@@ -26,9 +26,9 @@ Los 14 del plan se confirman todos en la hoja o en el código. Nuevos:
 | Palabra del cielo | lo que el icono no aclara (niebla, aguanieve) | — | si no hay lluvia | si no hay lluvia ni frase | igual |
 | Lluvia que viene («Lluvia a las 16:00») | paraguas | sí, manda | sí, en lugar del cielo | sí, en lugar del cielo y de la frase | igual |
 | Máx · Mín | abrigo para todo el día | sí, si no hay otra cosa | sí | sí | sí |
-| Horas | lo que viene, hora a hora | — | 3 (2 en estrecho) | 6, sin «Ahora» | 6 |
-| % de lluvia por hora | paraguas, cuándo | — | desde 20 % | desde 20 % | desde 20 % |
-| Próximos días | planes | — | — | — | 5 |
+| Horas | lo que viene, hora a hora | — | 3 (2 por debajo de 300 dp, 1 en un 3×1) | 6, sin «Ahora» | 6 |
+| % de lluvia por hora | paraguas, cuándo | — | — (no cabe junto a 3 horas; lo dice la línea de lluvia) | desde 20 % | desde 20 % |
+| Próximos días | planes | — | — | — | los que quepan (5 a 328 dp, hasta 7) |
 | Aviso | precaución | píldora | píldora | píldora + «hasta las» | igual |
 | Edad del dato | ¿me fío? | si es viejo | si es viejo | siempre (hora), con palabras si es viejo | igual |
 | Sitio | dónde | — | sí | sí | sí |
@@ -43,5 +43,5 @@ Los 14 del plan se confirman todos en la hoja o en el código. Nuevos:
 - **Una sola forma de escribir:** «Máx 26° · Mín 12°» (la de la cabecera de la app) en todos los tamaños; horas «16:00»; edad del dato con `shortWhen` de la app («08:20», «ayer 08:20», «24/11 08:20»); porcentaje «60 %» (`percentText`); aviso con el fenómeno entero, recortado solo si no cabe.
 - **Lluvia:** una regla en `domain/Summary.kt`, la misma que la línea de lluvia del Resumen de la app (lluvia desde 0,2 mm en las próximas 24 h), escrita corta: «Lluvia a las 16:00», «Lluvia hasta las 13:00», «Lluvia todo el día», «Nieve…». El % por hora, desde el 20 % (`RAIN_SHOWN_FROM`, el de la gráfica de horas).
 - **Tamaños:** pequeño por debajo de 200 dp de ancho; bajo (4×1) por debajo de 130 dp de alto; con días desde 190 dp de alto. El número de horas sale del ancho.
-- **2×1:** se queda y se ofrece en el selector: a 152 × 82 dp se leen temperatura, icono y una línea con lo que viene (aviso, lluvia o máx · mín).
-- **Próximos días:** un tamaño nuevo, 4×3 («Tiempo con días»): el 4×2 y debajo 5 días (día, icono, máx y mín, % de lluvia si llega al 20 %).
+- **2×1:** se queda (se llega encogiendo cualquiera de los tres; no tiene entrada propia en el selector): a 152 × 82 dp se leen temperatura, icono y una línea con lo que viene (aviso, lluvia o máx · mín).
+- **Próximos días:** un tamaño nuevo, 4×3 («Tiempo (próximos días)»): el 4×2 y debajo los días que quepan (día, icono, máx y mín, % de lluvia si llega al 20 %).

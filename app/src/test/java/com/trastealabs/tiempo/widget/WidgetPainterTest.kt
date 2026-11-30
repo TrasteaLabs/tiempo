@@ -420,6 +420,27 @@ class WidgetPainterTest {
         }
     }
 
+    @Test fun `en el 4x1 estrecho con luna, aviso y dato viejo, el aviso se lee y nada se sale (025, revision)`() {
+        val yesterday = TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 9, 8, 20))
+        val w = Warning("a", WarningLevel.ORANGE, "temperaturas máximas", "Zona", now - 3600, now + 3 * 3600, null, "", null, now - 7200)
+        for (size in listOf(210f to 129f, 235f to 82f, 200f to 82f, 313f to 82f)) {
+            val layout = widgetLayout(size.first, size.second)
+            val base = frameOf(yesterday.copy(warnings = listOf(w)), failed = true, layout = layout).copy(moon = MoonShow.CLEAR)
+            val image = paintAt(base, size)
+            val texts = image.texts.map { it.text }
+            val pill = image.texts.firstOrNull { it.text.startsWith("Tem") } ?: error("$size sin aviso: $texts")
+            assertTrue("$size: «${pill.text}»", pill.text.removeSuffix("…").length >= 3)
+            // Las horas empiezan donde acaba la fila de arriba: nada del sitio ni de la etiqueta entra en ellas.
+            val firstHour = image.texts.filter { it.text.matches(clock) }.minOf { it.rect.left }
+            image.texts.filter { it.rect.top < 30f * density && !it.text.matches(clock) }.forEach {
+                assertTrue("$size «${it.text}» pisa las horas", it.rect.right <= firstHour)
+            }
+            // Y sin aviso, la píldora de sin conexión dice la hora entera.
+            val offline = paintAt(frameOf(yesterday, failed = true, layout = layout).copy(moon = MoonShow.CLEAR), size)
+            assertTrue("$size ${offline.texts.map { it.text }}", offline.texts.any { it.text.endsWith("ayer 08:20") })
+        }
+    }
+
     @Test fun `antes de abrir la app, Abre la app en el 2x1 y la frase entera en el 4x1`() {
         val s = paintAt(widgetFrame(StoredState(null, false), WidgetLayout.SMALL, now, context), small)
         assertEquals("Abre la app", s.texts.single().text)

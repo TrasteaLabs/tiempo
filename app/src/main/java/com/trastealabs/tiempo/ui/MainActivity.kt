@@ -69,8 +69,9 @@ class MainActivity : ComponentActivity() {
         enableSceneEdgeToEdge()
         batteryTipPending = !prefs.getBoolean(BATTERY_TIP_SEEN, false)
         val lastSeenTemp = lastSeen.get()
-        // Un ViewModel nuevo ya empieza en «donde estoy» (H9); el extra del widget lo dice también aquí.
-        openHereIfAsked(intent)
+        // Un ViewModel nuevo ya empieza en «donde estoy» (H9); el extra del widget lo dice también aquí. 025: solo al
+        // abrir, no al recrearse (girar, modo oscuro…), que el intent guarda el extra y devolvería a «donde estoy».
+        if (savedInstanceState == null) openHereIfAsked(intent)
         setContent {
             val state = viewModel.uiState.collectAsStateWithLifecycle().value
             val cards = viewModel.placeCards.collectAsStateWithLifecycle().value
