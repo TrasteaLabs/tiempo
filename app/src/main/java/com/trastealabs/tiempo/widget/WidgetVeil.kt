@@ -43,22 +43,6 @@ const val VEIL_MAX = 0.92f
 
 private const val STEPS = 14
 
-/** Luminancia relativa (WCAG) de un color 0–255. */
-private fun lum(r: Float, g: Float, b: Float): Float {
-    fun c(v: Float): Float {
-        val s = v / 255f
-        return if (s <= 0.03928f) s / 12.92f else ((s + 0.055f) / 1.055f).pow(2.4f)
-    }
-    return 0.2126f * c(r) + 0.7152f * c(g) + 0.0722f * c(b)
-}
-
-/** Contraste de un texto blanco con opacidad [a] sobre el color (r, g, b). */
-fun ratioAt(r: Float, g: Float, b: Float, a: Float): Float {
-    val lb = lum(r, g, b)
-    val lt = lum(255f * a + r * (1 - a), 255f * a + g * (1 - a), 255f * a + b * (1 - a))
-    return (maxOf(lb, lt) + 0.05f) / (minOf(lb, lt) + 0.05f)
-}
-
 /**
  * La rampa del fundido (017): 1 en `t = 0` y 0 en `t = 1`, suavizada (`smoothstep`) para que no haya pendiente brusca en
  * sus dos bordes, que es lo que se veía como una línea sobre la foto con la rampa lineal.

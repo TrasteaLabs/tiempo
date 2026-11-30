@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -92,16 +93,6 @@ private fun fontOf(weight: Int): Int = when (weight) {
 private const val TEXT = 0.92f
 private const val MUTED = 0.75f
 
-private val WarningInk = Color.rgb(0x2A, 0x18, 0x04)
-
-private fun warningColor(level: WarningLevel): Int = when (level) {
-    WarningLevel.YELLOW -> Color.rgb(0xF4, 0xC2, 0x0D)
-    WarningLevel.ORANGE -> Color.rgb(0xF2, 0x8C, 0x28)
-    WarningLevel.RED -> Color.rgb(0xD9, 0x30, 0x25)
-}
-
-/** Texto sobre la píldora de ese nivel: oscuro en amarillo y naranja, blanco en rojo (maqueta). */
-private fun warningTextColor(level: WarningLevel): Int = if (level == WarningLevel.RED) Color.WHITE else WarningInk
 
 private class IconOp(@DrawableRes val res: Int, val rect: RectF, val tint: Int?)
 
@@ -747,6 +738,31 @@ private fun drawVeil(canvas: Canvas, layers: List<VeilLayer>, k: Float, s: Float
             VeilSide.ALL -> Unit
         }
     }
+}
+
+/** Las paradas del brillo: muchas, para que la curva `(1 − d)²` no deje escalones ni línea. */
+private const val GLOW_STOPS = 16
+
+/**
+ * 026: el fondo de [backdrop] en [w] × [h] px, lo mismo que [WidgetBackdrop.colorAt]: el degradado en diagonal (la recta
+ * de `GRADIENT_X·x/w + GRADIENT_Y·y/h`) y encima el brillo, un degradado radial con la curva de [glowFade].
+ */
+internal fun drawBackdrop(canvas: Canvas, backdrop: WidgetBackdrop, w: Float, h: Float) {
+    val a = GRADIENT_X / w
+    val b = GRADIENT_Y / h
+    val n = a * a + b * b
+    canvas.drawRect(0f, 0f, w, h, Paint().apply {
+        shader = LinearGradient(0f, 0f, a / n, b / n, backdrop.top, backdrop.bottom, Shader.TileMode.CLAMP)
+    })
+    val radius = backdrop.glowRadius * max(w, h)
+    val stops = FloatArray(GLOW_STOPS + 1) { it / GLOW_STOPS.toFloat() }
+    val colors = IntArray(GLOW_STOPS + 1) { i ->
+        val alpha = backdrop.glowAlpha * glowFade(stops[i])
+        (backdrop.glow and 0x00FFFFFF) or ((alpha * 255).roundToInt().coerceIn(0, 255) shl 24)
+    }
+    canvas.drawRect(0f, 0f, w, h, Paint(Paint.DITHER_FLAG).apply {
+        shader = RadialGradient(backdrop.glowX * w, backdrop.glowY * h, radius, colors, stops, Shader.TileMode.CLAMP)
+    })
 }
 
 /** Deja transparente lo que queda fuera de las esquinas redondeadas del widget. */
