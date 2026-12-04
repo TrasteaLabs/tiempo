@@ -1,6 +1,6 @@
 # Plantilla de publicación
 
-Receta para publicar otra app Android de Trastea Labs (Cuaderno, PersonalOS, Finanzas…) igual que Tiempo: repo público en la organización de GitHub, betas automáticas en cada cambio a `main`, estable que promociona la misma APK y actualizador dentro de la app. Sale del encargo 022. En esta receta `<app>` es el nombre en minúsculas (`cuaderno`) y `<dueño>/<repo>` el repo (`trastealabs/cuaderno`).
+Receta para publicar otra app Android de Trastea Labs (Cuaderno, Dosier, Finanzas…) igual que Tiempo: repo público en la organización de GitHub, betas automáticas en cada cambio a `main`, estable que promociona la misma APK y actualizador dentro de la app. Sale del encargo 022. En esta receta `<app>` es el nombre en minúsculas (`cuaderno`) y `<dueño>/<repo>` el repo (`trastealabs/cuaderno`).
 
 ## Qué se copia tal cual
 
