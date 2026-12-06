@@ -4,7 +4,7 @@ Actualizado: 2026-11-30. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claud
 
 ## Encargo en curso
 Ninguno. **En pausa por decisión de Álvaro (30-11-2026): no se hacen cambios hasta que la gente pruebe la 1.1.0 y le cuente cosas.** No empezar nada sin que lo pida él.
-Cuando se retome, en cola: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; sus dos decisiones que faltan, en «Del usuario»); 028, publicar en Play Store.
+Cuando se retome, en cola: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; al retomarlo se le preguntan sus dos decisiones que faltan, que son si se refrescan en segundo plano los sitios guardados y si se guarda el sitio de cada widget, que cambia la lista de datos de la privacidad); 028, publicar en Play Store.
 
 Último entregado: 026-fondo-widgets (`docs/encargos/026-fondo-widgets/entrega.md`): los widgets llevan un fondo de color por tipo de tiempo (`widget/WidgetBackdrop.kt`), sin foto ni velo, con texto oscuro en nublado, niebla y nieve; solo el despejado de noche tiene fondo propio.
 
@@ -25,7 +25,6 @@ Anteriores: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-c
 - [oppo] Pon en la Tiempo nueva tus sitios y tu clave de inteligencia artificial, y activa «Recibir versiones beta» en los móviles de la familia · 022 · 2026-11-27
 - [oppo] Cuando veas bien la Tiempo nueva, desinstala la antigua (si no lo has hecho ya) · 022 · 2026-11-27
 - [oppo] Vuelve a instalar la beta en el Oppo y mira si Play Protect aún la bloquea. Si la bloquea, toca enviar la apelación de `docs/encargos/023-registro-google/apelacion.md` · 023 · 2026-11-27
-- [sofá] Para el 027 (elegir el sitio de cada widget), ¿se refrescan en segundo plano los sitios guardados y se guarda el sitio de cada widget? Lo segundo cambia la lista de datos de la privacidad · Sí a los dos / Verlo al retomar · recomiendo Verlo al retomar · 027 · 2026-11-29
 
 ## Pendiente
 - Del 025, para más adelante: letra grande del sistema en el widget (escalar roles hasta 1,3) y borrar el AVD `Tiempo025`.
