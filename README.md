@@ -7,7 +7,7 @@ Sirve para saber de un vistazo qué tiempo hace y hará, y la previsión está t
 ## Qué hace
 
 - **Donde estoy y sitios guardados:** la previsión de donde estás ahora y de los sitios que quieras guardar.
-- **Widgets de 4×1 y 4×2:** para el escritorio. Pintan lo último que se descargó; no gastan batería descargando por su cuenta.
+- **Widgets de 4×1, 4×2 y 4×3:** para el escritorio. Pintan lo último que se descargó; no gastan batería descargando por su cuenta.
 - **Avisos de AEMET:** los avisos oficiales de la Agencia Estatal de Meteorología, explicados en claro.
 - **Fiabilidad:** dice cuánto te puedes fiar de la previsión de cada día.
 - **Aire y polen:** calidad del aire y niveles de polen.
