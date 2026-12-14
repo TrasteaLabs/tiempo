@@ -19,6 +19,7 @@ Anteriores: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-c
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
 
 ## Del usuario
+- Nada.
 
 ## Pendiente
 - Del 025, para más adelante: letra grande del sistema en el widget (escalar roles hasta 1,3) y borrar el AVD `Tiempo025`.
