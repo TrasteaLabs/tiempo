@@ -19,8 +19,6 @@ Anteriores: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-c
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
 
 ## Del usuario
-- [oppo] Mira unos días los widgets de la beta en el Oppo, con el tiempo que haga (colores, esquinas sobre tu fondo y el 2×1), y dime si alguna escena no te convence · Todas bien / Alguna no · 026 · 2026-11-30
-- [oppo] En el Oppo, prueba los tres widgets (sobre todo el 4×3), sus vistas previas al añadirlos y que se repintan al cambiar la hora o el huso · 025 · 2026-11-30
 - [oppo] En el Oppo, mira el widget sin red (que no se quede gris), el gesto de atrás y «Quitar animaciones» en Ajustes, y si el desenfoque de Ajustes se nota al arrancar · 024 · 2026-11-29
 - [oppo] Pon en la Tiempo nueva tus sitios y tu clave de inteligencia artificial, y activa «Recibir versiones beta» en los móviles de la familia · 022 · 2026-11-27
 - [oppo] Cuando veas bien la Tiempo nueva, desinstala la antigua (si no lo has hecho ya) · 022 · 2026-11-27
