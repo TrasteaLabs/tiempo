@@ -19,10 +19,6 @@ Anteriores: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-c
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
 
 ## Del usuario
-- [oppo] En el Oppo, mira el widget sin red (que no se quede gris), el gesto de atrás y «Quitar animaciones» en Ajustes, y si el desenfoque de Ajustes se nota al arrancar · 024 · 2026-11-29
-- [oppo] Pon en la Tiempo nueva tus sitios y tu clave de inteligencia artificial, y activa «Recibir versiones beta» en los móviles de la familia · 022 · 2026-11-27
-- [oppo] Cuando veas bien la Tiempo nueva, desinstala la antigua (si no lo has hecho ya) · 022 · 2026-11-27
-- [oppo] Vuelve a instalar la beta en el Oppo y mira si Play Protect aún la bloquea. Si la bloquea, toca enviar la apelación de `docs/encargos/023-registro-google/apelacion.md` · 023 · 2026-11-27
 
 ## Pendiente
 - Del 025, para más adelante: letra grande del sistema en el widget (escalar roles hasta 1,3) y borrar el AVD `Tiempo025`.
