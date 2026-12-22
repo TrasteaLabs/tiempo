@@ -6,7 +6,8 @@ Receta para publicar otra app Android de Trastea Labs (Cuaderno, Dosier, Finanza
 
 - `.github/workflows/check.yml`: el `check` en cada push y pull request. Sin secretos y con permisos de solo lectura.
 - `.github/workflows/beta.yml`: en cada push a `main` que toque la app, pasa el `check`, compila la release firmada, comprueba la huella y publica la «prerelease» `vX.Y.Z-beta.N` con el APK. Los secretos solo los ve este flujo.
-- `.github/workflows/estable.yml`: al llegar una etiqueta `vX.Y.Z`, baja el APK de la beta de ese commit, comprueba su SHA-256 y lo publica como release normal. No compila.
+- `.github/workflows/estable.yml`: al llegar una etiqueta `vX.Y.Z`, baja el APK de la beta de ese commit, comprueba su SHA-256 y lo publica como release normal. No compila. Sube también el mismo fichero como `tiempo.apk`, el nombre fijo del que vive «Descargar» en trastealabs.com (`releases/latest/download/tiempo.apk`).
+- `.github/workflows/descarga.yml`: pone esa copia en la última estable si falta. Solo, al acabar `estable`, o a mano.
 - `firma.sha256`: la huella del certificado. `beta.yml` no publica un APK que no la lleve.
 - `tools/publicar.sh`: pone la etiqueta `vX.Y.Z` en el commit de la última beta y la sube. Se niega si hay cambios de la app sin beta.
 - `tools/subir-secretos.ps1`: sube a GitHub los cuatro secretos de firma y crea el repo si no existe. Parámetros `-KeyDir`, `-Repo` y `-Description`.
@@ -22,7 +23,7 @@ Receta para publicar otra app Android de Trastea Labs (Cuaderno, Dosier, Finanza
 - Identificador: `applicationId` y `namespace` en `app/build.gradle.kts` (y el paquete del actualizador, si se mueve).
 - Repo y nombre del APK: en `update/UpdateConfig.kt`, `OWNER`, `REPO`, `APK_SLUG` y `CONTACT_EMAIL`; y `AppVersion.apkName("tiempo", …)` en `app/build.gradle.kts`.
 - Carpeta de la clave: `~/.<app>/`. Cambia en la ruta de `keystore.properties` de `app/build.gradle.kts`, en las reglas `deny` y en los valores por defecto de `tools/subir-secretos.ps1` (`-KeyDir`, `-Repo`, `-Description`). `tools/crear_clave.ps1` tiene la carpeta, el nombre del `.jks`, el alias y el `dname` escritos dentro: cambiarlos.
-- En `beta.yml` y `estable.yml`: el patrón `tiempo-*.apk`, la ruta `app/build/outputs/apk/release/tiempo-…apk` y los títulos de las releases («Tiempo …»).
+- En `beta.yml`, `estable.yml` y `descarga.yml`: el patrón `tiempo-*.apk`, el nombre fijo `tiempo.apk`, la ruta `app/build/outputs/apk/release/tiempo-…apk` y los títulos de las releases («Tiempo …»).
 - La orden del `check` en `check.yml` y en `beta.yml`, si la app no usa la misma.
 - Las rutas que disparan una beta: en `beta.yml` (`paths`) y en `tools/publicar.sh` (`APP_PATHS`). Las dos a la vez.
 - `firma.sha256`: la huella de la clave de esa app. Sale de `apksigner verify --print-certs` sobre una release firmada en el PC.

@@ -58,6 +58,10 @@ jobs:
           sum=$(sha256sum "$RUNNER_TEMP/apk/$file" | cut -d' ' -f1)
           digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/${{ steps.beta.outputs.tag }}" --jq ".assets[] | select(.name == \"$file\") | .digest")
           [ "$digest" = "sha256:$sum" ] || { echo "::error::El APK bajado no cuadra con el de la beta ($digest, sale sha256:$sum)"; exit 1; }
+          # La misma APK con un nombre que no cambia, para el enlace fijo de trastealabs.com
+          # (releases/latest/download/tiempo.apk). El actualizador de la app solo mira la que lleva la versión.
+          mkdir -p "$RUNNER_TEMP/fijo"
+          cp "$RUNNER_TEMP/apk/$file" "$RUNNER_TEMP/fijo/tiempo.apk"
           echo "path=$RUNNER_TEMP/apk/$file" >> "$GITHUB_OUTPUT"
           echo "file=$file" >> "$GITHUB_OUTPUT"
           echo "sha=$sum" >> "$GITHUB_OUTPUT"
@@ -83,12 +87,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" \
+          gh release create "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" "$RUNNER_TEMP/fijo/tiempo.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --latest \
             --title "Tiempo ${{ steps.beta.outputs.name }}" \
             --notes-file "$RUNNER_TEMP/notas.md"
-          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq ".assets[] | select(.name == \"${{ steps.apk.outputs.file }}\") | .digest")
-          [ "$digest" = "sha256:${{ steps.apk.outputs.sha }}" ] || { echo "::error::El APK subido no es el de la beta ($digest)"; exit 1; }
+          for name in "${{ steps.apk.outputs.file }}" tiempo.apk; do
+            digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq ".assets[] | select(.name == \"$name\") | .digest")
+            [ "$digest" = "sha256:${{ steps.apk.outputs.sha }}" ] || { echo "::error::$name no es el APK de la beta ($digest)"; exit 1; }
+          done
           echo "Estable publicada con el mismo fichero: $digest"

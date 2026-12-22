@@ -15,7 +15,8 @@ Se lleva con **Becario** (plugin de Claude Code): lo nuevo o grande empieza con 
 - `sh tools/publicar.sh estable` → publica la estable: etiqueta `vX.Y.Z` en el commit de la última beta y GitHub publica ese mismo APK. **Solo cuando quien mantiene dice «publica la estable»**, nunca por iniciativa propia.
 
 ## Publicar (022)
-- Repo público `trastealabs/tiempo`. Tres flujos en `.github/workflows/`: `check.yml` (cada push y pull request, sin secretos), `beta.yml` (cada push a `main` que toque la app: compila, firma, comprueba la huella de `firma.sha256` y publica la «prerelease» `vX.Y.Z-beta.N`) y `estable.yml` (al llegar una etiqueta `vX.Y.Z`: promociona el APK de la beta de ese commit, sin compilar).
+- Repo público `trastealabs/tiempo`. Cuatro flujos en `.github/workflows/`: `check.yml` (cada push y pull request, sin secretos), `beta.yml` (cada push a `main` que toque la app: compila, firma, comprueba la huella de `firma.sha256` y publica la «prerelease» `vX.Y.Z-beta.N`), `estable.yml` (al llegar una etiqueta `vX.Y.Z`: promociona el APK de la beta de ese commit, sin compilar) y `descarga.yml` (pone en la última estable la copia `tiempo.apk` si falta).
+- La estable lleva dos veces el mismo APK, con su nombre de versión (el que mira el actualizador) y como `tiempo.apk`. De ese nombre fijo vive el botón «Descargar» de trastealabs.com, así que no se quita ni se renombra.
 - Las rutas que disparan una beta están en `beta.yml` y en `tools/publicar.sh`: si cambian, en los dos.
 - Con la estable de una versión publicada, `beta.yml` falla hasta que se sube `versionName`. Las acciones van fijadas por hash: al actualizarlas, hash y comentario de versión.
 - Commits con la identidad del estudio (configuración local del repo: «Trastea Labs <hola@trastealabs.com>»), nunca un correo personal.
