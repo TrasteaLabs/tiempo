@@ -1,0 +1,49 @@
+# «Descargar» en trastealabs.com baja siempre la última estable, por un enlace fijo que es
+# releases/latest/download/tiempo.apk. La copia con ese nombre la publica estable.yml. Este flujo la pone si falta, que
+# pasa cuando la estable sale de una beta anterior a este flujo o cuando algo falla a medias. Es el mismo fichero
+# con otro nombre, y el actualizador de la app no lo mira. A mano: gh workflow run descarga.yml
+name: descarga
+
+on:
+  workflow_run:
+    workflows: [estable]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: descarga
+  cancel-in-progress: false
+
+jobs:
+  copia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # añadir la copia a la release
+    steps:
+      - name: Poner la copia con nombre fijo si falta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIXED: tiempo.apk
+        run: |
+          release="repos/$GITHUB_REPOSITORY/releases/latest"
+          tag=$(gh api "$release" --jq .tag_name)
+          file=$(gh api "$release" --jq '.assets[] | select(.name | test("^tiempo-.*[.]apk$")) | .name')
+          [ "$(echo "$file" | grep -c .)" = "1" ] || { echo "::error::$tag no tiene un solo APK con versión ($file)"; exit 1; }
+          want=$(gh api "$release" --jq ".assets[] | select(.name == \"$file\") | .digest")
+          have=$(gh api "$release" --jq ".assets[] | select(.name == \"$FIXED\") | .digest")
+          if [ -n "$have" ]; then
+            [ "$have" = "$want" ] || { echo "::error::$FIXED de $tag no es $file ($have, se espera $want)"; exit 1; }
+            echo "$tag ya tiene $FIXED: $have"
+            exit 0
+          fi
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --output "$RUNNER_TEMP/$FIXED"
+          sum=$(sha256sum "$RUNNER_TEMP/$FIXED" | cut -d' ' -f1)
+          [ "sha256:$sum" = "$want" ] || { echo "::error::El APK bajado no cuadra con el de $tag (sha256:$sum, se espera $want)"; exit 1; }
+          gh release upload "$tag" "$RUNNER_TEMP/$FIXED" --repo "$GITHUB_REPOSITORY"
+          have=$(gh api "$release" --jq ".assets[] | select(.name == \"$FIXED\") | .digest")
+          [ "$have" = "$want" ] || { echo "::error::La copia subida no es $file ($have, se espera $want)"; exit 1; }
+          echo "$tag: $FIXED es $file, $have"
