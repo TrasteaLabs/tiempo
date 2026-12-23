@@ -24,6 +24,7 @@ Más atrás: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-
 - [sofá] ¿Activo en GitHub «Automatic dependency submission», para que avise también de fallos en las librerías que traen otras librerías? Es un ajuste gratis del repo · Sí / No · recomiendo Sí · 029 · 2026-12-23
 
 ## Pendiente
+- Dependabot (029) ha abierto sus dos primeras propuestas, https://github.com/TrasteaLabs/tiempo/pull/1 (acciones) y https://github.com/TrasteaLabs/tiempo/pull/2 (14 librerías). Sin fusionar: la segunda puede traer versiones que el plan del 029 dejó fuera (Compose, OkHttp 5, Kotlin, AGP); se miran después del 031.
 - Del 029: la alarma de respaldo cuenta desde cada arranque del proceso y no desde el último dato (peor caso ~77 min con ColorOS; ya pasaba); tocar el widget deja la principal desplazada donde estaba (encaja en el 030). Solo en tests: Android 12, el traspaso entre móviles y los topes de gasto de Claude.
 - Del 025, para más adelante: letra grande del sistema en el widget (escalar roles hasta 1,3) y borrar el AVD `Tiempo025`.
 - Del 024: `saved_places.json.roto` aprobado por Álvaro el 29-11 (ya en `CLAUDE.md` y `PRIVACY.md`). Para más adelante, lo de su entrega (desenfoque fuera del hilo principal, ancho máximo en tableta). Retoques del 29-11: tarjetas de noche y tormenta con el cristal de Ajustes (`FROST_BELOW` en `Glass.kt`, Álvaro las ve bien en la beta 44) y `MainViewModelTest` sin carreras (almacenes con dispatcher inyectable).
