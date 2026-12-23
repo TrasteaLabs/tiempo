@@ -128,8 +128,7 @@
     <string name="moon_card_description">Luna: %1$s, %2$d por ciento. %3$s</string>
     <!-- TalkBack de la ficha del sol: «Sol, 06:44 – 21:43, 14 h 59 min de luz» -->
     <string name="sun_card_description">Sol, %1$s, %2$s</string>
-    <string name="reliability_shown">La previsión que ves</string>
-    <string name="reliability_shown_note">La de la lista de 10 días</string>
+    <string name="models_shown">La previsión que ves, %1$s</string>
     <string name="reliability_row">%1$s: %2$s</string>
     <string name="settings">Ajustes</string>
     <string name="settings_new_version">Ajustes. Hay una versión nueva: %1$s</string>
@@ -329,14 +328,10 @@
     <!-- 004 · página del día -->
     <string name="open_today">Abre el día de hoy</string>
     <string name="day_place">%1$s · %2$s</string>
-    <string name="day_min">Mín %1$s°</string>
-    <string name="day_max">Máxima %1$s°</string>
+    <string name="day_min">Mínima %1$s</string>
+    <string name="day_max">Máxima %1$s</string>
     <!-- TalkBack de las columnas de viento y humedad del día: «Viento: 22 km/h. Del suroeste · máximo a las 17:00» -->
     <string name="day_column_description">%1$s: %2$s</string>
-    <string name="day_rain">Lluvia %1$s · %2$s</string>
-    <string name="day_no_rain">Sin lluvia</string>
-    <string name="day_rain_mm">Lluvia %1$s</string>
-    <string name="day_summary">Resumen del día</string>
     <string name="hour_by_hour">Hora a hora</string>
     <string name="wind_and_humidity">Viento y humedad</string>
     <string name="models">Modelos</string>
@@ -351,12 +346,6 @@
     <!-- 004 · P3: sol y luna, modelos y hojas de 24 h -->
     <string name="sun_and_moon">Sol y luna</string>
     <string name="now_mark">ahora</string>
-    <string name="models_dimmed">Atenuado: se aparta del resto</string>
-    <string name="model_dimmed_state">Se aparta del resto</string>
-    <string name="board_models">modelos\nsecos · con lluvia</string>
-    <string name="board_maxima">máximas\nde los modelos</string>
-    <string name="board_scenarios_dry">secos\nde %1$d escenarios</string>
-    <string name="board_scenarios_wet">con lluvia\nde %1$d escenarios</string>
     <string name="open_next_24">Abre las próximas 24 horas</string>
     <string name="sheet_wind_hint">Próximas 24 horas, de 3 en 3 · el viento y la racha más fuertes de cada tramo; la flecha apunta hacia donde sopla</string>
     <string name="sheet_humidity_hint">Próximas 24 horas por partes del día · humedad mínima y máxima, y el punto de rocío más alto</string>

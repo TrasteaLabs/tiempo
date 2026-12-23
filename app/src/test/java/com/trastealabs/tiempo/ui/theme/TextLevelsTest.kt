@@ -102,13 +102,13 @@ class TextLevelsTest {
         assertEquals(0.275f, bandShadeAt(0.65f, 0f), 1e-6f)
     }
 
-    @Test fun `con fuerza extra la zona del texto queda a esa fuerza y arriba no se oscurece`() {
+    @Test fun `con fuerza extra la franja queda a esa fuerza desde arriba, donde va la fecha (030)`() {
         assertEquals(SkyPhoto.entries.toSet(), DAY_BAND_SHADE.keys)
         val k = DAY_BAND_SHADE.getValue(SkyPhoto.CLOUDS)
         assertTrue("las nubes piden oscurecido extra", k > 0f)
-        assertEquals(0f, bandShadeAt(0.05f, k), 1e-6f)
-        assertEquals(k, bandShadeAt(0.4f, k), 1e-6f)   // el texto empieza en el 36 %
-        assertTrue(bandShadeAt(0.36f, k) > 0.95f * k)
+        assertEquals(k, bandShadeAt(0f, k), 1e-6f)
+        assertEquals(k, bandShadeAt(0.4f, k), 1e-6f)
+        assertEquals(0.55f, bandShadeAt(1f, 0.3f), 1e-6f)   // abajo, el de siempre si oscurece más
         for (photo in listOf(SkyPhoto.NIGHT_CLEAR, SkyPhoto.NIGHT_CLOUDS, SkyPhoto.NIGHT_RAIN)) {
             assertEquals(photo.name, 0f, DAY_BAND_SHADE.getValue(photo))
         }

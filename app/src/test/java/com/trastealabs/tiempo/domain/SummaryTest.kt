@@ -359,7 +359,7 @@ class SummaryTest {
     @Test fun `resumen de un dia seco dice la maxima y su hora`() {
         val date = today.plusDays(3)
         val s = snap { t, h -> if (t.isAt(date, 16..16)) h.copy(temperatureC = 25.2) else h }
-        assertEquals("Sin lluvia; máxima de 25° hacia las 16:00", daySummary(s, date.toString(), now, zone))
+        assertEquals("Sin lluvia, hasta 25° hacia las 16:00", daySummary(s, date.toString(), now, zone))
     }
 
     @Test fun `resumen de un dia sin horas usa el dia`() {
@@ -367,6 +367,45 @@ class SummaryTest {
         val text = daySummary(s, today.plusDays(7).toString(), now, zone)
         assertEquals("Máxima de 20° y mínima de 10°", text)
         assertTrue(daySummary(s, "2030-01-01", now, zone).isEmpty())
+    }
+
+    // ---------- 030: la frase de la franja del día ----------
+
+    private fun phrase(s: com.trastealabs.tiempo.domain.WeatherSnapshot, date: LocalDate, sky: Sky, name: String, ai: String? = null, at: Long = now) =
+        dayPhrase(s, s.daily.first { it.date == date.toString() }, sky, name, ai, at, zone)
+
+    @Test fun `030 la franja dice el cielo delante solo si la frase no lo dice`() {
+        val date = today.plusDays(3)
+        val dry = snap(day = { i, d -> if (i == 3) d.copy(precipProbabilityMax = 5, precipSumMm = 0.0) else d }) { t, h -> if (t.isAt(date, 16..16)) h.copy(temperatureC = 25.2) else h }
+        assertEquals(DayPhrase("Despejado. Sin lluvia, hasta 25° hacia las 16:00", null), phrase(dry, date, Sky.CLEAR, "Despejado"))
+        assertEquals("Un día de sol y calor.", phrase(dry, date, Sky.CLEAR, "Despejado", ai = "Un día de sol y calor.").text)
+        assertEquals("Nublado. Entre 9° y 21°. Sin lluvia.", phrase(dry, date, Sky.CLOUDY, "Nublado", ai = "Entre 9° y 21°. Sin lluvia.").text)
+        // «Sin niebla» no es decir que la hay; y con el icono de lluvia y ya sin ella, no se contradice.
+        assertEquals("Niebla. Tarde sin niebla.", phrase(dry, date, Sky.FOG, "Niebla", ai = "Tarde sin niebla.").text)
+        assertEquals("Sin lluvia, hasta 25° hacia las 16:00", phrase(dry, date, Sky.DRIZZLE, "Llovizna").text)
+    }
+
+    @Test fun `030 con lluvia la franja lleva una vez el porcentaje y los milimetros`() {
+        val date = today.plusDays(2)
+        val s = snap(day = { i, d -> if (i == 2) d.copy(precipSumMm = 3.2, precipProbabilityMax = 85) else d }) { t, h ->
+            if (t.isAt(date, 10..12)) h.copy(precipMm = 1.0, weatherCode = 61) else h
+        }
+        assertEquals(DayPhrase("Lluvia de 10:00 a 13:00 · 85 %, 3,2 mm", null), phrase(s, date, Sky.RAIN, "Lluvia"))
+        assertEquals("Tormenta. Lluvia de 10:00 a 13:00 · 85 %, 3,2 mm", phrase(s, date, Sky.STORM, "Tormenta").text)
+        // La de la IA, con la lluvia que ella no cuenta en su línea.
+        assertEquals(DayPhrase("Lluvia por la mañana.", "Lluvia, 85 % · 3,2 mm"), phrase(s, date, Sky.RAIN, "Lluvia", ai = "Lluvia por la mañana."))
+        assertEquals("Lluvia, 85 %", phrase(s, date, Sky.RAIN, "Lluvia", ai = "Caen 3 mm de lluvia.").rain)
+        assertNull(phrase(s, date, Sky.RAIN, "Lluvia", ai = "Lluvia al 85 %, unos 3 mm.").rain)
+    }
+
+    @Test fun `030 un dia con probabilidad y sin milimetros la dice, y sin horas no repite las cifras`() {
+        val date = today.plusDays(3)
+        val maybe = snap(day = { i, d -> if (i == 3) d.copy(precipProbabilityMax = 60, precipSumMm = 0.0) else d })
+        assertEquals("Nublado. Poca lluvia o ninguna (60 %), hasta 15° hacia las 00:00", phrase(maybe, date, Sky.CLOUDY, "Nublado").text)
+        val noHours = maybe.copy(hourly = emptyList())
+        assertEquals("Nublado. Con lluvia · 60 %", phrase(noHours, date, Sky.CLOUDY, "Nublado").text)
+        val dry = noHours.copy(daily = noHours.daily.map { it.copy(precipProbabilityMax = 0, precipSumMm = 0.0) })
+        assertEquals("Nublado. Sin lluvia", phrase(dry, date, Sky.CLOUDY, "Nublado").text)
     }
 
     // ---------- la hora de los avisos guardados ----------
@@ -381,7 +420,7 @@ class SummaryTest {
     @Test fun `024 hoy por la tarde habla del resto del dia y no llama maxima a lo que queda`() {
         val afternoon = TestData.at(2025, 6, 10, 17, 20)
         val s = snap(afternoon) { t, h -> if (t.isAt(today, 18..18)) h.copy(temperatureC = 19.4) else h }
-        assertEquals("Sin lluvia el resto del día; hasta 19° hacia las 18:00", daySummary(s, today.toString(), afternoon, zone))
+        assertEquals("Sin lluvia el resto del día, hasta 19° hacia las 18:00", daySummary(s, today.toString(), afternoon, zone))
         val rainy = snap(afternoon) { t, h -> if (t.toLocalDate() == today) h.copy(precipMm = 0.5) else h }
         assertEquals("Lluvia el resto del día · 3,5 mm", daySummary(rainy, today.toString(), afternoon, zone))
     }
@@ -397,7 +436,7 @@ class SummaryTest {
     @Test fun `024 un dia sin horas mojadas pero con lluvia en la lista no dice sin lluvia`() {
         val date = today.plusDays(3)
         val s = snap(day = { i, d -> if (i == 3) d.copy(precipProbabilityMax = 60) else d })
-        assertEquals("Poca lluvia o ninguna; máxima de 15° hacia las 00:00", daySummary(s, date.toString(), now, zone))
+        assertEquals("Poca lluvia o ninguna, hasta 15° hacia las 00:00", daySummary(s, date.toString(), now, zone))
     }
 
     @Test fun `024 con llovizna por debajo de 1 mm en la lista no sale sin lluvia en 10 dias`() {

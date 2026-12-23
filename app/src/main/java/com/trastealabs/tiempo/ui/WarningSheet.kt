@@ -115,6 +115,14 @@ fun WarningSheet(warning: Warning, now: Long, zone: ZoneId, onDismiss: () -> Uni
 @Composable
 private fun Field(label: String, value: String, modifier: Modifier = Modifier) {
     HorizontalDivider(thickness = 1.dp, color = Color.White.copy(alpha = 0.12f))
+    // PLAT-02: con la letra grande «Probabilidad» no cabe en su columna: la etiqueta, encima.
+    if (stacksLabels()) {
+        Column(modifier.fillMaxWidth().padding(vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = label, color = OnSheet.Tertiary, style = CristalType.bodyMedium)
+            Text(text = value, color = Color.White, style = CristalType.bodyMedium)
+        }
+        return
+    }
     Row(modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text = label, color = OnSheet.Tertiary, style = CristalType.bodyMedium, modifier = Modifier.width(96.dp))
         Text(text = value, color = Color.White, style = CristalType.bodyMedium)

@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1708 tests, verde; también en GitHub). Estable 1.1.0 publicada el 30-11-2026 (= beta 64). La 1.2.0 está en betas y reúne los encargos 029, 030 y 031.
 
 ## Encargo en curso
-030-principal · fase: construcción (bloque 4 de 6)
+030-principal · fase: construcción (bloque 5 de 6)
 Plan en `docs/encargos/030-principal/plan.md`.
 Último entregado: **029-fiabilidad** (`docs/encargos/029-fiabilidad/entrega.md`): tocar el widget lleva siempre a «donde estoy», sin ubicación se refresca el último sitio y se dice por qué, la previsión se guarda en cuanto llega, el arranque enseña el cielo de verdad y al cambiar de móvil viajan solo los sitios y la hora del parte.
 Sigue, aprobado por Álvaro el 23-12-2026 y también en la 1.2.0: **031-widget-icono-ajustes**, cuando el 030 esté en `main`. Lo lanza la sesión principal.

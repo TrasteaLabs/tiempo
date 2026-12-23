@@ -334,11 +334,11 @@ fun daySummary(snapshot: WeatherSnapshot, date: String, now: Long, zone: ZoneId)
     val wet = hours.filter { it.wet }
     if (wet.isEmpty()) {
         val top = hours.maxBy { it.temperatureC }
-        val at = clockAt(top.time, zone)
+        val upTo = "hasta ${degreesText(shownDegrees(top.temperatureC))} hacia las ${clockAt(top.time, zone)}"
         return when {
-            rest -> "Sin lluvia el resto del día; hasta ${degreesText(shownDegrees(top.temperatureC))} hacia las $at"
-            day != null && day.showsRain() -> "Poca lluvia o ninguna; máxima de ${degreesText(shownDegrees(top.temperatureC))} hacia las $at"
-            else -> "Sin lluvia; máxima de ${degreesText(shownDegrees(top.temperatureC))} hacia las $at"
+            rest -> "Sin lluvia el resto del día, $upTo"
+            day != null && day.showsRain() -> "Poca lluvia o ninguna, $upTo"
+            else -> "Sin lluvia, $upTo"
         }
     }
     val noun = if (wet.count { skyOf(it.weatherCode) == Sky.SNOW } * 2 > wet.size) "Nieve" else "Lluvia"
@@ -357,6 +357,57 @@ fun daySummary(snapshot: WeatherSnapshot, date: String, now: Long, zone: ZoneId)
     // El día entero, con la cifra de la lista; el resto de hoy, lo que suman sus horas.
     val mm = if (!rest && day != null) day.precipSumMm else wet.sumOf { it.precipMm }
     return text + if (mm >= AMOUNT_MM) " · ${mmText(mm)}" else ""
+}
+
+/** Lo que lleva la franja de la ventana del día (030): la frase y, si a ella le falta, la lluvia en su propia línea. */
+data class DayPhrase(val text: String, val rain: String?)
+
+private val wetSkies = setOf(Sky.DRIZZLE, Sky.RAIN, Sky.SNOW, Sky.STORM)
+
+/** Las palabras con las que una frase ya dice el cielo. */
+private fun saysSky(text: String, sky: Sky): Boolean {
+    val said = text.lowercase().replace(Regex("sin (más )?(lluvias?|nieve|tormentas?|niebla|nubes)"), "")
+    val words = when (sky) {
+        Sky.CLEAR -> "despejad|\\bsol\\b|solead"
+        Sky.PARTLY_CLOUDY, Sky.CLOUDY -> "nub|cubiert"
+        Sky.FOG -> "niebla"
+        Sky.DRIZZLE -> "lloviz|lluvi|llov|lluev"
+        Sky.RAIN -> "lluvi|llov|lluev|chubasc"
+        Sky.SNOW -> "nieve|neva|nevad"
+        Sky.STORM -> "torment"
+    }
+    return Regex(words).containsMatchIn(said)
+}
+
+/**
+ * 030: la frase de la franja, que cuenta el día una sola vez. Es la de la IA ([ai]) o la de reglas ([daySummary]); delante
+ * va el cielo ([skyName]) solo si ella no lo dice («Despejado. Sin lluvia, hasta 26° hacia las 16:00»). La lluvia del día,
+ * con la regla de la lista (desde el 20 % y 0,05 mm), se añade sin repetir lo que la frase ya cuenta: en la de reglas,
+ * detrás («Lluvia de 10:00 a 13:00 · 85 %, 3,2 mm»); en la de la IA, en su línea ([DayPhrase.rain]).
+ */
+fun dayPhrase(snapshot: WeatherSnapshot, day: DayPoint, sky: Sky, skyName: String, ai: String?, now: Long, zone: ZoneId): DayPhrase {
+    // Sin horas, la frase de reglas solo repetiría la máxima y la mínima que la franja lleva en grande.
+    val hasHours = snapshot.hourly.any { local(it.time, zone).toLocalDate().toString() == day.date && it.time + HOUR > now }
+    val rules = when {
+        hasHours -> daySummary(snapshot, day.date, now, zone)
+        day.showsRain() -> "Con lluvia"
+        else -> "Sin lluvia"
+    }
+    val body = ai ?: rules
+    // Con el icono de lluvia y ya sin ella («Sin lluvia el resto del día»), «Lluvia. Sin lluvia…» se contradiría.
+    val over = sky in wetSkies && Regex("sin (más )?lluvia").containsMatchIn(body.lowercase())
+    val text = if (over || saysSky(body, sky)) body else "$skyName. $body"
+    val data = listOfNotNull(
+        day.precipProbabilityMax?.takeIf { day.showsRainProbability() && "%" !in text }?.let(::percentText),
+        day.precipSumMm.takeIf { day.showsRainMm() && "mm" !in text }?.let(::mmText),
+    )
+    return when {
+        data.isEmpty() -> DayPhrase(text, null)
+        ai != null -> DayPhrase(text, "Lluvia, ${data.joinToString(" · ")}")
+        "ninguna, " in text -> DayPhrase(text.replace("ninguna, ", "ninguna (${data.joinToString(", ")}), "), null)
+        " · " in text -> DayPhrase(text.replace(" · ", " · ${data.joinToString(", ")}, "), null)
+        else -> DayPhrase("$text · ${data.joinToString(", ")}", null)
+    }
 }
 
 /** Avisos en vigor o que empiezan en 24 h, el más grave arriba y, a igualdad, el que empieza antes. */

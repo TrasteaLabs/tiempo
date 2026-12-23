@@ -141,6 +141,8 @@ fun HourlyChart(
     dst: DstShift? = null,
     /** 024: tocar una hora (null: no se tocan). Un toque abre; deslizar de lado sigue moviendo las horas. */
     onHourClick: ((HourPoint) -> Unit)? = null,
+    /** 030: sin «Ahora», la primera columna que se ve al abrir (la tira empieza antes, a un gesto a la izquierda). */
+    openAt: Int = 0,
 ) {
     if (hours.isEmpty()) return
     BoxWithConstraints(modifier) {
@@ -162,7 +164,10 @@ fun HourlyChart(
     val scroll = rememberScrollState()
     val columnPx = with(LocalDensity.current) { ColumnWidth.roundToPx() }
     // La columna de antes de «Ahora» en el borde izquierdo.
-    LaunchedEffect(nowIndex, columnPx) { if (nowIndex != null && nowIndex > 1) scroll.scrollTo((nowIndex - 1) * columnPx) }
+    LaunchedEffect(nowIndex, openAt, columnPx) {
+        val first = if (nowIndex != null) nowIndex - 1 else openAt
+        if (first > 0) scroll.scrollTo(first * columnPx)
+    }
 
     Box(Modifier.horizontalScroll(scroll).padding(horizontal = StripEdge)) {
         Box(Modifier.width(ColumnWidth * hours.size).height(ChartHeight)) {
