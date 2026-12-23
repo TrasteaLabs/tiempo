@@ -2,7 +2,6 @@ package com.trastealabs.tiempo.domain
 
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -61,7 +60,6 @@ data class MoonInfo(
 )
 
 private const val DAY_SECONDS = 86_400.0
-private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
 
 private data class MoonEvent(val time: Long, val rise: Boolean, val phase: Double?)
 
@@ -114,7 +112,7 @@ fun moonInfo(snapshot: WeatherSnapshot, now: Long): MoonInfo? {
 
 private fun phrase(e: MoonEvent, zone: ZoneId, capital: Boolean): String {
     val verb = if (e.rise) "sale" else "se pone"
-    val text = "$verb a las ${hhmm.format(Instant.ofEpochSecond(e.time).atZone(zone))}"
+    val text = "$verb a las ${clockAt(e.time, zone)}"
     return if (capital) text.replaceFirstChar { it.uppercaseChar() } else text
 }
 

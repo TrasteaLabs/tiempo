@@ -184,15 +184,6 @@ fun AskSheet(
     }
 }
 
-@Composable
-private fun providerName(provider: AiProvider): String = stringResource(
-    when (provider) {
-        AiProvider.CLAUDE -> R.string.ai_provider_claude
-        AiProvider.GEMINI -> R.string.ai_provider_gemini
-        AiProvider.OPENAI -> R.string.ai_provider_openai
-    },
-)
-
 private fun clock(epochSeconds: Long, zone: ZoneId): String = TIME_FORMAT.format(Instant.ofEpochSecond(epochSeconds).atZone(zone))
 
 private fun dayLabel(day: LocalDate): String = "${day.dayOfMonth} ${MONTHS[day.monthValue - 1]}."

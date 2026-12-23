@@ -686,7 +686,6 @@ private fun MainSheets(
     }
 }
 
-/** «⚙ Ajustes» bajo las fuentes, al final de la pantalla (diseño B): se mira poco y no ocupa sitio arriba. */
 /**
  * El pie (024): una línea corta sobre cristal, que se lee sobre cualquier foto (antes, blanco suelto sobre la arena:
  * 1,6:1), y entera es el enlace a Open-Meteo que piden sus términos, de 48 dp. Los créditos completos, en Acerca de.
@@ -715,8 +714,9 @@ private fun SourcesFooter(modifier: Modifier = Modifier) {
     }
 }
 
-private const val OPEN_METEO_URL = "https://open-meteo.com/"
+internal const val OPEN_METEO_URL = "https://open-meteo.com/"
 
+/** «⚙ Ajustes» bajo las fuentes, al final de la pantalla (diseño B): se mira poco y no ocupa sitio arriba. */
 @Composable
 private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }

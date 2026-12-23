@@ -103,7 +103,7 @@ fun DayWindow(
     val paneLabel = stringResource(R.string.day_window_pane)
     var daySheet by rememberSaveable { mutableStateOf<String?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // Abierta y quieta en su sitio, tapa la principal: su cielo se para (P5, H9).
+    // Tapa la principal, cuyo cielo no se mueve nunca: debajo no hay nada que parar (P5, H9).
     ModalBottomSheet(
         onDismissRequest = onClose,
         sheetState = sheetState,

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 
 /**
- * Widget de tres tamaños (H13 de la 002). Nunca descarga nada (C6): pinta lo que hay en `snapshot.json`,
+ * Widget de cuatro tamaños (H13 de la 002). Nunca descarga nada (C6): pinta lo que hay en `snapshot.json`,
  * así que al añadirlo ya tiene datos y enseña lo mismo que la app.
  * `SizeMode.Exact`: Glance compone con el tamaño real (no un escalón), así la imagen de fondo
  * ([paintWidget]) no se estira (H14); [WidgetContent] decide la versión.

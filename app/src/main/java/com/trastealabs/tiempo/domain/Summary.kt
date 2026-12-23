@@ -4,7 +4,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
@@ -115,14 +114,14 @@ fun rainSoonText(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): String? {
             stop == null && window.size < 24 -> "$noun hasta el final de la previsión"
             stop == null -> "$noun todo el día"
             atMidnight(stop.time, zone) -> "$noun hasta medianoche"
-            sameDay(stop.time, now, zone) -> "$noun hasta las ${hhmm(stop.time, zone)}"
-            else -> "$noun hasta mañana a las ${hhmm(stop.time, zone)}"
+            sameDay(stop.time, now, zone) -> "$noun hasta las ${clockAt(stop.time, zone)}"
+            else -> "$noun hasta mañana a las ${clockAt(stop.time, zone)}"
         }
     }
     val start = window.firstOrNull { it.wet } ?: return null
     val noun = if (skyOf(start.weatherCode) == Sky.SNOW) "Nieve" else "Lluvia"
     val word = whenWord(start.time, now, zone).let { if (it == "hoy") "" else "$it " }
-    return "$noun ${word}a las ${hhmm(start.time, zone)}"
+    return "$noun ${word}a las ${clockAt(start.time, zone)}"
 }
 
 /** Regla 1. Llueve ahora: cuándo para; si no, cuándo empieza. Con la cantidad del episodio desde ahora. */
@@ -136,9 +135,9 @@ private fun rainLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryL
             stop == null && window.size < 24 -> (if (snow) "Nieve" else "Lluvia") + " hasta el final de la previsión"
             stop == null -> if (snow) "Nieve todo el día" else "Lluvia todo el día"
             atMidnight(stop.time, zone) -> (if (snow) "Para de nevar" else "Para de llover") + " a medianoche"
-            sameDay(stop.time, now, zone) -> (if (snow) "Para de nevar" else "Para de llover") + " a las ${hhmm(stop.time, zone)}"
+            sameDay(stop.time, now, zone) -> (if (snow) "Para de nevar" else "Para de llover") + " a las ${clockAt(stop.time, zone)}"
             // En 24 h, otro día solo puede ser mañana (también de madrugada: «hasta mañana a las 01:00»).
-            else -> (if (snow) "Nieve" else "Lluvia") + " hasta mañana a las ${hhmm(stop.time, zone)}"
+            else -> (if (snow) "Nieve" else "Lluvia") + " hasta mañana a las ${clockAt(stop.time, zone)}"
         }
         return SummaryLine(if (stop == null) SummaryIcon.RAIN else SummaryIcon.RAIN_STOP, text + amount(episode))
     }
@@ -146,7 +145,7 @@ private fun rainLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryL
     // La cantidad, dentro de las 24 h de las que habla la frase.
     val episode = window.dropWhile { it.time < start.time }.takeWhile { it.wet }
     val verb = if (skyOf(start.weatherCode) == Sky.SNOW) "Empieza a nevar" else "Empieza a llover"
-    return SummaryLine(SummaryIcon.RAIN, "$verb ${whenWord(start.time, now, zone)} a las ${hhmm(start.time, zone)}" + amount(episode))
+    return SummaryLine(SummaryIcon.RAIN, "$verb ${whenWord(start.time, now, zone)} a las ${clockAt(start.time, zone)}" + amount(episode))
 }
 
 /** Regla 2: la racha mayor desde 50 km/h y su hora (la primera, si se repite). */
@@ -156,7 +155,7 @@ private fun gustLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryL
     if (gust < GUST_KMH) return null
     return SummaryLine(
         SummaryIcon.GUST,
-        "Rachas de ${gust.roundToInt()} km/h ${whenWord(top.time, now, zone)} hacia las ${hhmm(top.time, zone)}",
+        "Rachas de ${gust.roundToInt()} km/h ${whenWord(top.time, now, zone)} hacia las ${clockAt(top.time, zone)}",
     )
 }
 
@@ -186,13 +185,13 @@ private fun fogLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryLi
             stop == null && window.size < 24 -> "Niebla hasta el final de la previsión"
             stop == null -> "Niebla todo el día"
             atMidnight(stop.time, zone) -> "Niebla hasta medianoche"
-            sameDay(stop.time, now, zone) -> "Niebla hasta las ${hhmm(stop.time, zone)}"
-            else -> "Niebla hasta mañana a las ${hhmm(stop.time, zone)}"
+            sameDay(stop.time, now, zone) -> "Niebla hasta las ${clockAt(stop.time, zone)}"
+            else -> "Niebla hasta mañana a las ${clockAt(stop.time, zone)}"
         }
         return SummaryLine(SummaryIcon.FOG, text)
     }
     val start = window.firstOrNull { it.foggy } ?: return null
-    return SummaryLine(SummaryIcon.FOG, "Niebla ${whenWord(start.time, now, zone)} hacia las ${hhmm(start.time, zone)}")
+    return SummaryLine(SummaryIcon.FOG, "Niebla ${whenWord(start.time, now, zone)} hacia las ${clockAt(start.time, zone)}")
 }
 
 /** Regla 5: la máxima de mañana frente a la de hoy, en las cifras que se ven, si cambia 3° o más. */
@@ -238,7 +237,7 @@ fun daySummary(snapshot: WeatherSnapshot, date: String, now: Long, zone: ZoneId)
     val wet = hours.filter { it.wet }
     if (wet.isEmpty()) {
         val top = hours.maxBy { it.temperatureC }
-        val at = hhmm(top.time, zone)
+        val at = clockAt(top.time, zone)
         return when {
             rest -> "Sin lluvia el resto del día; hasta ${shownDegrees(top.temperatureC)}° hacia las $at"
             day != null && day.showsRain() -> "Poca lluvia o ninguna; máxima de ${shownDegrees(top.temperatureC)}° hacia las $at"
@@ -254,8 +253,8 @@ fun daySummary(snapshot: WeatherSnapshot, date: String, now: Long, zone: ZoneId)
             val last = hours.indexOf(wet.last())
             val gaps = last - first + 1 > wet.size
             // 024: lo que acaba con el día dice «a medianoche», no «de 01:00 a 00:00».
-            val end = hhmm(wet.last().time + HOUR, zone).let { if (it == "00:00") "medianoche" else it }
-            "$noun ${if (gaps) "a ratos " else ""}de ${hhmm(wet.first().time, zone)} a $end"
+            val end = clockAt(wet.last().time + HOUR, zone).let { if (it == "00:00") "medianoche" else it }
+            "$noun ${if (gaps) "a ratos " else ""}de ${clockAt(wet.first().time, zone)} a $end"
         }
     }
     // El día entero, con la cifra de la lista; el resto de hoy, lo que suman sus horas.
@@ -271,7 +270,7 @@ fun activeWarnings(warnings: List<Warning>, now: Long): List<Warning> =
 
 /** Sin conexión, de cuándo son los avisos guardados: «Avisos guardados · datos de las 08:15» (o «de ayer, 08:15»). */
 fun savedWarningsLabel(fetchedAt: Long, now: Long, zone: ZoneId): String {
-    val time = hhmm(fetchedAt, zone)
+    val time = clockAt(fetchedAt, zone)
     return when (val day = dayWord(fetchedAt, now, zone)) {
         null -> "Avisos guardados · datos de las $time"
         else -> "Avisos guardados · datos $day, $time"
@@ -300,8 +299,5 @@ private fun atMidnight(t: Long, zone: ZoneId) = local(t, zone).let { it.hour == 
 private fun sameDay(a: Long, b: Long, zone: ZoneId) = local(a, zone).toLocalDate() == local(b, zone).toLocalDate()
 
 private val WEEKDAYS = listOf("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 
 private fun local(epochSeconds: Long, zone: ZoneId): ZonedDateTime = Instant.ofEpochSecond(epochSeconds).atZone(zone)
-
-private fun hhmm(epochSeconds: Long, zone: ZoneId): String = HHMM.format(local(epochSeconds, zone))
