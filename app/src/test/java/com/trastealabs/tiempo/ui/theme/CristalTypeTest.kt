@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -97,11 +98,14 @@ class CristalTypeTest {
         for (r in rows) {
             assertEquals(Metrics(r.size.toFloat(), r.line.toFloat(), r.weight), r.style.metrics())
             assertEquals(SansFlex, r.style.fontFamily)
-            assertEquals(0f, r.style.letterSpacing.value, 0f)
+            // 030: las cifras grandes, algo más juntas.
+            assertEquals(if (r.size >= 36) -0.02f else 0f, r.style.letterSpacing.value, 1e-6f)
         }
         assertEquals(Metrics(16f, 24f, 500), CristalType.labelLargeBig.metrics())
         assertEquals(Metrics(112f, 112f, 300), AppFigures.mainTemp.metrics())
         assertEquals(Metrics(68f, 70f, 300), AppFigures.hereTemp.metrics())
+        assertEquals(-0.03f, AppFigures.mainTemp.letterSpacing.value, 1e-6f)
+        assertEquals(-0.02f, AppFigures.hereTemp.letterSpacing.value, 1e-6f)
     }
 
     @Test fun `la Typography de Material 3 lleva los mismos quince roles`() {
@@ -150,7 +154,8 @@ class CristalTypeTest {
             if (weight == null || weight !in listOf(300, 400, 500, 600, 700)) problems += "$label tiene un peso fuera de 300 a 700"
             if (weight == 300 && style.fontSize.value < 40f) problems += "$label es 300 con menos de 40 sp"
             if (style.fontSize.value % 1f != 0f || style.lineHeight.value % 1f != 0f) problems += "$label tiene medio punto"
-            if (style.letterSpacing.value != 0f) problems += "$label tiene espaciado ${style.letterSpacing}"
+            // 030: solo las cifras grandes van algo más juntas.
+            if (style.letterSpacing.value != 0f && !(style.fontSize.value >= 36f && style.letterSpacing.value in -0.03f..-0.02f)) problems += "$label tiene espaciado ${style.letterSpacing}"
             val letters = text.filter { it.isLetter() }
             if (letters.length >= 4 && text == text.uppercase() && letters.all { it.isUpperCase() } && text.trim() !in acronyms) {
                 problems += "$label va entero en mayúsculas"
@@ -190,7 +195,7 @@ class CristalTypeTest {
     @Test fun `la principal, arriba y abajo, usa solo la escala`() {
         rule.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone) }
         assertLetter("principal arriba", minTexts = 20)
-        rule.onNodeWithText("Ajustes").performScrollTo()
+        rule.onNodeWithTag("footer").performScrollTo()
         assertLetter("principal abajo", minTexts = 20)
     }
 

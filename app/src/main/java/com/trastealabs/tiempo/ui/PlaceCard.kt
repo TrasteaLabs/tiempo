@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.domain.degreesText
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.Animatable
@@ -224,14 +225,14 @@ fun PlaceCard(
                 if (photo != null && card.temp != null) {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = "${card.temp}°",
+                            text = degreesText(card.temp),
                             color = OnScreen.Text,
                             style = LocalTextStyle.current.merge(if (here) AppFigures.hereTemp else CristalType.displayMedium).merge(Tabular),
                             maxLines = 1,
                         )
                         if (card.max != null && card.min != null) {
                             Text(
-                                text = stringResource(R.string.max_min, card.max.toString(), card.min.toString()),
+                                text = stringResource(R.string.max_min, degreesText(card.max), degreesText(card.min)),
                                 color = OnScreen.Secondary,
                                 style = LocalTextStyle.current.merge(CristalType.bodySmall).merge(Tabular),
                                 maxLines = 1,

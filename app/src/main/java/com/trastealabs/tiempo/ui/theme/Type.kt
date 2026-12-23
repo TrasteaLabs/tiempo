@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui.theme
 
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
@@ -84,19 +85,20 @@ val SansFlex = FontFamily(
     Font(R.font.google_sans_flex_700, FontWeight.Bold),
 )
 
-private fun style(size: Int, line: Int, weight: FontWeight) = TextStyle(
+/** [tracking]: el espaciado en em; las cifras grandes van más juntas (030): −0,02 desde 36 sp y −0,03 la de 112. */
+private fun style(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) = TextStyle(
     fontFamily = SansFlex,
     fontSize = size.sp,
     lineHeight = line.sp,
     fontWeight = weight,
-    letterSpacing = 0.sp,
+    letterSpacing = if (tracking == 0.0) 0.sp else tracking.em,
 )
 
 /** Cristal 1.2 §4: la escala de Material 3. Todo texto de la app sale de aquí. */
 object CristalType {
-    val displayLarge = style(57, 64, FontWeight.Light)
-    val displayMedium = style(45, 52, FontWeight.Normal)
-    val displaySmall = style(36, 44, FontWeight.Normal)
+    val displayLarge = style(57, 64, FontWeight.Light, tracking = -0.02)
+    val displayMedium = style(45, 52, FontWeight.Normal, tracking = -0.02)
+    val displaySmall = style(36, 44, FontWeight.Normal, tracking = -0.02)
     val headlineLarge = style(32, 40, FontWeight.Bold)
     val headlineMedium = style(28, 36, FontWeight.Bold)
     val headlineSmall = style(24, 32, FontWeight.Medium)
@@ -116,8 +118,8 @@ object CristalType {
 
 /** Cifras propias de El Tiempo, fuera de la escala (decisión de diseño, 2026-11-10). */
 object AppFigures {
-    val mainTemp = style(112, 112, FontWeight.Light)
-    val hereTemp = style(68, 70, FontWeight.Light)
+    val mainTemp = style(112, 112, FontWeight.Light, tracking = -0.03)
+    val hereTemp = style(68, 70, FontWeight.Light, tracking = -0.02)
 }
 
 val cristalTypography: Typography by lazy {
@@ -141,7 +143,7 @@ val cristalTypography: Typography by lazy {
 }
 
 
-fun degrees(celsius: Double): String = "${celsius.roundToInt()}°"
+fun degrees(celsius: Double): String = com.trastealabs.tiempo.domain.degreesText(celsius.roundToInt())
 
 /** «40 %» (024: el mismo formato en toda la app, `percentText`); sin dato, «–». */
 fun percent(probability: Int?): String = if (probability == null) "–" else com.trastealabs.tiempo.domain.percentText(probability)

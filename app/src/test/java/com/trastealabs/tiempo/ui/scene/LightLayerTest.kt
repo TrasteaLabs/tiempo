@@ -94,14 +94,15 @@ class LightLayerTest {
     }
 
     /** Un móvil de verdad: 411 × 900 dp a 1 px/dp. */
+    private val BAR = 40f
     private fun phoneLayer(effects: SkyEffects) = LightLayer(effects, 411f, 900f, 1f, PhotoCache(context).cloudLayer(900))
 
     @Test fun `ninguna estrella cae en el texto de la cabecera ni en el disco de la luna (030)`() {
-        val stars = phoneLayer(effectsOf(Sky.CLEAR, DayMoment.NIGHT)).stars
+        val stars = phoneLayer(effectsOf(Sky.CLEAR, DayMoment.NIGHT)).stars(BAR)
         assertTrue("quedan ${stars.size} estrellas", stars.size >= 15)
         for (s in stars) {
-            assertFalse("$s en el texto", s.x in 411 * 0.16f..411 * 0.84f && s.y in 44f..380f)
-            assertTrue("$s en la luna", kotlin.math.hypot(s.x - 411 * MOON_X, s.y - MOON_Y_DP) > MOON_D_DP / 2)
+            assertFalse("$s en el texto", s.x in 411 * 0.16f..411 * 0.84f && s.y in BAR + 12f..BAR + 300f)
+            assertTrue("$s en la luna", kotlin.math.hypot(s.x - 411 * MOON_X, s.y - BAR - moonSpot(411f).y) > moonSpot(411f).d / 2)
             assertTrue("$s por debajo del 38 %", s.y <= 900 * 0.38f)
         }
     }

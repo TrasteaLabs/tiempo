@@ -1,5 +1,23 @@
 package com.trastealabs.tiempo.ui
 
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import com.trastealabs.tiempo.domain.skyOf
+import com.trastealabs.tiempo.ui.theme.skyLabel
+import com.trastealabs.tiempo.ui.theme.weatherIcon
+import com.trastealabs.tiempo.ui.scene.LocalGlassTone
+import com.trastealabs.tiempo.ui.glass.SettingsGear
+import com.trastealabs.tiempo.ui.glass.GearEnd
+import com.trastealabs.tiempo.ui.glass.FoldedBarHeight
+import com.trastealabs.tiempo.ui.glass.FoldedBar
 import com.trastealabs.tiempo.ui.glass.SceneShadow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
@@ -285,6 +303,8 @@ fun MainScreen(
             sheetWarningId = null
             hourlySheet = null
             daysSheet = null
+            // 030: y la principal, arriba del todo.
+            scroll.scrollTo(0)
             if (askFor != null) {
                 askFor = null
                 onCloseAsk()
@@ -342,11 +362,12 @@ fun MainScreen(
                                             lastSeenTemp = lastSeenTemp, travel = intro,
                                             onAsk = { askFor = (state as? UiState.Content)?.place },
                                             update = update,
+                                            // El punto del engranaje se va al abrirlo: esa versión ya se ha visto (030).
                                             onOpenUpdate = {
                                                 focusUpdate = true
                                                 settingsOpen = true
+                                                onUpdate(UpdateAction.Dismiss)
                                             },
-                                            onUpdate = onUpdate,
                                             ink = look.ink.color,
                                             onHeaderBottom = { headerBottom = it })
                                     }
@@ -470,7 +491,6 @@ private fun MainState(
     onAsk: () -> Unit,
     update: UpdateState?,
     onOpenUpdate: () -> Unit,
-    onUpdate: (UpdateAction) -> Unit,
     ink: Color,
     onHeaderBottom: (Int) -> Unit,
 ) {
@@ -478,7 +498,7 @@ private fun MainState(
         ContentScreen(
             state, onRefresh, scroll, onOpenDay, onOpenSettings, onWarning, onHourly, onDays,
             onOpenPlaces, phoneZone, lastSeenTemp, travel, onAsk,
-            update = update, onOpenUpdate = onOpenUpdate, onUpdate = onUpdate, ink = ink, onHeaderBottom = onHeaderBottom,
+            update = update, onOpenUpdate = onOpenUpdate, ink = ink, onHeaderBottom = onHeaderBottom,
         )
     } else {
         // Los mensajes y los esqueletos no pasan por detrás de las barras; su texto va sobre la foto, con sombra.
@@ -500,8 +520,11 @@ private fun MessageState(
     val here = stringResource(R.string.place_here)
     when (state) {
         UiState.Loading -> LoadingSkeleton()
-        is UiState.SavedDownloading -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces, onOpenSettings) {
+        // El esqueleto llena la pantalla y no se desplaza: el sitio y «Ajustes» van encima.
+        is UiState.SavedDownloading -> Box(Modifier.fillMaxSize()) {
             MainSkeleton(stringResource(R.string.saved_downloading, state.place.name), withPlace = false)
+            PlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces, Modifier.padding(start = 22.dp, end = 14.dp, top = 6.dp))
+            SettingsPill(onOpenSettings, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).testTag("message_settings"))
         }
         is UiState.SavedNoData -> WithPlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces, onOpenSettings) {
             MessageScreen(
@@ -545,15 +568,22 @@ private fun MessageState(
 }
 
 /**
- * Un mensaje con el nombre que se toca arriba, donde va en la cabecera (diseño B), y «Ajustes» abajo del todo, donde va
- * con datos (024: Ajustes se abre también sin permiso, sin conexión o sin datos).
+ * Un mensaje con el nombre que se toca arriba (diseño B) y «Ajustes» abajo del todo (024: Ajustes se abre también sin
+ * permiso, sin conexión o sin datos). Todo en una columna que se desplaza si no cabe (030): con el móvil en horizontal o
+ * con la letra grande, «Ajustes» caía encima del botón del mensaje.
  */
 @Composable
 private fun WithPlaceButton(name: String, kind: PlaceKind, onClick: () -> Unit, onOpenSettings: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        content()
-        PlaceButton(name, kind, onClick, Modifier.padding(start = 22.dp, end = 14.dp, top = 6.dp))
-        SettingsPill(onOpenSettings, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).testTag("message_settings"))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().heightIn(min = maxHeight).padding(top = 6.dp, bottom = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            PlaceButton(name, kind, onClick, Modifier.align(Alignment.Start).padding(start = 22.dp, end = 14.dp))
+            Box(Modifier.padding(vertical = 16.dp)) { content() }
+            SettingsPill(onOpenSettings, Modifier.testTag("message_settings"))
+        }
     }
 }
 
@@ -575,7 +605,6 @@ private fun ContentScreen(
     onAsk: () -> Unit,
     update: UpdateState? = null,
     onOpenUpdate: () -> Unit = {},
-    onUpdate: (UpdateAction) -> Unit = {},
     ink: Color,
     onHeaderBottom: (Int) -> Unit,
 ) {
@@ -601,6 +630,18 @@ private fun ContentScreen(
     val density = LocalDensity.current
     val statusBar = insets.calculateTopPadding()
     val pull = rememberPullToRefreshState()
+    val scope = rememberCoroutineScope()
+    // 030: Ajustes, arriba; con versión nueva, un punto en el engranaje y va directo a ella.
+    val newRelease = update?.takeIf { it.showNotice }?.available
+    val news = newRelease?.let { stringResource(if (it.prerelease) R.string.settings_new_beta else R.string.settings_new_version, it.versionName) }
+    val openSettings = if (newRelease != null) onOpenUpdate else onOpenSettings
+    // Dónde acaba la cifra grande (px desde arriba de la cabecera): cuando sale por debajo de la barra, entra la plegada.
+    var figureBottom by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val folded by remember(density) {
+        derivedStateOf { scroll.value > figureBottom - with(density) { FoldedBarHeight.roundToPx() } }
+    }
+    var footerHeight by remember { mutableIntStateOf(0) }
+    val foot = LocalGlassTone.current.bottom
     PullToRefreshBox(
         isRefreshing = state.refreshing,
         onRefresh = onRefresh,
@@ -619,6 +660,7 @@ private fun ContentScreen(
                 .testTag("main_scroll")
                 .fillMaxSize()
                 .verticalScroll(scroll)
+                .drawBehind { footVeil(foot, footerHeight + (24.dp + insets.calculateBottomPadding()).toPx()) }
                 .padding(
                     start = 16.dp + insets.calculateStartPadding(direction),
                     end = 16.dp + insets.calculateEndPadding(direction),
@@ -658,8 +700,11 @@ private fun ContentScreen(
                 // La cifra solo viaja en «donde estoy»: la última vista es la de ese sitio.
                 lastSeenTemp = lastSeenTemp,
                 travel = travel.takeIf { state.place == PlaceRef.Here },
+                moonBeside = effectsNow(snapshot, state.now).moon != MoonShow.NONE,
+                onFigureBottom = { figureBottom = it },
             )
             }
+            SettingsGear(openSettings, Modifier.align(Alignment.TopEnd).padding(top = 2.dp).offset(x = 16.dp - GearEnd), news = news)
             }
             // Sin avisos (o fuera de España), solo las frases; sin nada que decir (datos muy viejos), sin tarjeta. 024: la
             // píldora de la pregunta (018 P4) va dentro si hay algo que leer; si no, sola, fuera: una tarjeta «Resumen»
@@ -710,16 +755,24 @@ private fun ContentScreen(
                 onPollenClick = { onDays(DaysSheetKind.POLLEN) }.takeIf { pollenDays.isNotEmpty() },
                 onSkyClick = openToday,
             )
-            // 021: la versión nueva, en una línea discreta al pie, junto a Ajustes, adonde lleva.
-            val newRelease = update?.available
-            if (update != null && update.showNotice && newRelease != null) {
-                UpdateNotice(newRelease, onOpen = onOpenUpdate, onDismiss = { onUpdate(UpdateAction.Dismiss) }, Modifier.padding(top = 6.dp))
-            }
-            SourcesFooter(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
-            SettingsPill(onOpenSettings, Modifier.align(Alignment.CenterHorizontally))
+            SourcesFooter(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).onSizeChanged { footerHeight = it.height })
             }
         }
         StatusVeil(ink, statusBar + 16.dp, scroll = { scroll.value })
+        val placeName = state.savedName ?: snapshot.place.name
+        val sky = skyOf(snapshot.current.weatherCode)
+        FoldedBar(
+            shown = folded,
+            place = placeName,
+            placeSaid = stringResource(if (state.place is PlaceRef.Saved) R.string.place_button_saved else R.string.place_button_here, placeName),
+            onPlace = onOpenPlaces,
+            skyIcon = weatherIcon(sky, snapshot.current.isDay),
+            sky = stringResource(skyLabel(sky)),
+            temperature = snapshot.current.temperatureC.roundToInt(),
+            onTop = { scope.launch { scroll.animateScrollTo(0) } },
+            onSettings = openSettings,
+            news = news,
+        )
     }
 }
 
@@ -756,8 +809,8 @@ private fun MainSheets(
 }
 
 /**
- * El pie (024): una línea corta sobre cristal, que se lee sobre cualquier foto (antes, blanco suelto sobre la arena:
- * 1,6:1), y entera es el enlace a Open-Meteo que piden sus términos, de 48 dp. Los créditos completos, en Acerca de.
+ * El pie (024; 030, sin cápsula ni subrayado): una línea corta que entera es el enlace a Open-Meteo que piden sus términos,
+ * de 48 dp. Debajo lleva el velo de [footVeil]: suelta sobre la arena daba 1,6:1. Los créditos completos, en Acerca de.
  */
 @Composable
 private fun SourcesFooter(modifier: Modifier = Modifier) {
@@ -767,7 +820,6 @@ private fun SourcesFooter(modifier: Modifier = Modifier) {
         modifier
             .testTag("footer")
             .minimumInteractiveComponentSize()
-            .translucent(RoundedCornerShape(percent = 50))
             .clip(RoundedCornerShape(percent = 50))
             .clickable(role = Role.Button, onClickLabel = label) { runCatching { uri.openUri(OPEN_METEO_URL) } }
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -778,14 +830,24 @@ private fun SourcesFooter(modifier: Modifier = Modifier) {
             color = Color.White,
             style = sceneText(CristalType.labelMedium),
             textAlign = TextAlign.Center,
-            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
         )
     }
 }
 
+/**
+ * El velo del pie: el tono con que acaban las tarjetas de la foto ([tone]), medido para el blanco, en los últimos [height]
+ * píxeles de lo que se desplaza, y un fundido de 120 dp por encima. Va detrás de todo, así que las tarjetas no cambian.
+ */
+private fun DrawScope.footVeil(tone: Color, height: Float) {
+    val top = size.height - height
+    val fade = 120.dp.toPx()
+    drawRect(Brush.verticalGradient(listOf(tone.copy(alpha = 0f), tone), startY = top - fade, endY = top), Offset(0f, top - fade), Size(size.width, fade))
+    drawRect(tone, Offset(0f, top), Size(size.width, height))
+}
+
 internal const val OPEN_METEO_URL = "https://open-meteo.com/"
 
-/** «⚙ Ajustes» bajo las fuentes, al final de la pantalla (diseño B): se mira poco y no ocupa sitio arriba. */
+/** «⚙ Ajustes» al pie de los mensajes sin datos (024). Con datos, el engranaje va arriba (`SettingsGear`, 030). */
 @Composable
 private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }

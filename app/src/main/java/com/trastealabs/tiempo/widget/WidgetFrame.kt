@@ -139,7 +139,7 @@ fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Co
         skyText = context.getString(skyLabel(sky)),
         max = maxMin?.let { "${it.first}°" }.orEmpty(),
         min = maxMin?.let { "${it.second}°" }.orEmpty(),
-        range = maxMin?.let { context.getString(R.string.max_min, it.first.toString(), it.second.toString()) }.orEmpty(),
+        range = maxMin?.let { context.getString(R.string.max_min, "${it.first}°", "${it.second}°") }.orEmpty(),
         rain = rain,
         rainIcon = if (rain == null) 0 else weatherIcon(if (rain.startsWith("Nieve")) Sky.SNOW else Sky.RAIN, true),
         hours = hours,

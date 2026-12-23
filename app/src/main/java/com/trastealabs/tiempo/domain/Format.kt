@@ -70,6 +70,9 @@ fun whenText(at: Long, now: Long, zone: ZoneId): String {
     }
 }
 
+/** «24°» y, bajo cero, con el signo menos de verdad («−3°», no un guion) (030). */
+fun degreesText(value: Int): String = if (value < 0) "−${-value}°" else "$value°"
+
 /** «40 %»: el único porcentaje de la app (024), con espacio antes del signo, como manda la RAE. */
 fun percentText(value: Int): String = "$value %"
 

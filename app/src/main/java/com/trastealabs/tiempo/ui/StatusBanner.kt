@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.text.style.LineBreak
 import com.trastealabs.tiempo.ui.theme.CristalType
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -29,6 +30,6 @@ fun StatusBanner(text: String, modifier: Modifier = Modifier, @DrawableRes icon:
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (icon != null) Image(painterResource(icon), contentDescription = null, Modifier.size(14.dp))
-        Text(text = text, color = Color.White, style = CristalType.labelMedium)
+        Text(text = text, color = Color.White, style = CristalType.labelMedium.copy(lineBreak = LineBreak.Heading))
     }
 }

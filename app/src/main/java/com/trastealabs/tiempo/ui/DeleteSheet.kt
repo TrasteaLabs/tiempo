@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.domain.degreesText
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -218,7 +219,7 @@ private fun Mini(card: PlaceCardModel, bands: PhotoBands) {
             modifier = Modifier.weight(1f),
         )
         if (card.temp != null) {
-            Text("${card.temp}°", color = Color.White, style = CristalType.displaySmall.merge(Tabular), maxLines = 1)
+            Text(degreesText(card.temp), color = Color.White, style = CristalType.displaySmall.merge(Tabular), maxLines = 1)
         }
     }
 }

@@ -389,7 +389,7 @@ class ScreenHostTest {
         tester.setContent {
             MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone)
         }
-        rule.onNodeWithText("Ajustes").performScrollTo().performClick()
+        rule.onNodeWithTag("settings_gear").performClick()
         tester.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
         rule.onNodeWithTag("settings_screen").assertExists()

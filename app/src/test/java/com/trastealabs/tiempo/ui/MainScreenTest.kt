@@ -150,7 +150,7 @@ class MainScreenTest {
     // ---------- 012 P9 · H12: la cifra que viaja ----------
 
     private val tempNode = SemanticsMatcher("la temperatura de la cabecera") { node ->
-        node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.firstOrNull()?.text?.matches(Regex("-?[0-9]+°")) == true
+        node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.firstOrNull()?.text?.matches(Regex("−?[0-9]+°")) == true
     } and hasAnyAncestor(hasTestTag("main_panel"))
 
     private fun headerTemp(): String = texts(rule.onNode(tempNode, useUnmergedTree = true).fetchSemanticsNode())
@@ -200,12 +200,40 @@ class MainScreenTest {
         assertEquals("12°", headerTemp())
     }
 
-    @Test fun `la cifra de la cabecera usa cifras tabulares (tnum)`() {
-        showTraveling(content(), last = null, intro = null)
+    private fun tempLayout(): androidx.compose.ui.text.TextLayoutResult {
         val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         rule.onNode(tempNode, useUnmergedTree = true).fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        assertEquals("tnum", layouts.single().layoutInput.style.fontFeatureSettings)
+        return layouts.single()
+    }
+
+    @Test fun `la cifra va en proporcional en reposo y en ancho fijo mientras viaja (030)`() {
+        val intro = IntroState()
+        showTraveling(content(), last = 5, intro = intro)
+        rule.runOnIdle { intro.advance(300) }
+        rule.waitForIdle()
+        assertEquals("tnum", tempLayout().layoutInput.style.fontFeatureSettings)
+        // El último paso entra ya como se queda.
+        rule.runOnIdle { intro.advance(TRAVEL_MS) }
+        rule.waitForIdle()
+        assertEquals("12°", headerTemp())
+        assertEquals(null, tempLayout().layoutInput.style.fontFeatureSettings)
+    }
+
+    @Test fun `las cifras quedan en el eje de la pantalla y el grado cuelga fuera (030)`() {
+        val state = mutableStateOf(content())
+        rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
+        for (temp in listOf(8.0, 24.0, 41.0, -12.0)) {
+            rule.runOnIdle { state.value = content().let { it.copy(snapshot = it.snapshot.copy(current = it.snapshot.current.copy(temperatureC = temp))) } }
+            rule.waitForIdle()
+            val node = rule.onNode(tempNode, useUnmergedTree = true).fetchSemanticsNode()
+            val layout = tempLayout()
+            val digits = layout.getHorizontalPosition(layout.layoutInput.text.length - 1, true)
+            val axis = rule.onNodeWithTag("main_scroll").fetchSemanticsNode().size.width / 2f
+            assertEquals("$temp", axis, node.positionInRoot.x + digits / 2, 2f)
+        }
+        // Bajo cero, con el signo menos de verdad.
+        assertEquals("−12°", headerTemp())
     }
 
     // ---------- 019 bloque 4: lector y zona táctil ----------
@@ -233,13 +261,18 @@ class MainScreenTest {
         assertSpokenOnce("12 grados", listOf("12°", "5°", headerTemp()))
     }
 
-    @Test fun `la pildora Ajustes es un boton que dice Ajustes y tiene 48 dp (019)`() {
+    @Test fun `el engranaje es un boton que dice Ajustes, tiene 48 dp y va arriba (019, 030)`() {
         show(content())
-        val pill = rule.onNodeWithText("Ajustes").performScrollTo()
-        val node = pill.fetchSemanticsNode()
+        val gear = rule.onNodeWithTag("settings_gear").assertIsDisplayed()
+        val node = gear.fetchSemanticsNode()
         assertEquals(androidx.compose.ui.semantics.Role.Button, node.config[SemanticsProperties.Role])
-        assertEquals(listOf("Ajustes"), node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text })
-        pill.assertTouchAtLeast48("pastilla Ajustes")
+        assertEquals(listOf("Ajustes"), node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() })
+        gear.assertTouchAtLeast48("engranaje")
+        // El dibujo, a 16 dp del canto: 24 dp dentro de una zona de 48.
+        val screen = rule.onNodeWithTag("main_scroll").fetchSemanticsNode().size.width
+        val end = (screen - node.positionInRoot.x - node.size.width) / rule.density.density
+        assertEquals(4f, end, 0.6f)
+        rule.onNodeWithTag("settings_dot", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun `las filas de dia tienen 48 dp de zona (019)`() {
@@ -418,7 +451,7 @@ class MainScreenTest {
         tester.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, goHere = flow) }
         rule.runOnIdle { taps.trySend(Unit) }
         rule.waitForIdle()
-        rule.onNodeWithText("Ajustes").performScrollTo().performClick()
+        rule.onNodeWithTag("settings_gear").performClick()
         rule.waitForIdle()
         tester.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
@@ -628,7 +661,6 @@ class MainScreenTest {
             top("Próximas 24 horas"),
             top("Próximos 10 días"),
             top("Datos del tiempo de Open-Meteo.com", substring = true),
-            top("Ajustes"),
         )
         assertEquals(order.sorted(), order)
         rule.onNodeWithText("PRÓXIMAS 24 HORAS").assertDoesNotExist()
@@ -789,36 +821,34 @@ class MainScreenTest {
 
     private fun withReliability(base: UiState.Content = content()) = base.copy(reliability = reliability)
 
-    /** El anillo de la píldora del panel: el panel entero es el botón y la píldora ya no une su semántica. */
-    private fun pill(label: String) =
-        rule.onNode(hasContentDescription(label) and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
-
     private val anyReliability = hasContentDescription("fiabilidad", substring = true, ignoreCase = true) or
         hasText("fiabilidad", substring = true, ignoreCase = true)
 
     @Test fun `sin fiabilidad valida no hay anillos ni texto (H6)`() {
         show(content(warnings = listOf(storm)))
         assertEquals(0, rule.onAllNodes(anyReliability).fetchSemanticsNodes().size)
-        rule.onNodeWithTag("reliability_pill").assertDoesNotExist()
+        rule.onNodeWithTag("header_doubt", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithText("modelos", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
-    // 024: el anillo solo parecía cargar; la píldora lleva su nivel escrito (más ancha que el anillo de 32 dp) y TalkBack
-    // lo dice una vez.
-    @Test fun `la pildora de fiabilidad lleva su nivel escrito y se lee una vez`() {
-        show(withReliability())
-        val width = rule.onNodeWithTag("reliability_pill", useUnmergedTree = true).fetchSemanticsNode().size.width
-        val density = rule.density.density
-        assertTrue("$width px", width / density > 40f)  // el anillo solo medía 32
-        assertEquals(1, rule.onAllNodes(hasContentDescription("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
-            .fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodes(hasText("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
-            .fetchSemanticsNodes().size)
+    // 030: la cabecera solo habla de la fiabilidad si es media o baja, en el renglón de ayer.
+    @Test fun `la cabecera calla la fiabilidad alta y dice la media y la baja (030)`() {
+        fun today(wet: Int) = withReliability().let { c ->
+            c.copy(reliability = reliability.copy(days = listOf(relDay("2025-06-10", wet = wet)) + reliability.days.drop(1)))
+        }
+        val state = mutableStateOf(today(0))
+        rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
+        rule.onNodeWithTag("header_doubt", useUnmergedTree = true).assertDoesNotExist()
+        rule.runOnIdle { state.value = today(20) }  // alta
+        rule.onNodeWithTag("header_doubt", useUnmergedTree = true).assertDoesNotExist()
+        rule.runOnIdle { state.value = today(34) }  // media
+        headerNode("Previsión menos segura").assertIsDisplayed()
+        rule.runOnIdle { state.value = today(58) }  // baja
+        headerNode("Previsión poco segura").assertIsDisplayed()
     }
 
-    @Test fun `con fiabilidad sale el anillo en el panel y en cada dia con su texto de TalkBack (H3)`() {
+    @Test fun `con fiabilidad sale el anillo en cada dia con su texto de TalkBack (H3)`() {
         show(withReliability())
-        pill("Fiabilidad muy alta").assertIsDisplayed()
         val days = rule.onAllNodesWithTag("day").fetchSemanticsNodes()
         assertTrue(texts(days[0]), texts(days[0]).contains("Martes, 10 de junio: fiabilidad muy alta"))
         assertTrue(texts(days[1]), texts(days[1]).contains("Miércoles, 11 de junio: fiabilidad media"))
@@ -838,7 +868,7 @@ class MainScreenTest {
         show(withReliability().copy(now = later))
         val first = rule.onAllNodesWithTag("day").fetchSemanticsNodes().first()
         assertTrue(texts(first), texts(first).startsWith("Hoy") && texts(first).contains("Miércoles, 11 de junio: fiabilidad media"))
-        pill("Fiabilidad media").assertIsDisplayed()
+        headerNode("Previsión menos segura").assertIsDisplayed()
     }
 
     // ---------- 002 · P4: fichas y hojas ----------
@@ -1202,7 +1232,7 @@ class MainScreenTest {
     }
 
     private fun openSettings() {
-        rule.onNodeWithText("Ajustes").performScrollTo().performClick()
+        rule.onNodeWithTag("settings_gear").performClick()
         rule.waitForIdle()
     }
 
@@ -1212,7 +1242,7 @@ class MainScreenTest {
         rule.waitForIdle()
     }
 
-    @Test fun `la pildora Ajustes abre Ajustes y Widget y refrescos el consumo de Open-Meteo (H11, 024)`() {
+    @Test fun `el engranaje abre Ajustes y Widget y refrescos el consumo de Open-Meteo (H11, 024)`() {
         show(withUsage())
         openSettings()
         rule.onNodeWithTag("settings_screen").assertIsDisplayed()

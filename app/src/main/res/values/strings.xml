@@ -3,10 +3,12 @@
     <string name="app_name">Tiempo</string>
     <string name="searching_place">Buscando dónde estás…</string>
     <string name="updating">Actualizando…</string>
-    <string name="feels_like">Sensación %1$s°</string>
-    <string name="max_min">Máx %1$s° · Mín %2$s°</string>
+    <string name="feels_like">Sensación %1$s</string>
+    <string name="max_min">Máx %1$s · Mín %2$s</string>
     <!-- 009: la línea de datos de la cabecera sin tarjeta y el Resumen (H11, H12). -->
-    <string name="max_min_feels">Máx %1$s° · Mín %2$s° · Sensación %3$s°</string>
+    <string name="max_min_feels">Máx %1$s · Mín %2$s · Sensación %3$s</string>
+    <string name="header_doubt_medium">Previsión menos segura</string>
+    <string name="header_doubt_low">Previsión poco segura</string>
     <string name="summary_title">Resumen</string>
     <string name="open_warning">Abre el aviso</string>
     <string name="offline_title">Sin conexión</string>
@@ -124,6 +126,9 @@
     <string name="reliability_shown_note">La de la lista de 10 días</string>
     <string name="reliability_row">%1$s: %2$s</string>
     <string name="settings">Ajustes</string>
+    <string name="settings_new_version">Ajustes. Hay una versión nueva: %1$s</string>
+    <string name="settings_new_beta">Ajustes. Hay una beta nueva: %1$s</string>
+    <string name="back_to_top">Volver arriba</string>
     <string name="back">Volver</string>
     <string name="temp_spoken">%1$d grados</string>
     <string name="usage_title">Consumo de Open-Meteo</string>
@@ -196,10 +201,6 @@
     <string name="update_retry">Volver a intentarlo</string>
     <string name="update_beta">Recibir versiones beta</string>
     <string name="update_beta_hint">Las versiones nuevas llegan antes, para probarlas, y pueden traer algún fallo. La estable sale después con el mismo fichero.</string>
-    <string name="update_notice">Hay una versión nueva de Tiempo: %1$s</string>
-    <string name="update_notice_beta">Hay una beta nueva de Tiempo: %1$s</string>
-    <string name="update_notice_open">Ver</string>
-    <string name="update_notice_dismiss">No avisar de esta versión</string>
     <string name="usage_note">Estimación de esta app: cuenta lo que pide este móvil, también en segundo plano</string>
     <!-- 016 · parte del día con IA -->
     <string name="ai_title">IA</string>

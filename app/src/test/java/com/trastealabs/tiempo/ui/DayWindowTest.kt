@@ -178,18 +178,12 @@ class DayWindowTest {
         rule.onNodeWithText("Jueves, 12 de junio").assertIsDisplayed()
     }
 
-    @Test fun `el panel y su pildora abren hoy`() {
+    @Test fun `el panel abre hoy`() {
         show(content(reliability = reliability))
         rule.onNodeWithTag("main_panel").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Martes, 10 de junio").assertIsDisplayed()
         inPage("2025-06-10", hasText("Hoy · Villa Ejemplo")).assertIsDisplayed()
-
-        clickScrim(rule)
-        rule.waitForIdle()
-        rule.onNodeWithTag("reliability_pill", useUnmergedTree = true).performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Martes, 10 de junio").assertIsDisplayed()
     }
 
     @Test fun `el panel lleva Abre el dia de hoy para TalkBack`() {
@@ -737,8 +731,7 @@ class DayWindowTest {
 
     @Test fun `cerrar vuelve a la principal donde estaba`() {
         show(content())
-        rule.onNodeWithTag("main_scroll").performTouchInput { swipeUp() }
-        rule.waitForIdle()
+        // Del todo abajo la fila quedaría bajo la barra plegada (030): se baja lo justo para verla.
         dayRow(3).performScrollTo()
         val before = rule.onAllNodesWithTag("day")[3].fetchSemanticsNode().positionInRoot.y
         dayRow(3).performClick()
