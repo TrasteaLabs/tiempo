@@ -1,6 +1,6 @@
 # 030 · La pantalla principal, con mejor gusto
 
-Aprobado: 2026-12-23 · Uso semanal al empezar: se anota al lanzar
+Aprobado: 2026-12-23 · Uso semanal al empezar: 56 % (límite de 5 h al 48 %)
 
 Segundo de tres encargos seguidos (029, 030, 031). Empieza cuando el 029 está en `main`.
 
@@ -46,7 +46,7 @@ El detalle, con fichero y línea, está en `hallazgos.md`. La línea «Direcció
 Construcción: Opus, esfuerzo **alto**. Una sesión, en la carpeta principal.
 
 1. **Color y barras** · normal · main-06, FON-01, main-01, SIT-01, PLAT-11, PLAT-13, main-08. Va primero porque todo lo demás se mira encima.
-2. **Cabecera y barra plegada** · normal · main-02, main-09, main-10, PLAT-03, luna, estrellas y reflejos.
+2. **Cabecera y barra plegada** · normal · main-02, main-09, main-10, PLAT-03, luna, estrellas y reflejos. Y que tocar el widget deje la principal arriba del todo, pendiente del 029.
 3. **Resumen y avisos** · normal · main-05 y lo barato de AVI-01 (la zona una sola vez, el título a 16 sp y del segundo aviso en adelante en filas de 48 dp).
 4. **Horas y días** · normal · main-03, main-04, main-07, main-14, PLAT-01, PLAT-05.
 5. **Ventana del día** · normal · main-11, main-12, main-13, la parte del día de LET-01 y PLAT-02.
