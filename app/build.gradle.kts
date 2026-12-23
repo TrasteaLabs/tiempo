@@ -1,5 +1,3 @@
-import com.android.build.api.variant.impl.VariantOutputImpl
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -132,7 +130,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
-            (output as? VariantOutputImpl)?.outputFileName?.set(AppVersion.apkName("tiempo", appVersionName, appVersionCode))
+            output.outputFileName.set(AppVersion.apkName("tiempo", appVersionName, appVersionCode))
         }
     }
 }
