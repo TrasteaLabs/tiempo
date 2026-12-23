@@ -586,11 +586,27 @@ class MainViewModel(
         }
     }
 
-    /** Sin permiso (029) se refresca el último sitio, si lo hay; el repositorio ya lo sabe hacer y la pantalla lo dice. */
+    private var hereJob: Job? = null
+
+    /** El refresco en marcha de «donde estoy» empezó con permiso de ubicación. */
+    private var hereAllowed = false
+
+    /** Cuenta los refrescos, para que uno cortado no apague la ruedita del que lo sustituye. */
+    private var hereTurn = 0
+
+    /**
+     * Sin permiso (029) se refresca el último sitio, si lo hay; el repositorio ya lo sabe hacer y la pantalla lo dice. Si el
+     * permiso llega a mitad de ese refresco (el diálogo sale al abrir), se corta y se empieza otro con la posición de ahora.
+     */
     private fun refreshHere(trigger: Trigger) {
-        if (refreshing.value) return
+        if (refreshing.value && (hereAllowed || !permission.value)) return
+        val previous = hereJob.takeIf { refreshing.value }
+        previous?.cancel()
         refreshing.value = true
-        viewModelScope.launch {
+        hereAllowed = permission.value
+        val turn = ++hereTurn
+        hereJob = viewModelScope.launch {
+            previous?.join()
             // El resultado se apunta antes de quitar la ruedita, para no enseñar un instante el estado anterior.
             val result = try {
                 // Sin permiso y sin nada guardado no hay sitio que pedir.
@@ -605,7 +621,7 @@ class MainViewModel(
                 // Disco lleno o similar: la app sigue con lo que tenía.
                 RefreshResult.Offline.also { lastResult.value = it }
             } finally {
-                refreshing.value = false
+                if (turn == hereTurn) refreshing.value = false
             }
             if (result.upToDate) {
                 reliability.refreshIfDue(nowSeconds())

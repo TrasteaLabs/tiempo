@@ -86,8 +86,8 @@ class MainViewModelTest {
         override suspend fun fetch(position: LatLon): WeatherSnapshot { fetches++; throw IOException("sin red") }
     }
 
-    private class FakeLocation(private val at: LatLon? = null) : LocationSource {
-        override suspend fun current(maxAgeMs: Long): LatLon? = at
+    private class FakeLocation(private val at: LatLon? = null, private val allowed: () -> Boolean = { true }) : LocationSource {
+        override suspend fun current(maxAgeMs: Long): LatLon? = at.takeIf { allowed() }
         override suspend fun lastKnown(): LatLon? = null
         override fun hasBackgroundPermission() = false
     }
@@ -336,7 +336,7 @@ class MainViewModelTest {
         )
         val weather = PlaceWeather(clock)
         val rel = CountingReliability()
-        val repository = WeatherRepository(weather, FakeWarnings(), FakeAir(), places, FakeLocation(hereAt), snapshots, nowSeconds = clock, saved = saved)
+        val repository = WeatherRepository(weather, FakeWarnings(), FakeAir(), places, FakeLocation(hereAt, allowed), snapshots, nowSeconds = clock, saved = saved)
         val reliability = ReliabilityRepository(
             rel, ReliabilityStore(dir.resolve("reliability.json"), main), snapshots, scope = backgroundScope, saved = saved,
         )
@@ -424,6 +424,35 @@ class MainViewModelTest {
         w.vm.refresh()
         settle()
         assertEquals(LocationIssue.NOT_FOUND, content(w.vm).locationIssue)
+    }
+
+    @Test fun `dar el permiso a mitad de un refresco sin el empieza otro con la posicion de ahora (029)`() = runTest(main) {
+        val start = at(2026, 11, 3, 12, 0)
+        var allowed = false
+        val now = LatLon(42.0, -3.0)
+        val w = world(start, TestData.snapshot(start, fetchedAt = start - 7200), allowed = { allowed }, hereAt = now)
+        settle()
+        w.weather.gate = kotlinx.coroutines.CompletableDeferred()
+        w.vm.onStart()
+        settle()
+        assertEquals("el último sitio, sin acabar", listOf(here), w.weather.requested)
+        w.weather.gate = null
+        allowed = true
+        w.vm.refresh()
+        assertTrue(content(w.vm).refreshing)
+        settle()
+        assertEquals(listOf(here, now), w.weather.requested)
+        assertEquals(now, content(w.vm).snapshot.place.position)
+        assertNull(content(w.vm).locationIssue)
+        assertFalse(content(w.vm).refreshing)
+
+        // Con permiso desde el principio, un segundo aviso a mitad no corta nada.
+        w.weather.gate = kotlinx.coroutines.CompletableDeferred()
+        w.vm.refresh()
+        settle()
+        w.vm.refresh()
+        settle()
+        assertEquals(listOf(here, now, now), w.weather.requested)
     }
 
     @Test fun `sin permiso y sin nada guardado no se pide nada (029)`() = runTest(main) {

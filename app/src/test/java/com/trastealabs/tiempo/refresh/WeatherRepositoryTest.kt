@@ -90,6 +90,7 @@ class WeatherRepositoryTest {
         var failing: Boolean = false,
         var hanging: Boolean = false,
         var bytes: Long = 0,
+        var byExact: Boolean = false,
     ) : WarningSource {
         val received = mutableListOf<KnownWarnings?>()
         val requested = mutableListOf<LatLon>()
@@ -101,7 +102,7 @@ class WeatherRepositoryTest {
             received += known
             if (hanging) awaitCancellation()
             if (failing) throw IOException("AEMET no responde")
-            return WarningFetch(result, source, news, bytes = bytes)
+            return WarningFetch(result, source, news, bytes = bytes, byExact = byExact)
         }
     }
 
@@ -457,6 +458,18 @@ class WeatherRepositoryTest {
         assertEquals(listOf(LatLon(40.42, -3.70)), weather.requested)
         assertEquals(LatLon(40.42, -3.70), store.read().snapshot!!.place.position)
         assertFalse("40.41" in file.readText())
+    }
+
+    @Test fun `se guarda si los avisos se miraron con la posicion exacta, y se le cuenta a AEMET la proxima vez (029)`() = runTest {
+        val store = store()
+        val aemet = KnownAwareWarnings(source = "tar-1", byExact = true)
+        val repo = WeatherRepository(FakeWeather(now = now), aemet, FakeAir(now), places, FakeLocation(here, null), store, nowSeconds = { now })
+        repo.refresh(Trigger.APP)
+        assertTrue(store.read().snapshot!!.warningsByExact)
+        aemet.failing = true
+        repo.refresh(Trigger.APP)
+        assertEquals(true, aemet.received.last()!!.byExact)
+        assertTrue("sin respuesta de AEMET, lo que había", store.read().snapshot!!.warningsByExact)
     }
 
     @Test fun `sin ubicacion y con datos, deslizar refresca el ultimo sitio y dice por que (029)`() = runTest {

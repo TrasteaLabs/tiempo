@@ -207,7 +207,7 @@ class Updater(
             is DownloadState.Installing -> d.apk
             else -> return
         }
-        if (!apk.isFile) {
+        if (!apk.isOffered()) {
             mutable.update { it.copy(download = DownloadState.Idle) }
             return
         }
@@ -234,8 +234,11 @@ class Updater(
      */
     fun installAborted() {
         val apk = (mutable.value.download as? DownloadState.Installing)?.apk ?: return
-        mutable.update { it.copy(download = if (apk.isFile) DownloadState.Ready(apk) else DownloadState.Idle) }
+        mutable.update { it.copy(download = if (apk.isOffered()) DownloadState.Ready(apk) else DownloadState.Idle) }
     }
+
+    /** El APK bajado sigue ahí y es el de la versión que se enseña: con la ventana de Android abierta pudo salir otra (029). */
+    private fun File.isOffered(): Boolean = isFile && name == mutable.value.available?.apkName
 
     /** Tras un error: vuelve a bajar (si falló la bajada o el fichero) o a instalar (si falló Android). */
     suspend fun retry() {
@@ -249,7 +252,6 @@ class Updater(
         if (mutable.value.download is DownloadState.Ready) install()
     }
 
-    /** Con la versión ya instalada (o sin nada que ofrecer), los APK bajados sobran. */
     /** Borra lo bajado cuando ya no hace falta: nada en curso ni esperando a instalarse. */
     private suspend fun cleanDownloads() {
         if (downloadLock.isLocked || mutable.value.download != DownloadState.Idle) return

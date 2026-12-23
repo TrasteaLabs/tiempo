@@ -59,14 +59,15 @@ class ReportRepository(
      */
     suspend fun refreshIfDue(snapshot: WeatherSnapshot, store: ReportStore, scope: ReportScope, newKey: Boolean = false): Boolean = try {
         val now = nowSeconds()
-        val provider = settings.provider.value
         val facts = factsOf(snapshot, now)
-        if (facts == null || vault.get(provider) == null) {
+        if (facts == null || vault.get(settings.provider.value) == null) {
             false
         } else {
             mutex.withLock {
                 // Dentro del Mutex se vuelve a mirar todo: la llamada que acaba de terminar puede haber guardado ya.
+                // También el proveedor (029): si se cambió mientras se esperaba, el de antes ya no se llama ni se paga.
                 val at = nowSeconds()
+                val provider = settings.provider.value
                 val key = vault.get(provider)
                 if (key == null || !allowed(scope, provider, at) || !(newKey || reportDue(store.read(), facts.basis, at))) {
                     false

@@ -322,7 +322,7 @@ class WeatherRepository(
 
     /** Lo que ya se sabe de los avisos de este sitio; nada si no es de España o es de antes de la 015. */
     private fun WeatherSnapshot.knownWarnings(): KnownWarnings? =
-        warningsSource?.takeIf { place.countryCode == "ES" }?.let { KnownWarnings(it, place.position, warnings) }
+        warningsSource?.takeIf { place.countryCode == "ES" }?.let { KnownWarnings(it, place.position, warnings, warningsByExact) }
 
     /** null = AEMET no respondió; no es un error para el usuario (H16). */
     private suspend fun fetchWarnings(position: LatLon, known: KnownWarnings?, exact: LatLon): WarningFetch? = try {
@@ -355,12 +355,18 @@ class WeatherRepository(
      */
     private fun WeatherSnapshot.withWarnings(fresh: WarningFetch?, previous: WeatherSnapshot?): WeatherSnapshot = when {
         place.countryCode != "ES" -> copy(warnings = emptyList(), warningsFetchedAt = null, warningsSource = null)
-        fresh != null -> copy(warnings = fresh.warnings, warningsFetchedAt = nowSeconds(), warningsSource = fresh.source)
+        fresh != null -> copy(
+            warnings = fresh.warnings,
+            warningsFetchedAt = nowSeconds(),
+            warningsSource = fresh.source,
+            warningsByExact = fresh.byExact,
+        )
         previous != null && previous.place.name == place.name && previous.place.countryCode == place.countryCode ->
             copy(
                 warnings = previous.warnings,
                 warningsFetchedAt = previous.warningsFetchedAt,
                 warningsSource = previous.warningsSource.takeIf { previous.place.position == place.position },
+                warningsByExact = previous.warningsByExact,
             )
         else -> copy(warnings = emptyList(), warningsFetchedAt = null, warningsSource = null)
     }

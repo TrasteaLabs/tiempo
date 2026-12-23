@@ -284,6 +284,20 @@ class ReportRepositoryTest {
         assertEquals(AiProvider.CLAUDE, settings.statusProvider.value)
     }
 
+    @Test fun `si se cambia de proveedor mientras se espera turno, se llama al nuevo (029)`() = runTest {
+        vault.keys[AiProvider.GEMINI] = "clave-gemini-1234"
+        val r = repo()
+        val saved = emptyStore()
+        onCall = { delay(1_000) }
+        val first = launch { r.refreshIfDue(snapshot, store, ReportScope.HERE) }
+        val second = launch { r.refreshIfDue(snapshot, saved, ReportScope.SAVED) }
+        testScheduler.runCurrent()
+        settings.setProvider(AiProvider.GEMINI)
+        first.join()
+        second.join()
+        assertEquals(AiProvider.GEMINI to "clave-gemini-1234", seen.last())
+    }
+
     @Test fun `el fallo de una clave que ya se ha cambiado no se apunta (029)`() = runTest {
         onCall = { vault.keys[AiProvider.CLAUDE] = "clave-buena-5678" }
         reply = { throw AiException(AiFailure.BAD_KEY, "mala") }

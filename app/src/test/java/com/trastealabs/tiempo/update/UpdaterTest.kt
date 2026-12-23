@@ -238,6 +238,20 @@ class UpdaterTest {
         assertTrue(installed.isEmpty())
     }
 
+    @Test fun `con la 500 en la ventana de Android, encontrar la 510 no deja instalar la 500 (029)`() = runTest {
+        next = ReleasesResult.Ok(listOf(release(500)))
+        val u = updater()
+        u.checkIfDue()
+        u.downloadAndInstall()
+        assertEquals(1, installed.size)
+        next = ReleasesResult.Ok(listOf(release(510), release(500)))
+        u.checkNow()
+        assertTrue("lo que está en marcha sigue", u.state.value.download is DownloadState.Installing)
+        u.install()
+        assertEquals(1, installed.size)
+        assertEquals(DownloadState.Idle, u.state.value.download)
+    }
+
     @Test fun `la misma version encontrada otra vez conserva lo bajado`() = runTest {
         next = ReleasesResult.Ok(listOf(release(500)))
         val u = updater()

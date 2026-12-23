@@ -17,6 +17,7 @@ on:
       - "version.properties"
       - "firma.sha256"
       - ".github/workflows/beta.yml"
+      - ".github/workflows/check.yml"
 
 permissions:
   contents: read
