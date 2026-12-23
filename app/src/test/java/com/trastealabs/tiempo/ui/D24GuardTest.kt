@@ -114,7 +114,7 @@ class D24GuardTest {
     }
 
     @Test fun `las seis hojas son ModalBottomSheet opacos de la casa`() {
-        listOf("HourlySheet.kt", "DaysSheet.kt", "WarningSheet.kt", "DeleteSheet.kt", "day/DayWindow.kt").forEach { name ->
+        listOf("HourlySheet.kt", "DaysSheet.kt", "WarningSheet.kt", "DeleteSheet.kt", "day/DayWindow.kt", "AskSheet.kt").forEach { name ->
             val code = File(root, name).readText()
             assertTrue("$name no usa ModalBottomSheet", "ModalBottomSheet(" in code)
             assertTrue("$name no es opaca (CristalColors.SheetSurface)", "containerColor = CristalColors.SheetSurface" in code)
