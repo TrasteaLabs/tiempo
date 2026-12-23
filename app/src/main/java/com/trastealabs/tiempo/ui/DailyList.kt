@@ -1,9 +1,10 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.trastealabs.tiempo.domain.showsRainMm
 import com.trastealabs.tiempo.domain.showsRainProbability
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.trastealabs.tiempo.ui.theme.CristalType
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,12 +34,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.DayPoint
 import com.trastealabs.tiempo.domain.Reliability
@@ -52,12 +49,22 @@ import com.trastealabs.tiempo.domain.longDayLabel
 import com.trastealabs.tiempo.domain.shownDegrees
 import com.trastealabs.tiempo.domain.shownMaxMin
 import com.trastealabs.tiempo.ui.glass.sceneText
-import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.Tabular
 import com.trastealabs.tiempo.ui.theme.WeatherIcon
 import com.trastealabs.tiempo.ui.theme.millimetres
 import com.trastealabs.tiempo.ui.theme.percent
 import com.trastealabs.tiempo.ui.theme.tempColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.trastealabs.tiempo.domain.degreesText
+import com.trastealabs.tiempo.domain.lessSureFrom
+import com.trastealabs.tiempo.domain.mmFigure
+import com.trastealabs.tiempo.domain.sinceDayText
+import com.trastealabs.tiempo.ui.theme.OnCard
+import com.trastealabs.tiempo.ui.theme.skyLabel
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -66,11 +73,13 @@ val NowTemperatureKey = SemanticsPropertyKey<Double>("NowTemperature")
 private var SemanticsPropertyReceiver.nowTemperature by NowTemperatureKey
 
 /**
- * Próximos días (H4): día, icono (06:00–18:00), lluvia en % y mm, mínima, barra de rango y máxima.
- * Las barras comparten la escala de todos los días, así se ve qué día es más frío o más cálido; cada una
- * va del color de su mínima al de su máxima y, en «Hoy», un punto marca [nowC] (H6 del 002).
- * Con [reliability] válida (003), cada día lleva su anillo tras el nombre. Tocar cualquier fila, haya fiabilidad o no,
- * llama a [onDayClick] con su fecha (004, H4: abre la página de ese día).
+ * Próximos días (H4; 030): día con su número, icono (06:00–18:00), lluvia, mínima, barra de rango y máxima, en filas de 48 dp
+ * sin rayas. Las barras comparten la escala de todos los días, así se ve qué día es más frío o más cálido; cada una va del
+ * color de su mínima al de su máxima y, en «Hoy», un punto marca [nowC] (H6 del 002).
+ *
+ * Con [reliability] válida (003), una sola marca donde la previsión deja de ser segura («Desde el lunes, menos seguro»,
+ * [lessSureFrom]) en vez de un anillo por fila; el nivel de cada día lo sigue leyendo TalkBack, y está en «Modelos».
+ * Tocar cualquier fila llama a [onDayClick] con su fecha (004, H4: abre la página de ese día).
  */
 @Composable
 fun DailyList(
@@ -84,99 +93,136 @@ fun DailyList(
     onDayClick: (date: String) -> Unit = {},
 ) {
     if (days.isEmpty()) return
-    val levels = rowLevels(reliability)
+    val levels = remember(reliability) { reliability?.days?.associate { it.date to it.level() }.orEmpty() }
+    val lessSure = remember(days, levels) { lessSureFrom(days.map { it.date }, levels) }
     val skies = remember(hourly, zone) { daySkies(hourly, zone) }
     val low = minOf(days.minOf { it.minC }, nowC ?: Double.MAX_VALUE)
     val high = maxOf(days.maxOf { it.maxC }, nowC ?: -Double.MAX_VALUE, low + 1.0)
-    val weekdays = stringArrayResource(R.array.weekdays_short)
-    val todayLabel = stringResource(R.string.today)
-    Column(modifier) {
-        days.forEachIndexed { i, day ->
-            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
-            val isToday = day.date == today
-            val name = if (isToday) todayLabel else weekdays[LocalDate.parse(day.date).dayOfWeek.value - 1]
-            val columns = if (levels == null) PlainColumns else ReliabilityColumns
-            DayRow(name, day, skies[day.date] ?: Sky.CLOUDY, low, high, if (isToday) nowC else null, columns, levels?.get(day.date), onDayClick)
+    // Las columnas de texto crecen lo que crece de verdad la letra de 14 (al 200 %, menos del doble).
+    val k = with(LocalDensity.current) { (CristalType.bodyMedium.fontSize.toDp() / 14.dp).coerceIn(1f, 2f) }
+    BoxWithConstraints(modifier) {
+        val rainBelow = rainGoesBelow(maxWidth, k)
+        Column {
+            days.forEach { day ->
+                if (day.date == lessSure) LessSureMark(sinceDayText(day.date, today))
+                DayRow(day, day.date == today, skies[day.date] ?: Sky.CLOUDY, low, high, nowC.takeIf { day.date == today }, levels[day.date], k, rainBelow, onDayClick)
+            }
         }
     }
 }
 
+/** «Desde el lunes, menos seguro» y una raya fina hasta el borde, entre dos filas. */
+@Composable
+private fun LessSureMark(since: String) {
+    Row(
+        Modifier.testTag("less_sure").fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(stringResource(R.string.less_sure, since), color = OnCard.Secondary, style = sceneText(CristalType.labelMedium))
+        Box(Modifier.weight(1f).height(1.dp).background(Color.White.copy(alpha = 0.2f)))
+    }
+}
+
+/** Menos que esto y la barra de temperaturas no se lee como barra. */
+private val MinBar = 44.dp
+
+/**
+ * Si la lluvia baja a una segunda línea (PLAT-01): cuando, en una lista de [width] y con la letra a [k], la barra se
+ * quedaría en menos de [MinBar]. Pasa al 130 % en un móvil de 360 dp y al 200 % en casi todos.
+ */
+internal fun rainGoesBelow(width: Dp, k: Float): Boolean =
+    width - 32.dp - 24.dp - 40.dp - (DayColumn + RainColumn + TempColumn * 2) * k < MinBar
+
 @Composable
 private fun DayRow(
-    name: String,
     day: DayPoint,
+    isToday: Boolean,
     sky: Sky,
     low: Double,
     high: Double,
     nowC: Double?,
-    columns: Columns,
     level: ReliabilityLevel?,
+    k: Float,
+    rainBelow: Boolean,
     onDayClick: (date: String) -> Unit,
 ) {
-    val press = remember { MutableInteractionSource() }
-    // Con la letra del sistema más grande, las columnas de texto crecen con ella (hasta el 200 %, 019): a anchura fija,
-    // «Hoy» y las cifras se partían letra a letra.
-    val k = LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    Row(
+    // Hoy, la misma máxima y mínima que la cabecera: nunca por debajo (o encima) de la cifra de ahora.
+    val (max, min) = if (nowC != null) shownMaxMin(day, nowC) else shownDegrees(day.maxC) to shownDegrees(day.minC)
+    val date = remember(day.date) { LocalDate.parse(day.date) }
+    val weekday = stringArrayResource(R.array.weekdays_short)[date.dayOfWeek.value - 1]
+    val today = stringResource(R.string.today)
+    val name = buildAnnotatedString {
+        withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(if (isToday) today else weekday) }
+        if (!isToday) append(" ${date.dayOfMonth}")
+    }
+    // La lluvia, solo si merece la pena mirarla (20 % o más, 0,05 mm). La unidad la dice el título (030).
+    val rain = listOfNotNull(
+        percent(day.precipProbabilityMax).takeIf { day.showsRainProbability() },
+        mmFigure(day.precipSumMm).takeIf { day.showsRainMm() },
+    ).joinToString(" · ")
+    // TalkBack (PLAT-05): la fila entera como una frase, con la lluvia y la fiabilidad, que a la vista van aparte.
+    val spoken = listOfNotNull(
+        stringResource(R.string.day_row_spoken, if (isToday) today else longDayLabel(day.date), stringResource(skyLabel(sky)).lowercase(), max, min),
+        stringResource(R.string.hour_spoken_rain, day.precipProbabilityMax ?: 0).takeIf { day.showsRainProbability() },
+        millimetres(day.precipSumMm).takeIf { day.showsRainMm() },
+        level?.let { reliabilityLabel(it).lowercase() },
+    ).joinToString(", ")
+    Column(
         Modifier
             .fillMaxWidth()
             .testTag("day")
-            .clickable(interactionSource = press, role = Role.Button) { onDayClick(day.date) }
-            .semantics(mergeDescendants = true) {}
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_day)) { onDayClick(day.date) }
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                if (nowC != null) nowTemperature = nowC
+            }
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Text(name, Modifier.width(columns.day * k), color = OnSky.Text, style = sceneText(CristalType.bodyMedium), maxLines = 1, softWrap = false)
-        // Un día sin nivel (pocos escenarios) deja el hueco vacío: las columnas siguen alineadas.
-        if (columns.ring != null) {
-            if (level != null) {
-                val label = stringResource(R.string.reliability_row, longDayLabel(day.date), reliabilityLabel(level).lowercase())
-                ReliabilityIcon(level, size = columns.ring, contentDescription = label)
-            } else {
-                Box(Modifier.size(columns.ring))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(name, Modifier.width(DayColumn * k), color = OnCard.Text, style = sceneText(CristalType.bodyMedium.merge(Tabular)), maxLines = 1, softWrap = false)
+            WeatherIcon(sky, isDay = true, size = 24.dp)
+            if (!rainBelow) {
+                Text(rain, Modifier.width(RainColumn * k), color = OnCard.Secondary, style = sceneText(RainText), maxLines = 1, softWrap = false)
             }
+            Text(
+                degreesText(min),
+                Modifier.width(TempColumn * k),
+                color = OnCard.Secondary,
+                textAlign = TextAlign.End,
+                style = sceneText(CristalType.bodyMedium.merge(Tabular)),
+                maxLines = 1,
+                softWrap = false,
+            )
+            RangeBar(day.minC, day.maxC, low, high, nowC, Modifier.weight(1f))
+            Text(
+                degreesText(max),
+                Modifier.width(TempColumn * k),
+                color = OnCard.Text,
+                textAlign = TextAlign.End,
+                style = sceneText(CristalType.titleSmall.merge(Tabular)),
+                maxLines = 1,
+                softWrap = false,
+            )
         }
-        WeatherIcon(sky, isDay = true, size = 24.dp)
-        // La lluvia, solo si merece la pena mirarla (maqueta: 20 % o más). 024: la misma regla en el día y en el resumen.
-        Column(Modifier.width(46.dp * k)) {
-            if (day.showsRainProbability()) {
-                Text(
-                    percent(day.precipProbabilityMax),
-                    color = OnSky.Text,  // 019: el azul claro no llega a 4,5:1 sobre el cielo de día
-                    style = sceneText(CristalType.labelMedium.merge(Tabular)),
-                )
-            }
-            if (day.showsRainMm()) {
-                Text(millimetres(day.precipSumMm), color = OnSky.Secondary, style = sceneText(CristalType.labelMedium.merge(Tabular)))
-            }
+        if (rainBelow && rain.isNotEmpty()) {
+            Text(rain, Modifier.padding(start = DayColumn * k + 8.dp), color = OnCard.Secondary, style = sceneText(RainText), maxLines = 1)
         }
-        // Hoy, la misma máxima y mínima que la cabecera: nunca por debajo (o encima) de la cifra de ahora.
-        val (max, min) = if (nowC != null) shownMaxMin(day, nowC) else shownDegrees(day.maxC) to shownDegrees(day.minC)
-        Text(
-            "$min°",
-            Modifier.width(columns.temp * k),
-            color = OnSky.Secondary,
-            textAlign = TextAlign.End,
-            style = sceneText(CristalType.bodyMedium.merge(Tabular)),
-        )
-        RangeBar(day.minC, day.maxC, low, high, nowC, Modifier.weight(1f))
-        Text(
-            "$max°",
-            Modifier.width(columns.temp * k),
-            color = OnSky.Text,
-            textAlign = TextAlign.End,
-            style = sceneText(CristalType.titleSmall.merge(Tabular)),
-        )
     }
 }
+
+private val DayColumn = 52.dp
+/** «100 % · 12,5». */
+private val RainColumn = 66.dp
+private val TempColumn = 30.dp
+private val RainText = CristalType.labelMedium.merge(Tabular)
 
 /** Mínima→máxima del día sobre la escala [low]–[high], del color de cada temperatura, y el punto de [nowC]. */
 @Composable
 private fun RangeBar(min: Double, max: Double, low: Double, high: Double, nowC: Double?, modifier: Modifier = Modifier) {
-    val semantics = if (nowC != null) Modifier.semantics { nowTemperature = nowC } else Modifier
-    Canvas(modifier.height(10.dp).then(semantics)) {
+    Canvas(modifier.height(10.dp)) {
         val bar = 6.dp.toPx()
         val top = (size.height - bar) / 2
         val radius = CornerRadius(bar / 2)
@@ -197,17 +243,3 @@ private fun RangeBar(min: Double, max: Double, low: Double, high: Double, nowC: 
         }
     }
 }
-
-/** Anchos de la fila: sin fiabilidad, los del 002; con ella, los del diseño del 003 (con el hueco del anillo). */
-private class Columns(val day: Dp, val ring: Dp?, val temp: Dp)
-
-/**
- * Nivel de cada fecha, o null si la fila va como siempre: sin fiabilidad o sin ningún día con nivel (todos con
- * menos de 20 escenarios), para no dejar la columna del anillo vacía en todas las filas.
- */
-internal fun rowLevels(reliability: Reliability?): Map<String, ReliabilityLevel?>? =
-    reliability?.days?.associate { it.date to it.level() }?.takeIf { levels -> levels.values.any { it != null } }
-
-private val PlainColumns = Columns(day = 40.dp, ring = null, temp = 30.dp)
-private val ReliabilityColumns = Columns(day = 36.dp, ring = 18.dp, temp = 28.dp)
-

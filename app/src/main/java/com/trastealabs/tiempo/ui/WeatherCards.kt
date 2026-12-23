@@ -96,7 +96,7 @@ fun WeatherCards(
     val sun = sunInfo(snapshot, now)
     if (wind != null || humidity != null) {
         // 024: las dos del mismo alto aunque una lleve dos líneas de detalle.
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Rejilla de dos columnas, como la maqueta: si falta una, la otra se queda en su mitad.
             val half = Modifier.weight(1f).fillMaxHeight()
             if (wind != null) {
@@ -131,7 +131,7 @@ private fun Tile(@DrawableRes icon: Int, title: String, value: String, detail: S
     } else {
         Modifier
     }
-    Column(modifier.translucent(TileShape).then(click).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(modifier.translucent(TileShape).then(click).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { TileTitle(icon, title, heading = onClick == null) }
             if (onClick != null) TapHint()
@@ -186,7 +186,7 @@ private fun SunTile(sun: SunInfo, onClick: (() -> Unit)?) {
             .translucent(TileShape)
             .then(skyTileClick(onClick))
             .clearAndSetSemantics { contentDescription = spoken }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -222,7 +222,7 @@ private fun MoonTile(moon: MoonInfo, south: Boolean, onClick: (() -> Unit)?) {
             .translucent(TileShape)
             .then(skyTileClick(onClick))
             .clearAndSetSemantics { contentDescription = spoken }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

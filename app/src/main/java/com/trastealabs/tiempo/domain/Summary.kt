@@ -10,9 +10,11 @@ import kotlin.math.roundToInt
 // 009, H12: el Resumen de la principal. Reglas fijas sobre la previsión guardada (sin IA); todo con `now` y la zona
 // del dato, nunca con el reloj del móvil, para poder probar medianoche, cambio de hora y datos viejos.
 
-enum class SummaryIcon { RAIN, RAIN_STOP, TEMP_UP, TEMP_DOWN, GUST, FOG, FROST, DRY }
+/** [TODAY] es el cielo de ahora mismo: lo pone la pantalla. */
+enum class SummaryIcon { TODAY, RAIN, SNOW, RAIN_STOP, TEMP_UP, TEMP_DOWN, GUST, FOG, FROST }
 
-data class SummaryLine(val icon: SummaryIcon, val text: String)
+/** Una frase; sin [icon], va debajo de la anterior como su segunda línea. */
+data class SummaryLine(val icon: SummaryIcon?, val text: String)
 
 /** Una hora con lluvia (o nieve): desde 0,2 mm. */
 internal const val WET_MM = 0.2
@@ -32,6 +34,15 @@ private const val TEMP_STEP = 3
 private const val HOUR = 3600L
 private const val MAX_LINES = 3
 
+/** 030: desde esta máxima, en grados de pantalla, el calor va el primero. */
+private const val HOT = 35
+
+/** 030: pasada esta hora se habla de la noche, no de lo que queda de hoy. */
+private const val EVENING = 20
+
+/** 030: con esta probabilidad o más, un día sin milímetros tampoco está «sin lluvia». */
+private const val LIKELY = 50
+
 /** «Esta noche» acaba a las 10:00 y, si es de día, empieza a las 18:00. */
 private const val NIGHT_START = 18
 private const val NIGHT_END = 10
@@ -39,54 +50,149 @@ private const val NIGHT_END = 10
 /** Desde las 06:00, la helada que queda es «de esta mañana». */
 private const val MORNING_START = 6
 
+/** 030: la noche que viene acaba a las 06:00 para la lluvia, como en [whenWord]. */
+private const val DAWN = 6
+
 private val HourPoint.wet: Boolean get() = precipMm >= WET_MM
 private val HourPoint.foggy: Boolean get() = weatherCode == 45 || weatherCode == 48
 
 /**
- * Como mucho 3, por orden de importancia: lluvia en 24 h, rachas, helada, niebla, máxima de mañana y lluvia más
- * adelante. Solo cuentan las horas desde la que está en curso. Sin ninguna, «Sin lluvia en los próximos 10 días»; sin
- * horas desde ahora (datos muy viejos), nada.
+ * 030: el Resumen contesta antes de enseñar la tabla. Como mucho 3 frases, y la primera resuelve hoy y lo que viene:
+ * - con lluvia lo que queda de hoy (o esta noche), la lluvia ([rainLine]);
+ * - con 35° o más por delante, el calor («Hasta 43° hacia las 17:00»);
+ * - desde las 20:00, la noche («Noche seca, mínima de 12°»), o la helada si la hay;
+ * - y si no, hasta cuándo no llueve ([dryLine]), nunca «Lluvia el viernes» bajo un cielo despejado.
+ *
+ * Debajo, lo que queda de esas mismas (sin icono, como segunda línea) y lo que además hay que saber, que es rachas, helada,
+ * niebla y un cambio de 3° o más mañana. Ninguna repite el % ni los mm: esos los dan las horas y los días. Solo cuentan las
+ * horas desde la que está en curso; sin ninguna (datos muy viejos), nada.
  */
 fun summaryLines(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): List<SummaryLine> {
     val window = snapshot.hourly.filter { it.time + HOUR > now }.take(24)
     if (window.isEmpty()) return emptyList()
-    val rain = rainLine(window, now, zone)
-    val lines = listOfNotNull(
-        rain,
-        gustLine(window, now, zone),
-        frostLine(window, now, zone),
-        fogLine(window, now, zone),
-        tomorrowMaxLine(snapshot, now, zone),
-        if (rain == null) laterRainLine(snapshot, now, zone) else null,
-    )
-    return lines.take(MAX_LINES).ifEmpty { listOf(quietLine(snapshot, now, zone)) }
+    val evening = local(now, zone).hour >= EVENING
+    val sure = rainLine(window, now, zone)
+    val rain = sure ?: maybeTodayLine(snapshot, now, zone)
+    val frost = frostLine(window, now, zone)
+    val peak = peakToday(snapshot, now, zone)
+    val night = nightMin(window, now, zone)?.takeIf { frost == null && (evening || peak == null) }
+    val dry = if (rain == null) dryLine(snapshot, window, now, zone) else null
+
+    val head: SummaryLine
+    val under: String?
+    when {
+        rain != null -> {
+            head = rain
+            under = when {
+                peak != null && !evening -> "Hoy, hasta ${degreesText(peak.degrees)} hacia las ${peak.clock}"
+                night == null -> null
+                "esta noche" in rain.text -> "Mínima de ${degreesText(night)}"
+                else -> "Esta noche, mínima de ${degreesText(night)}"
+            }
+        }
+        !evening && peak != null && peak.degrees >= HOT -> {
+            head = SummaryLine(SummaryIcon.TODAY, "Hasta ${degreesText(peak.degrees)} hacia las ${peak.clock}")
+            under = dry
+        }
+        evening && frost != null -> {
+            head = frost
+            under = dry
+        }
+        evening && night != null -> {
+            head = SummaryLine(SummaryIcon.TODAY, "Noche seca, mínima de ${degreesText(night)}")
+            under = dry
+        }
+        else -> {
+            head = SummaryLine(SummaryIcon.TODAY, dry!!)
+            under = when {
+                peak != null && !evening -> "Hoy, hasta ${degreesText(peak.degrees)} hacia las ${peak.clock}"
+                night != null -> "Esta noche, mínima de ${degreesText(night)}"
+                else -> null
+            }
+        }
+    }
+    val also = listOfNotNull(gustLine(window, now, zone), frost.takeIf { head != frost }, fogLine(window, now, zone))
+        // Si la de hoy es solo un «puede», la que viene segura también se dice.
+        .ifEmpty { listOfNotNull(if (rain != null && sure == null) laterRainLine(snapshot, now, zone) else null) }
+        .ifEmpty { listOfNotNull(tomorrowLine(snapshot, now, zone)) }
+    val room = MAX_LINES - 1 - also.size
+    return (listOf(head) + listOfNotNull(under?.takeIf { room > 0 }?.let { SummaryLine(null, it) }) + also).take(MAX_LINES)
+}
+
+/** Lo que queda de hoy (de noche, hasta las 06:00) enseña lluvia en las 24 h (20 %, 0,05 mm) sin llegar a mojar: no se dice «sin lluvia». */
+private fun maybeTodayLine(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): SummaryLine? {
+    val evening = local(now, zone).hour >= EVENING
+    val end = local(now, zone).toLocalDate().plusDays(1).atTime(if (evening) DAWN else 0, 0).atZone(zone).toEpochSecond()
+    val some = snapshot.hourly.any {
+        it.time + HOUR > now && it.time < end && ((it.precipProbability ?: 0) >= RAIN_PROB_SHOWN || it.precipMm >= RAIN_MM_SHOWN)
+    }
+    return if (some) SummaryLine(SummaryIcon.RAIN, "Puede caer algo de lluvia ${if (evening) "esta noche" else "hoy"}") else null
 }
 
 /**
- * Sin nada que contar. 024: «Sin lluvia» solo si la lista de 10 días tampoco enseña lluvia (ni 20 % ni 0,05 mm en ningún
- * día, [showsRain]); si alguno la enseña sin llegar a 1 mm, se dice que puede caer algo ese día. Con datos viejos quedan
- * menos de 10 días de previsión: solo se promete lo que se sabe.
+ * Hasta cuándo no llueve, con lo que queda de hoy seco: «Sin lluvia hasta mañana a las 08:00», «hasta el viernes» (el primer
+ * día con 1 mm) o «en los próximos 10 días». Con llovizna o un 50 % antes de ese día, o con cualquier asomo si no lo hay,
+ * «Casi sin lluvia» (024: «sin lluvia» solo si la lista de días no dice otra cosa). «Sin más» si la de hoy ya ha pasado. Con
+ * datos viejos quedan menos de 10 días de previsión: solo se promete lo que se sabe.
  */
-private fun quietLine(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): SummaryLine {
+private fun dryLine(snapshot: WeatherSnapshot, window: List<HourPoint>, now: Long, zone: ZoneId): String {
     val today = local(now, zone).toLocalDate()
     val days = daysFrom(snapshot, now)
-    // Lo que queda de hoy enseña lluvia en las 24 h (20 %, 0,05 mm) aunque no llegue a mojar: ni «sin lluvia» ni «sin más».
-    val laterToday = snapshot.hourly.filter { it.time + HOUR > now && sameDay(it.time, now, zone) }
-    if (laterToday.any { (it.precipProbability ?: 0) >= RAIN_PROB_SHOWN || it.precipMm >= RAIN_MM_SHOWN }) {
-        return SummaryLine(SummaryIcon.RAIN, "Puede caer algo de lluvia hoy")
-    }
-    days.firstOrNull { it.date > today.toString() && it.showsRain() }?.let { day ->
-        return SummaryLine(SummaryIcon.RAIN, "Puede caer algo de lluvia ${dayPhrase(LocalDate.parse(day.date), today)}")
-    }
-    // Hoy enseña lluvia en la lista, pero ya ha pasado (las 24 h que vienen están secas): «sin más lluvia».
     val more = if (days.any { it.date == today.toString() && it.showsRain() }) "más " else ""
-    val text = when {
-        days.size >= 10 -> "Sin ${more}lluvia en los próximos 10 días"
-        days.size >= 2 -> "Sin ${more}lluvia en los próximos ${days.size} días"
-        else -> "Sin ${more}lluvia hasta el final de la previsión"
+    window.firstOrNull { it.wet }?.let { start ->
+        val noun = if (skyOf(start.weatherCode) == Sky.SNOW) "nieve" else "lluvia"
+        return "Sin $more$noun hasta mañana a las ${clockAt(start.time, zone)}"
     }
-    return SummaryLine(SummaryIcon.DRY, text)
+    val later = days.filter { it.date > today.toString() }
+    later.firstOrNull { it.precipSumMm >= DAY_RAIN_MM }?.let { day ->
+        val noun = if (dayIconSky(day.date, snapshot.hourly, zone) == Sky.SNOW) "nieve" else "lluvia"
+        val before = later.takeWhile { it != day }
+        val almost = before.any { it.showsRainMm() || (it.precipProbabilityMax ?: 0) >= LIKELY }
+        val start = if (almost) "Casi sin" else "Sin ${more}".trimEnd()
+        val date = LocalDate.parse(day.date)
+        // Mañana, con su hora si la hay: puede ser a última hora, ya fuera de las 24 h.
+        val at = snapshot.hourly.firstOrNull { it.wet && local(it.time, zone).toLocalDate() == date }
+            ?.takeIf { date == today.plusDays(1) }?.let { " a las ${clockAt(it.time, zone)}" }.orEmpty()
+        return "$start $noun hasta ${dayPhrase(date, today)}$at"
+    }
+    val start = if (later.any { it.showsRain() }) "Casi sin" else "Sin ${more}".trimEnd()
+    return when {
+        days.size >= 2 -> "$start lluvia en los próximos ${minOf(days.size, 10)} días"
+        else -> "$start lluvia hasta el final de la previsión"
+    }
 }
+
+/** El primer día, sin hoy, con 1 mm o más: «Lluvia el jueves». */
+private fun laterRainLine(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): SummaryLine? {
+    val today = local(now, zone).toLocalDate()
+    val day = daysFrom(snapshot, now).firstOrNull { it.date > today.toString() && it.precipSumMm >= DAY_RAIN_MM } ?: return null
+    val snow = dayIconSky(day.date, snapshot.hourly, zone) == Sky.SNOW
+    val text = (if (snow) "Nieve " else "Lluvia ") + dayPhrase(LocalDate.parse(day.date), today)
+    return SummaryLine(if (snow) SummaryIcon.SNOW else SummaryIcon.RAIN, text)
+}
+
+private class Peak(val degrees: Int, val clock: String)
+
+/** Lo más alto que queda de hoy, si está por delante: ni en la hora en curso ni por debajo de lo que ya hay. */
+private fun peakToday(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): Peak? {
+    val hours = snapshot.hourly.filter { it.time + HOUR > now && sameDay(it.time, now, zone) }
+    val top = hours.maxByOrNull { it.temperatureC } ?: return null
+    val degrees = shownDegrees(top.temperatureC)
+    if (top == hours.first() || degrees < shownDegrees(snapshot.current.temperatureC)) return null
+    return Peak(degrees, clockAt(top.time, zone))
+}
+
+/** La mínima de la noche que viene, hasta las 10:00; `null` si la previsión no llega al amanecer. */
+private fun nightMin(window: List<HourPoint>, now: Long, zone: ZoneId): Int? {
+    val tomorrow = local(now, zone).toLocalDate().plusDays(1)
+    if (window.last().time < tomorrow.atTime(DAWN, 0).atZone(zone).toEpochSecond()) return null
+    val end = tomorrow.atTime(NIGHT_END, 0).atZone(zone).toEpochSecond()
+    return window.filter { it.time < end }.minOfOrNull { it.temperatureC }?.let(::shownDegrees)
+}
+
+/** 030: «Desde hoy», «Desde mañana», «Desde el lunes» o, a una semana o más, «Desde el lunes 28». */
+fun sinceDayText(date: String, today: String): String =
+    if (date == today) "Desde hoy" else "Desde " + dayPhrase(LocalDate.parse(date), LocalDate.parse(today))
 
 /** «mañana», «el jueves» o, a una semana o más, «el jueves 12». */
 private fun dayPhrase(date: LocalDate, today: LocalDate): String {
@@ -99,7 +205,7 @@ private fun dayPhrase(date: LocalDate, today: LocalDate): String {
 }
 
 /**
- * 025: la lluvia de la regla 1 dicha corta, para el widget: la misma regla (desde 0,2 mm, en las 24 h desde la hora en
+ * 025: la lluvia de hoy y mañana dicha corta, para el widget: la misma regla (desde 0,2 mm, en las 24 h desde la hora en
  * curso) y las mismas horas que la línea del Resumen, sin la cantidad. «Lluvia a las 16:00», «Lluvia esta noche a las
  * 22:00», «Lluvia mañana a las 08:00», «Lluvia hasta las 13:00», «Lluvia hasta medianoche», «Lluvia hasta mañana a las
  * 01:00», «Lluvia todo el día» (o «Nieve…»). `null` si las 24 h están secas o no quedan horas.
@@ -124,13 +230,12 @@ fun rainSoonText(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): String? {
     return "$noun ${word}a las ${clockAt(start.time, zone)}"
 }
 
-/** Regla 1. Llueve ahora: cuándo para; si no, cuándo empieza. Con la cantidad del episodio desde ahora. */
+/** Llueve ahora: cuándo para; si no, cuándo empieza, solo si es hoy o esta noche (030: la de mañana la dice [dryLine]). */
 private fun rainLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryLine? {
     val current = window.first()
     if (current.wet) {
         val snow = skyOf(current.weatherCode) == Sky.SNOW
         val stop = window.firstOrNull { !it.wet }
-        val episode = window.takeWhile { it.wet }
         val text = when {
             stop == null && window.size < 24 -> (if (snow) "Nieve" else "Lluvia") + " hasta el final de la previsión"
             stop == null -> if (snow) "Nieve todo el día" else "Lluvia todo el día"
@@ -139,16 +244,17 @@ private fun rainLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryL
             // En 24 h, otro día solo puede ser mañana (también de madrugada: «hasta mañana a las 01:00»).
             else -> (if (snow) "Nieve" else "Lluvia") + " hasta mañana a las ${clockAt(stop.time, zone)}"
         }
-        return SummaryLine(if (stop == null) SummaryIcon.RAIN else SummaryIcon.RAIN_STOP, text + amount(episode))
+        return SummaryLine(if (stop != null) SummaryIcon.RAIN_STOP else if (snow) SummaryIcon.SNOW else SummaryIcon.RAIN, text)
     }
     val start = window.firstOrNull { it.wet } ?: return null
-    // La cantidad, dentro de las 24 h de las que habla la frase.
-    val episode = window.dropWhile { it.time < start.time }.takeWhile { it.wet }
-    val verb = if (skyOf(start.weatherCode) == Sky.SNOW) "Empieza a nevar" else "Empieza a llover"
-    return SummaryLine(SummaryIcon.RAIN, "$verb ${whenWord(start.time, now, zone)} a las ${clockAt(start.time, zone)}" + amount(episode))
+    val word = whenWord(start.time, now, zone)
+    if (word != "hoy" && word != "esta noche") return null
+    val snow = skyOf(start.weatherCode) == Sky.SNOW
+    val verb = if (snow) "Empieza a nevar" else "Empieza a llover"
+    return SummaryLine(if (snow) SummaryIcon.SNOW else SummaryIcon.RAIN, "$verb $word a las ${clockAt(start.time, zone)}")
 }
 
-/** Regla 2: la racha mayor desde 50 km/h y su hora (la primera, si se repite). */
+/** La racha mayor desde 50 km/h y su hora (la primera, si se repite). */
 private fun gustLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryLine? {
     val top = window.filter { it.windGustsKmh != null }.maxByOrNull { it.windGustsKmh!! } ?: return null
     val gust = top.windGustsKmh!!
@@ -160,7 +266,7 @@ private fun gustLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryL
 }
 
 /**
- * Regla 3: la mínima de esta noche (hasta las 10:00; de día, desde las 18:00) en 0° o menos, la cifra de pantalla. 024: de
+ * La mínima de esta noche (hasta las 10:00; de día, desde las 18:00) en 0° o menos, la cifra de pantalla. 024: de
  * las 06:00 a las 10:00 ya no es «esta noche» sino «esta mañana».
  */
 private fun frostLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryLine? {
@@ -174,10 +280,10 @@ private fun frostLine(window: List<HourPoint>, now: Long, zone: ZoneId): Summary
     val min = window.filter { it.time + HOUR > from && it.time < to }.minOfOrNull { it.temperatureC } ?: return null
     if (shownDegrees(min) > 0) return null
     val word = if (local.hour in MORNING_START until NIGHT_END) "esta mañana" else "esta noche"
-    return SummaryLine(SummaryIcon.FROST, "Helada $word: ${shownDegrees(min)}°")
+    return SummaryLine(SummaryIcon.FROST, "Helada $word, ${degreesText(shownDegrees(min))}")
 }
 
-/** Regla 4: niebla ahora (hasta cuándo) o más tarde (hacia cuándo). */
+/** Niebla ahora (hasta cuándo) o más tarde (hacia cuándo). */
 private fun fogLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryLine? {
     if (window.first().foggy) {
         val stop = window.firstOrNull { !it.foggy }
@@ -194,26 +300,17 @@ private fun fogLine(window: List<HourPoint>, now: Long, zone: ZoneId): SummaryLi
     return SummaryLine(SummaryIcon.FOG, "Niebla ${whenWord(start.time, now, zone)} hacia las ${clockAt(start.time, zone)}")
 }
 
-/** Regla 5: la máxima de mañana frente a la de hoy, en las cifras que se ven, si cambia 3° o más. */
-private fun tomorrowMaxLine(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): SummaryLine? {
+/** La máxima de mañana frente a la de hoy, si cambia 3° o más; la cifra ya está en la lista (030). */
+private fun tomorrowLine(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): SummaryLine? {
     val date = local(now, zone).toLocalDate()
     val today = snapshot.daily.firstOrNull { it.date == date.toString() } ?: return null
     val tomorrow = snapshot.daily.firstOrNull { it.date == date.plusDays(1).toString() } ?: return null
-    val max = shownDegrees(tomorrow.maxC)
-    val diff = max - shownDegrees(today.maxC)
+    val diff = shownDegrees(tomorrow.maxC) - shownDegrees(today.maxC)
     return when {
-        diff >= TEMP_STEP -> SummaryLine(SummaryIcon.TEMP_UP, "Mañana, máxima de $max°: $diff° más que hoy")
-        diff <= -TEMP_STEP -> SummaryLine(SummaryIcon.TEMP_DOWN, "Mañana, máxima de $max°: ${-diff}° menos que hoy")
+        diff >= TEMP_STEP -> SummaryLine(SummaryIcon.TEMP_UP, "Mañana, $diff° más que hoy")
+        diff <= -TEMP_STEP -> SummaryLine(SummaryIcon.TEMP_DOWN, "Mañana, ${-diff}° menos que hoy")
         else -> null
     }
-}
-
-/** Regla 6: sin lluvia en 24 h, el primer día de los próximos (sin hoy) con 1 mm o más. */
-private fun laterRainLine(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): SummaryLine? {
-    val today = local(now, zone).toLocalDate()
-    val day = daysFrom(snapshot, now).firstOrNull { it.date > today.toString() && it.precipSumMm >= DAY_RAIN_MM } ?: return null
-    val date = LocalDate.parse(day.date)
-    return SummaryLine(SummaryIcon.RAIN, "Lluvia ${dayPhrase(date, today)}")
 }
 
 /**
@@ -230,7 +327,7 @@ fun daySummary(snapshot: WeatherSnapshot, date: String, now: Long, zone: ZoneId)
     val day = snapshot.daily.firstOrNull { it.date == date }
     if (hours.isEmpty()) {
         day ?: return ""
-        return "Máxima de ${shownDegrees(day.maxC)}° y mínima de ${shownDegrees(day.minC)}°"
+        return "Máxima de ${degreesText(shownDegrees(day.maxC))} y mínima de ${degreesText(shownDegrees(day.minC))}"
     }
     // Quedan menos horas que las del día: es hoy y ya ha pasado una parte.
     val rest = hours.size < ofDay.size
@@ -239,9 +336,9 @@ fun daySummary(snapshot: WeatherSnapshot, date: String, now: Long, zone: ZoneId)
         val top = hours.maxBy { it.temperatureC }
         val at = clockAt(top.time, zone)
         return when {
-            rest -> "Sin lluvia el resto del día; hasta ${shownDegrees(top.temperatureC)}° hacia las $at"
-            day != null && day.showsRain() -> "Poca lluvia o ninguna; máxima de ${shownDegrees(top.temperatureC)}° hacia las $at"
-            else -> "Sin lluvia; máxima de ${shownDegrees(top.temperatureC)}° hacia las $at"
+            rest -> "Sin lluvia el resto del día; hasta ${degreesText(shownDegrees(top.temperatureC))} hacia las $at"
+            day != null && day.showsRain() -> "Poca lluvia o ninguna; máxima de ${degreesText(shownDegrees(top.temperatureC))} hacia las $at"
+            else -> "Sin lluvia; máxima de ${degreesText(shownDegrees(top.temperatureC))} hacia las $at"
         }
     }
     val noun = if (wet.count { skyOf(it.weatherCode) == Sky.SNOW } * 2 > wet.size) "Nieve" else "Lluvia"
@@ -275,11 +372,6 @@ fun savedWarningsLabel(fetchedAt: Long, now: Long, zone: ZoneId): String {
         null -> "Avisos guardados · datos de las $time"
         else -> "Avisos guardados · datos $day, $time"
     }
-}
-
-private fun amount(hours: List<HourPoint>): String {
-    val mm = hours.sumOf { it.precipMm }
-    return if (mm >= AMOUNT_MM) " · ${mm.roundToInt()} mm" else ""
 }
 
 /** «hoy», «esta noche» (de 21:00 a 05:59 de la noche que viene o la que está en curso), «mañana» o el día. */

@@ -121,3 +121,18 @@ fun windScaleKmh(rows: List<SheetRow>): Int {
     val top = rows.filterIsInstance<SheetRow.Wind>().mapNotNull { it.gustKmh ?: it.windKmh }.maxOrNull() ?: 0
     return maxOf(10, (top + 9) / 10 * 10)
 }
+
+/** Una fila de viento como la lee TalkBack (030): «De 14 a 17, viento del noroeste de 14 km/h, rachas de 28». */
+fun windRowSpoken(row: SheetRow.Wind): String {
+    val hours = Regex("""(\d\d)–(\d\d)""").matchEntire(row.label)
+    val whenText = hours?.destructured?.let { (from, to) -> "De ${from.toInt()} a ${to.toInt()}" } ?: row.label
+    val kmh = row.windKmh ?: return "$whenText, sin datos de viento"
+    val from = row.fromDeg?.takeIf { kmh > 0 }?.let { " " + fromCompass(it).lowercase() }.orEmpty()
+    return "$whenText, viento$from de $kmh km/h" + (row.gustKmh?.let { ", rachas de $it" } ?: "")
+}
+
+/** Una fila de humedad como la lee TalkBack (030): «Por la tarde, humedad del 45 al 78 %, rocío de 11 grados». */
+fun humidityRowSpoken(row: SheetRow.Humidity): String {
+    val range = if (row.minPct == row.maxPct) "del ${row.maxPct} %" else "del ${row.minPct} al ${row.maxPct} %"
+    return "${row.label}, humedad $range" + (row.dewC?.let { ", rocío de ${shownDegrees(it)} grados" } ?: "")
+}

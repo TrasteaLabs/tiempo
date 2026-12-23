@@ -37,13 +37,17 @@ fun levelName(level: WarningLevel): String = when (level) {
 /** "Aviso naranja · tormentas" */
 fun warningTitle(w: Warning): String = "Aviso ${levelName(w.level)} · ${keepUnitsTogether(w.phenomenon)}"
 
-/** "hoy 16:00–22:00", "mañana 06:00–12:00", "hoy 22:00–mañana 08:00" */
+/** "Naranja, tormentas": del segundo aviso en adelante, ya bajo la franja del primero (030). */
+fun warningShortTitle(w: Warning): String =
+    "${levelName(w.level).replaceFirstChar { it.uppercase() }}, ${keepUnitsTogether(w.phenomenon)}"
+
+/** "hoy 16:00–22:00", "mañana 06:00–12:00", "hoy 22:00 a mañana 08:00" */
 fun warningWhenText(w: Warning, now: Long, zone: ZoneId): String {
     val today = local(now, zone).toLocalDate()
     val start = local(w.onset, zone)
     val end = local(w.expires, zone)
-    val endText = if (end.toLocalDate() == start.toLocalDate()) hhmm(end) else "${relativeDay(end.toLocalDate(), today)} ${hhmm(end)}"
-    return "${relativeDay(start.toLocalDate(), today)} ${hhmm(start)}–$endText"
+    val endText = if (end.toLocalDate() == start.toLocalDate()) "–${hhmm(end)}" else " a ${relativeDay(end.toLocalDate(), today)} ${hhmm(end)}"
+    return "${relativeDay(start.toLocalDate(), today)} ${hhmm(start)}$endText"
 }
 
 /** "martes 10 jun, de 16:00 a 22:00" o "del martes 10 jun a las 22:00 al miércoles 11 jun a las 08:00" */

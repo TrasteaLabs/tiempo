@@ -781,7 +781,7 @@ class DayWindowTest {
 
     @Test fun `024 hoy la fila de la lista dice la misma maxima que la cabecera`() {
         show(warmNow())
-        assertTrue(texts(dayRow(0).fetchSemanticsNode()), texts(dayRow(0).fetchSemanticsNode()).contains("25°"))
+        assertTrue(texts(dayRow(0).fetchSemanticsNode()), texts(dayRow(0).fetchSemanticsNode()).contains("máxima de 25 grados"))
         rule.onNode(hasText("Máx 25°", substring = true)).assertExists()
     }
 }

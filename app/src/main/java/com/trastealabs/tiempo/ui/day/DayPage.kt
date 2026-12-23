@@ -92,6 +92,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.Role
 import com.trastealabs.tiempo.ui.ReliabilityIcon
+import com.trastealabs.tiempo.ui.RainNote
 import com.trastealabs.tiempo.ui.SectionTitle
 import com.trastealabs.tiempo.ui.WindArrow
 import com.trastealabs.tiempo.ui.glass.sceneText
@@ -195,8 +196,8 @@ fun DayPage(
             .testTag("day_page_${day.date}")
             .fillMaxSize()
             .verticalScroll(scroll)
-            .padding(start = 8.dp, end = 8.dp, bottom = 18.dp + bottomInset),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = 18.dp + bottomInset),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (stage < 1) return@Column
         DayBand(photo, photos) {
@@ -220,17 +221,21 @@ fun DayPage(
                     summary,
                     color = Color.White,
                     style = sceneText(CristalType.bodyMedium),
-                    modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
                 )
             }
         }
-        DayCard(stringResource(R.string.hour_by_hour), Modifier.testTag("day_hours")) {
+        DayCard(
+            stringResource(R.string.hour_by_hour),
+            Modifier.testTag("day_hours"),
+            trailing = { RainNote(hours, stringResource(R.string.hours_dry_day)) },
+        ) {
             // «Ahora» y las horas pasadas solo en hoy, y siguen a `now` (también pasada la medianoche).
             val nowColumn = if (isToday) nowIndex(hours, now) else null
             val dst = dstShift(hours, zone)
             // La gráfica en su propia capa: deslizar entre días no la vuelve a grabar (plan, Z1-01).
             Box(Modifier.graphicsLayer()) {
-                HourlyChart(withCurrentAt(hours, nowColumn, snapshot), zone, nowIndex = nowColumn, dst = dst, dryText = stringResource(R.string.hours_dry_day))
+                HourlyChart(withCurrentAt(hours, nowColumn, snapshot), zone, nowIndex = nowColumn, dst = dst)
             }
             if (dst != null) {
                 // 024: según el día: otro día «de madrugada»; hoy, «esta madrugada» antes del cambio y en pasado después.
@@ -244,7 +249,7 @@ fun DayPage(
                     text = if (dst.backward) stringResource(text, dst.before) else stringResource(text, dst.before, dst.after),
                     color = OnSheet.Secondary,
                     style = sceneText(CristalType.bodySmall),
-                    modifier = Modifier.testTag("day_dst_note").padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.testTag("day_dst_note").padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 )
             }
         }
@@ -290,7 +295,7 @@ private fun DayBand(photo: SkyPhoto, photos: PhotoCache, content: @Composable Co
             .testTag("day_band")
             .fillMaxWidth()
             .height(BandHeight)
-            .clip(RoundedCornerShape(24.dp)),
+            .clip(RoundedCornerShape(28.dp)),
     ) {
         Box(
             Modifier
@@ -312,7 +317,7 @@ private fun DayBand(photo: SkyPhoto, photos: PhotoCache, content: @Composable Co
                 },
         )
         Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
             content = content,
         )
     }
@@ -399,7 +404,7 @@ private fun DayCard(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(28.dp)
     Column(
         modifier
             .fillMaxWidth()
@@ -409,7 +414,7 @@ private fun DayCard(
             .padding(top = 12.dp, bottom = 10.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp).padding(bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {

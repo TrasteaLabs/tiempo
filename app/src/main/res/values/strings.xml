@@ -31,6 +31,12 @@
     <string name="now">Ahora</string>
     <!-- 019: la fila de lluvia de las horas cuando ninguna llega al 20 % -->
     <string name="hours_dry_24h">Sin lluvia en las próximas 24 h</string>
+    <!-- 030: lo de la lluvia, una vez y en la fila del título, antes de la ›. -->
+    <string name="rain_note_dry">sin lluvia</string>
+    <string name="rain_note_mm">lluvia en mm</string>
+    <string name="less_sure">%1$s, menos seguro</string>
+    <string name="day_row_spoken">%1$s: %2$s, máxima de %3$d grados y mínima de %4$d</string>
+    <string name="open_day">Ver el día</string>
     <string name="hours_dry_day">Sin lluvia en todo el día</string>
     <!-- 019: TalkBack de una columna de horas: «14:00, 21 grados, nubes, 40 % de lluvia» -->
     <string name="hour_spoken_time">%1$02d:00</string>

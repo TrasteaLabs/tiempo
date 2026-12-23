@@ -98,6 +98,9 @@ import com.trastealabs.tiempo.domain.activeWarnings
 import com.trastealabs.tiempo.domain.savedWarningsLabel
 import com.trastealabs.tiempo.domain.reportLabel
 import com.trastealabs.tiempo.domain.summaryLines
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.trastealabs.tiempo.ui.theme.OnCard
+import com.trastealabs.tiempo.domain.showsRainMm
 import com.trastealabs.tiempo.ui.scene.PHOTO_LOOKS
 import com.trastealabs.tiempo.domain.airDays
 import com.trastealabs.tiempo.domain.pollenDays
@@ -667,7 +670,7 @@ private fun ContentScreen(
                     top = statusBar,
                     bottom = 24.dp + insets.calculateBottomPadding(),
                 ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // La entrada (H15): 0 la cabecera (solo aparece), 1 el Resumen, 2 las 24 horas, 3 los 10 días y, con índice 4,
             // las fichas y el pie (009: el orden de la pantalla D, H11).
@@ -718,6 +721,7 @@ private fun ContentScreen(
                     now = state.now,
                     zone = zone,
                     onWarningClick = { onWarning(it.id) },
+                    todayIcon = weatherIcon(skyOf(snapshot.current.weatherCode), snapshot.current.isDay),
                     modifier = Modifier.padding(top = 12.dp),
                     savedLabel = if (state.offline) savedWarningsLabel(snapshot.warningsFetchedAt ?: snapshot.fetchedAt, state.now, zone) else null,
                     ask = state.ask,
@@ -729,12 +733,23 @@ private fun ContentScreen(
             }
             // 024: la tarjeta entera abre hoy y cada hora, su día (las 03:00 de la madrugada son mañana).
             val openToday = { (todayDate ?: daysFrom(snapshot, state.now).firstOrNull()?.date)?.let(onOpenDay); Unit }
-            GlassCard(stringResource(R.string.next_24_hours), Modifier.testTag("next24_card"), onClick = openToday) {
+            GlassCard(
+                stringResource(R.string.next_24_hours),
+                Modifier.testTag("next24_card"),
+                onClick = openToday,
+                note = { RainNote(next24, stringResource(R.string.hours_dry_24h)) },
+            ) {
                 HourlyChart(withCurrentAt(next24, 0, snapshot), zone, onHourClick = { onOpenDay(dateOfHour(it.time, zone)) })
             }
             // 024: el título dice los días que hay (con datos viejos quedan menos de 10).
             val days = daysFrom(snapshot, state.now)
-            GlassCard(pluralStringResource(R.plurals.next_days, days.size, days.size)) {
+            GlassCard(
+                pluralStringResource(R.plurals.next_days, days.size, days.size),
+                // Los días también llevan sola la cifra; la frase de cada fila sí dice la unidad.
+                note = if (days.none { it.showsRainMm() }) null else {
+                    { Text(stringResource(R.string.rain_note_mm), Modifier.clearAndSetSemantics { }, color = OnCard.Secondary, style = sceneText(CristalType.labelMedium)) }
+                },
+            ) {
                 DailyList(
                     days = days,
                     hourly = snapshot.hourly,
@@ -745,7 +760,7 @@ private fun ContentScreen(
                     onDayClick = onOpenDay,
                 )
             }
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             WeatherCards(
                 snapshot,
                 state.now,
@@ -872,7 +887,14 @@ private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
  * [onClick] (024) la tarjeta entera se toca, lleva la › junto al título y TalkBack dice que abre el día de hoy.
  */
 @Composable
-private fun GlassCard(title: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun GlassCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    /** 030: a la derecha del título, antes de la ›, lo que vale para toda la tarjeta («lluvia en mm»). */
+    note: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     val shape = RoundedCornerShape(28.dp)
     val latest by rememberUpdatedState(onClick)
     // Un toque en cualquier sitio de la tarjeta que no sea una hora abre hoy; sin `clickable` en la tarjeta, que juntaría
@@ -891,11 +913,14 @@ private fun GlassCard(title: String, modifier: Modifier = Modifier, onClick: (()
             .padding(top = 12.dp, bottom = 10.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp).then(titleClick).padding(start = 8.dp, end = 8.dp).padding(top = 2.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(titleClick).padding(horizontal = 8.dp).padding(top = 2.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(text = title, color = Color.White, style = sceneText(SectionTitle), modifier = Modifier.weight(1f).semantics { heading() })
-            if (onClick != null) TapHint()
+            note?.invoke()
+            // El dibujo de la › deja 6 dp vacíos a la derecha: así cae a 16 del canto.
+            if (onClick != null) TapHint(Modifier.offset(x = 5.dp))
         }
         content()
     }

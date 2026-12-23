@@ -51,12 +51,29 @@ fun WeatherIcon(sky: Sky, isDay: Boolean, modifier: Modifier = Modifier, size: D
 /** Icono de cada frase del Resumen (009, H12): los de siempre, sin dibujos nuevos. */
 @DrawableRes
 fun summaryIcon(icon: SummaryIcon): Int = when (icon) {
+    // Lo pone la tarjeta, con el cielo de ahora; solo por si acaso.
+    SummaryIcon.TODAY -> R.drawable.ic_wx_partly_cloudy_day
     SummaryIcon.RAIN -> R.drawable.ic_wx_rain
+    SummaryIcon.SNOW -> R.drawable.ic_wx_snow
     SummaryIcon.RAIN_STOP -> R.drawable.ic_wx_partly_cloudy_day
     SummaryIcon.TEMP_UP -> R.drawable.ic_wx_trend_up
     SummaryIcon.TEMP_DOWN -> R.drawable.ic_wx_trend_down
     SummaryIcon.GUST -> R.drawable.ic_wx_wind
     SummaryIcon.FOG -> R.drawable.ic_wx_fog
     SummaryIcon.FROST -> R.drawable.ic_wx_thermometer
-    SummaryIcon.DRY -> R.drawable.ic_wx_clear_day
+}
+
+/** El icono del fenómeno de un aviso de AEMET, por su nombre; los que no tienen uno, el de aviso (030). */
+@DrawableRes
+fun warningIcon(phenomenon: String): Int {
+    val name = phenomenon.lowercase()
+    return when {
+        "tormenta" in name -> R.drawable.ic_wx_storm
+        "niev" in name || "nev" in name || "alud" in name -> R.drawable.ic_wx_snow
+        "lluvia" in name -> R.drawable.ic_wx_rain
+        "viento" in name || "galerna" in name || "costero" in name -> R.drawable.ic_wx_wind
+        "temperatura" in name || "calor" in name -> R.drawable.ic_wx_thermometer
+        "niebla" in name -> R.drawable.ic_wx_fog
+        else -> R.drawable.ic_wx_warning
+    }
 }

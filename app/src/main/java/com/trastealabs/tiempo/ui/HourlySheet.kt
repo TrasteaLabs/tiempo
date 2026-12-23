@@ -43,7 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -56,7 +57,10 @@ import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.HourPoint
 import com.trastealabs.tiempo.domain.SheetRow
 import com.trastealabs.tiempo.domain.shownDegrees
+import com.trastealabs.tiempo.domain.degreesText
+import com.trastealabs.tiempo.domain.humidityRowSpoken
 import com.trastealabs.tiempo.domain.humidityRows
+import com.trastealabs.tiempo.domain.windRowSpoken
 import com.trastealabs.tiempo.domain.humidityRowsOfDay
 import com.trastealabs.tiempo.domain.longDayLabel
 import com.trastealabs.tiempo.domain.windRows
@@ -196,8 +200,9 @@ private fun DayBreakRow(label: String) {
 }
 
 @Composable
-private fun SheetRowLayout(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Column(Modifier.testTag("sheet_row").semantics(mergeDescendants = true) {}.fillMaxWidth()) {
+private fun SheetRowLayout(spoken: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    // TalkBack (PLAT-05): la frase entera, y no «14, 14 · 28» sin decir qué es cada cifra.
+    Column(Modifier.testTag("sheet_row").clearAndSetSemantics { contentDescription = spoken }.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 8.dp),
@@ -213,7 +218,7 @@ private fun SheetRowLayout(content: @Composable androidx.compose.foundation.layo
 private fun WindRow(row: SheetRow.Wind, scale: Int) {
     val kmh = row.windKmh
     val gust = row.gustKmh
-    SheetRowLayout {
+    SheetRowLayout(windRowSpoken(row)) {
         Text(row.label, style = RowText, modifier = Modifier.width(HourColumn))
         Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) {
             val from = row.fromDeg
@@ -246,7 +251,7 @@ private val HumidityText = 70.dp
 /** parte del día · barra de la mínima a la máxima (sobre 0–100 %) · «45–**78** %» · rocío «11°» apagado. */
 @Composable
 private fun HumidityRow(row: SheetRow.Humidity) {
-    SheetRowLayout {
+    SheetRowLayout(humidityRowSpoken(row)) {
         Text(row.label, style = RowText, modifier = Modifier.width(PartColumn))
         Canvas(Modifier.weight(1f).height(8.dp)) {
             val radius = CornerRadius(size.height / 2)
@@ -270,7 +275,7 @@ private fun HumidityRow(row: SheetRow.Humidity) {
         }
         Text(text, style = RowText, textAlign = TextAlign.End, modifier = Modifier.width(HumidityText))
         Text(
-            row.dewC?.let { "${shownDegrees(it)}°" } ?: "–",
+            row.dewC?.let { degreesText(shownDegrees(it)) } ?: "–",
             style = RowText.copy(color = Muted),
             textAlign = TextAlign.End,
             modifier = Modifier.width(48.dp),

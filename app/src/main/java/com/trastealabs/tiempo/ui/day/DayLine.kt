@@ -53,7 +53,7 @@ private val TickLabel = CristalType.labelMedium.copy(color = OnSheet.Tertiary)
  */
 @Composable
 fun DayLine(sun: DaySun?, moon: DayMoon?, nowFraction: Float?, south: Boolean = LocalMoonSouth.current) {
-    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 2.dp)) {
         Timeline(sun, moon, nowFraction)
         if (sun != null) {
             LineRow(Modifier.testTag("day_sun_row"), R.drawable.ic_wx_clear_day, SunBand, sun.range, sun.daylight)

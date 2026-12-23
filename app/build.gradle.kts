@@ -102,6 +102,8 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            // Con los 512 MB de fábrica, los tests que pintan de verdad agotaban la memoria a media pasada (030).
+            all { it.maxHeapSize = "1g" }
             // 008 (H12): Robolectric en varios procesos.
             all {
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
