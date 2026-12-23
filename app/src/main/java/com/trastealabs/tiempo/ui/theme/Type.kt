@@ -15,8 +15,8 @@ import kotlin.math.roundToInt
  * de la ventana del día.
  *
  * Niveles de texto (019, Cristal 1.4): medidos con `tools/medir_niveles.py` sobre el punto más claro de las 14 fotos con
- * su velo, y vigilados por `TextLevelsTest`. Aquí no hay sitio para bajar: la cabecera pide 0,97 y las tarjetas 0,98, así
- * que los tres son blanco pleno y la jerarquía sale del tamaño y del peso de la letra, no del gris. Ningún texto lleva un
+ * su velo, y vigilados por `TextLevelsTest`. Aquí no hay sitio para bajar: la cabecera pide 0,97, así que los tres son
+ * blanco pleno y la jerarquía sale del tamaño y del peso de la letra, no del gris. Ningún texto lleva un
  * alfa escrito a mano fuera de este fichero (`TextLevelsTest`).
  */
 object OnSky {
@@ -36,6 +36,16 @@ object OnSky {
     val CardBorder = Color.White.copy(alpha = 0.18f)
     val Temperature = Color(0xFFFFD27A)
     val Rain = Color(0xFFA8D4FF)
+}
+
+/**
+ * Texto dentro de las tarjetas de la principal (030). Con el velo de color de cada foto (`SkyInk`) cabe un segundo nivel:
+ * el 80 % llega a 4,5:1 en el punto más claro de las 14. Solo para lo que acompaña a una cifra: horas, mínimas, mm, % y
+ * detalles de las fichas. Las frases y los títulos, siempre en [Text]. Fuera de las tarjetas no vale: la cabecera es [OnSky].
+ */
+object OnCard {
+    val Text = Color.White
+    val Secondary = Color.White.copy(alpha = 0.80f)
 }
 
 /**

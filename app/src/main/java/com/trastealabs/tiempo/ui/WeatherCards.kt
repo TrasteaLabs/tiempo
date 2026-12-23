@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.ui.theme.OnCard
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.CristalType
@@ -99,10 +100,10 @@ fun WeatherCards(
             // Rejilla de dos columnas, como la maqueta: si falta una, la otra se queda en su mitad.
             val half = Modifier.weight(1f).fillMaxHeight()
             if (wind != null) {
-                Tile(R.drawable.ic_wx_wind, stringResource(R.string.card_wind), wind.speed, wind.detail, half.testTag("wind_card"), onWindClick, seed = 3)
+                Tile(R.drawable.ic_wx_wind, stringResource(R.string.card_wind), wind.speed, wind.detail, half.testTag("wind_card"), onWindClick)
             }
             if (humidity != null) {
-                Tile(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity), humidity.value, humidity.detail, half.testTag("humidity_card"), onHumidityClick, seed = 4)
+                Tile(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity), humidity.value, humidity.detail, half.testTag("humidity_card"), onHumidityClick)
             }
             if (wind == null || humidity == null) Spacer(half)
         }
@@ -117,13 +118,12 @@ fun WeatherCards(
     // del aire varias veces: solo cuando cambia el snapshot o `now`.
     val air = remember(snapshot, now) { airNow(snapshot, now) }
     val pollen = remember(snapshot, now) { pollenToday(snapshot, now) }
-    // Con lluvia, el agua encima de cada ficha (P2, H8b); fuera de la principal, nada.
-    if (air != null) AirTile(air, onAirClick, Modifier.rainOnGlass(6, TileShape))
-    if (pollen != null) PollenTile(pollen, onPollenClick, Modifier.rainOnGlass(7, TileShape))
+    if (air != null) AirTile(air, onAirClick)
+    if (pollen != null) PollenTile(pollen, onPollenClick)
 }
 
 @Composable
-private fun Tile(@DrawableRes icon: Int, title: String, value: String, detail: String?, modifier: Modifier, onClick: (() -> Unit)?, seed: Int) {
+private fun Tile(@DrawableRes icon: Int, title: String, value: String, detail: String?, modifier: Modifier, onClick: (() -> Unit)?) {
     // La ficha entera es el botón: TalkBack la lee junta y añade «Abre las próximas 24 horas».
     val press = remember { MutableInteractionSource() }
     val click = if (onClick != null) {
@@ -131,7 +131,7 @@ private fun Tile(@DrawableRes icon: Int, title: String, value: String, detail: S
     } else {
         Modifier
     }
-    Column(modifier.translucent(TileShape).rainOnGlass(seed, TileShape).then(click).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(modifier.translucent(TileShape).then(click).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { TileTitle(icon, title, heading = onClick == null) }
             if (onClick != null) TapHint()
@@ -140,7 +140,7 @@ private fun Tile(@DrawableRes icon: Int, title: String, value: String, detail: S
         if (detail != null) {
             Text(
                 text = detail,
-                color = OnSky.Secondary,
+                color = OnCard.Secondary,
                 style = sceneText(TileDetail),
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -184,7 +184,6 @@ private fun SunTile(sun: SunInfo, onClick: (() -> Unit)?) {
             .fillMaxWidth()
             .testTag("sun_card")
             .translucent(TileShape)
-            .rainOnGlass(5, TileShape)
             .then(skyTileClick(onClick))
             .clearAndSetSemantics { contentDescription = spoken }
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -202,7 +201,7 @@ private fun SunTile(sun: SunInfo, onClick: (() -> Unit)?) {
             )
             Text(
                 text = sun.daylight,
-                color = OnSky.Secondary,
+                color = OnCard.Secondary,
                 style = sceneText(TileDetail),
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -221,7 +220,6 @@ private fun MoonTile(moon: MoonInfo, south: Boolean, onClick: (() -> Unit)?) {
             .fillMaxWidth()
             .testTag("moon_card")
             .translucent(TileShape)
-            .rainOnGlass(5, TileShape)
             .then(skyTileClick(onClick))
             .clearAndSetSemantics { contentDescription = spoken }
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -247,7 +245,7 @@ private fun MoonTile(moon: MoonInfo, south: Boolean, onClick: (() -> Unit)?) {
             if (moon.events.isNotEmpty()) {
                 Text(
                     text = moon.events,
-                    color = OnSky.Secondary,
+                    color = OnCard.Secondary,
                     style = sceneText(TileDetail),
                     modifier = Modifier.padding(top = 2.dp),
                 )

@@ -14,16 +14,23 @@ Uso (desde la raíz del repo; necesita Pillow y numpy):
 """
 
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_skies as bs  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES_DIR = os.path.join(ROOT, "app", "src", "main", "res", "drawable-nodpi")
 KT_FILE = os.path.join(ROOT, "app", "src", "main", "java", "com", "trastealabs", "tiempo", "ui", "scene", "ScreenLooks.kt")
 
 SW, SH = 270, 600
-INK = np.array([10.0, 16.0, 40.0])
+INK = np.array([10.0, 16.0, 40.0])  # la de las postales; la escena lleva la de su foto (030, `scene_ink`)
+SCENE_TOP = 0.62      # 030: solo el cielo de la foto, lo de abajo es arena y ensuciaba (`SCENE_TOP` de SecondaryBackdrop.kt)
+SCENE_BLUR = 18
+SCENE_SATURATION = 1.35
 TARGET = 4.6          # la maqueta pide 4,6:1 para dar 4,5 con margen
 TEXT_ALPHA = 0.80     # texto sobre la escena
 GLASS_TEXT_ALPHA = 0.75
@@ -82,10 +89,18 @@ def ratio_at(c, a):
 
 
 def blurred_pixels(path):
-    """La foto a 330 × 660, desenfocada 9 px y recortada a 270 × 600 (`drawImage(im, -30, -30, SW + 60, SH + 60)`)."""
-    im = Image.open(path).convert("RGB").resize((SW + 60, SH + 60), Image.BOX)
-    im = im.filter(ImageFilter.GaussianBlur(9)).crop((30, 30, 30 + SW, 30 + SH))
-    return np.asarray(im, dtype=np.float64).reshape(-1, 3)
+    """El [SCENE_TOP] de arriba de la foto estirado a 270 × 600, desenfocado y con más color, como `blurredScene` de Kotlin."""
+    im = Image.open(path).convert("RGB")
+    im = im.crop((0, 0, im.width, round(im.height * SCENE_TOP))).resize((SW, SH), Image.BOX)
+    px = np.asarray(im.filter(ImageFilter.GaussianBlur(SCENE_BLUR)), dtype=np.float64).reshape(-1, 3)
+    grey = px @ np.array([.2126, .7152, .0722])
+    return np.clip(grey[:, None] + (px - grey[:, None]) * SCENE_SATURATION, 0, 255)
+
+
+def scene_ink(name):
+    """La tinta del velo de la foto [name] (valor de SkyPhoto), la misma que en la principal."""
+    fid = next(f for f, enum in bs.ENUM.items() if enum == name)
+    return np.array(bs.INKS[bs.ink_name(fid)], dtype=np.float64)
 
 
 def brightest(px):
@@ -106,7 +121,7 @@ def search(f):
     return hi
 
 
-def look(path):
+def look(path, INK):
     px = blurred_pixels(path)
     c = brightest(px)
 
@@ -184,7 +199,7 @@ def main():
     rows = []
     for name, fid in PHOTOS:
         path = os.path.join(RES_DIR, fid + ".webp")
-        r = look(path)
+        r = look(path, scene_ink(name))
         q = postal_look(path, name)
         rows.append(
             f"    SkyPhoto.{name} to ScreenLook({f(r['veil'])}, {f(r['tint'])}, {f(r['contrast'])}, "
@@ -199,7 +214,7 @@ import com.trastealabs.tiempo.domain.SkyPhoto
 
 /**
  * Cómo se lee el texto sobre cada foto en las pantallas de la 010 (medido por el script con los cálculos de la maqueta).
- * [sceneVeil]: alfa del velo de tinta #0A1028 sobre la foto desenfocada de Ajustes y Sitios (≥ 0,20).
+ * [sceneVeil]: alfa del velo sobre la foto desenfocada de Ajustes y Sitios (≥ 0,20), con la tinta de la foto (`PhotoLook.ink`).
  * [screenTint]: tono del cristal de encima (0 = cristal claro). [sceneContrast]: texto al 80 % sobre la escena (≥ 4,5).
  * Los demás campos son de las postales de Sitios (P2): [crop] es el centro de la franja de la foto que se ve (fracción de
  * su alto, tabla FRANJA de la maqueta), [postalVeil] y [herePostalVeil] el velo de tinta uniforme de la postal de 112 dp y

@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.ui.glass.navigationBar
 import androidx.compose.foundation.layout.imePadding
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -204,7 +205,7 @@ private fun SettingsHome(
                 // El teclado empuja el contenido: el campo de la clave no queda tapado.
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp + navigationBar()),
         ) {
             // Una versión nueva sube arriba del todo, con sus notas y «Bajar e instalar».
             val fresh = update?.takeIf { it.enabled && it.available != null }
@@ -308,7 +309,7 @@ private fun SubScreen(title: String, tag: String, onBack: () -> Unit, content: @
             Modifier
                 .padding(inner)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp + navigationBar()),
         ) { content() }
     }
 }

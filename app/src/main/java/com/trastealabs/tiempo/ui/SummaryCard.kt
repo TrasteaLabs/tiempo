@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.ui.theme.OnCard
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.CristalType
 import androidx.compose.foundation.Image
@@ -41,8 +42,7 @@ internal val SectionTitle = CristalType.titleMedium
 /**
  * El Resumen de la principal (009, H12), en cristal: una franja por aviso ([warnings], ya ordenados, el más grave
  * arriba), que se toca para abrir su hoja ([onWarningClick]); sin conexión, debajo, de cuándo son ([savedLabel]); y las
- * frases de lo que viene ([lines], como mucho tres), cada una con su icono. Con lluvia, el agua encima, como en las
- * demás tarjetas. Con un parte de la IA ([report], 016) sale en lugar de las frases, con su marca ([reportLabel]).
+ * frases de lo que viene ([lines], como mucho tres), cada una con su icono.  Con un parte de la IA ([report], 016) sale en lugar de las frases, con su marca ([reportLabel]).
  * Con clave, al pie va la píldora de la pregunta ([ask], 018 P4).
  */
 @Composable
@@ -68,8 +68,6 @@ fun SummaryCard(
             .testTag("summary_card")
             .fillMaxWidth()
             .translucent(shape)
-            // 024: con avisos, las gotas van por debajo: encima tapaban el texto del aviso.
-            .rainOnGlass(8, shape, overContent = warnings.isEmpty())
             .padding(top = 12.dp, bottom = 8.dp),
     ) {
         Text(
@@ -102,7 +100,7 @@ fun SummaryCard(
             if (reportLabel != null) {
                 Text(
                     text = reportLabel,
-                    color = OnSky.Tertiary,
+                    color = OnCard.Secondary,
                     style = sceneText(CristalType.bodySmall),
                     modifier = Modifier.testTag("summary_report_label").padding(horizontal = 18.dp).padding(bottom = 2.dp),
                 )

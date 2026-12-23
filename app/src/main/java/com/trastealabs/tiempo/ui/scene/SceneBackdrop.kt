@@ -5,7 +5,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +40,6 @@ import com.trastealabs.tiempo.domain.SkyPhoto
 import com.trastealabs.tiempo.ui.IntroState
 import com.trastealabs.tiempo.ui.glass.GlassTone
 import com.trastealabs.tiempo.ui.glass.forPhoto
-import com.trastealabs.tiempo.ui.glass.glassTextShadow
 import com.trastealabs.tiempo.ui.introAstro
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -53,9 +51,9 @@ const val PHOTO_FADE_MS = 1200
 const val PHOTO_FADE_STILL_MS = 150
 
 /** La luna de la maqueta D: pequeña, en la esquina (x al 82 % del ancho, centro a 92 dp, 70 dp de diámetro). */
-private const val MOON_X = 0.82f
-private const val MOON_Y_DP = 92f
-private const val MOON_D_DP = 70f
+internal const val MOON_X = 0.82f
+internal const val MOON_Y_DP = 92f
+internal const val MOON_D_DP = 70f
 
 /** Tapada por nubes o lluvia, la luna es algo más pequeña (`md * .82` de la maqueta). */
 private const val MOON_SMALLER = 0.82f
@@ -215,7 +213,7 @@ val LocalGlassTone: ProvidableCompositionLocal<GlassTone> = compositionLocalOf {
  * lo de [effects] (la luna de la NASA de noche; con [light], la capa de luz de la principal). Todo quieto (012 P6): se
  * pinta cuando cambia el dato y no pide fotogramas. Cuando cambian la foto o [effects], la escena nueva funde sobre la
  * vieja en [PHOTO_FADE_MS] ([PHOTO_FADE_STILL_MS] sin [clock]). Los paneles de la barra de cristal de dentro la difuminan
- * a través de [LocalBackdrop], con el tono de la foto ([LocalGlassTone]); en las fotos claras el texto lleva sombra.
+ * a través de [LocalBackdrop], con el tono de la foto ([LocalGlassTone]).
  *
  * Sin [light] (los días), solo la foto y la luna. [clock] es el permiso para animar los fundidos (`null` = Quitar
  * animaciones o ahorro de batería). Etiquetas para los tests: `sky-moving` o `sky-still` según [clock], y
@@ -330,7 +328,6 @@ fun SceneBackdrop(
         CompositionLocalProvider(
             LocalBackdrop provides backdrop,
             LocalGlassTone provides tone,
-            LocalTextStyle provides LocalTextStyle.current.copy(shadow = glassTextShadow(tone)),
         ) {
             content()
         }

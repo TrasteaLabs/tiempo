@@ -6,7 +6,8 @@ las 14 y su velo. Este script no decide velos (los decide `build_skies.py` y `bu
 del punto más claro, con la misma zona y el mismo percentil con los que esos scripts miden su velo:
 
   - header: la cabecera de la principal, con el resplandor del sol (y la niebla) y el velo `headerVeil` (20 dp, 10 %);
-  - card: las tarjetas translúcidas de la principal, con el borde más claro de su degradado (20 dp, 3 %);
+  - card: las tarjetas translúcidas de la principal, con el borde más claro de su degradado (20 dp, el peor bloque), o el
+    cristal de Ajustes en noche y tormenta;
   - scene: la escena desenfocada de Ajustes y Sitios con su velo `sceneVeil` (percentil 98);
   - screen_card: tarjetas y campos de Ajustes y Sitios sobre esa escena, con su tono `screenTint`;
   - postal: las zonas de texto de las postales de Sitios con su velo (percentil 99);
@@ -38,6 +39,10 @@ ROOT = bl.ROOT
 KT_FILE = os.path.join(ROOT, "app", "src", "test", "java", "com", "trastealabs", "tiempo", "ui", "theme", "TextBackdrops.kt")
 SCENE = os.path.join(ROOT, "app", "src", "main", "java", "com", "trastealabs", "tiempo", "ui", "scene")
 
+# Los de `Glass.kt`: por debajo de FROST_BELOW, la tarjeta lleva el cristal de Ajustes con esta tinta.
+FROST_BELOW = .30
+FROST_INK = .55
+
 FID = {name: fid for name, fid in bl.PHOTOS}
 SKIES_ID = {name: fid.removeprefix("sky_").replace("_", "-") for name, fid in bl.PHOTOS}
 
@@ -51,7 +56,7 @@ BAND_TEXT = (18, 70, BAND_W - 18, 182)
 def parse_looks(path, cls):
     rows = {}
     for m in re.finditer(r"SkyPhoto\.(\w+) to " + cls + r"\(([^)]*)\)", open(path, encoding="utf-8").read()):
-        rows[m.group(1)] = [float(v.strip().rstrip("f")) for v in m.group(2).split(",")]
+        rows[m.group(1)] = [float(v.strip().rstrip("f")) for v in m.group(2).split(",") if "." in v and "Ink" not in v]
     return rows
 
 
@@ -75,22 +80,26 @@ def header_and_card(path, name, look):
     fid = SKIES_ID[name]
     lit = bs.with_fog(px) if fid == "niebla" else px
     head = bs.blocks(bs.with_flare(lit, bs.FLARES.get(fid)), round(fh * .06), round(fh * .40), round(bs.FW * .08), bs.FW * .92)
-    head = np.array([10, 16, 40]) * header_veil + head * (1 - header_veil)
-    cards = bs.blocks(px, round(fh * .27), fh, 0, bs.FW)
-    if glass_tint <= 0:
-        cards = 255 * .30 + cards * (1 - .30)
+    ink = np.array(bs.INKS[bs.ink_name(fid)], dtype=np.float64)
+    head = ink * header_veil + head * (1 - header_veil)
+    cards = bs.blocks(bs.with_flare(lit, bs.FLARES.get(fid)), round(fh * .27), fh, 0, bs.FW)
+    if glass_tint < FROST_BELOW:
+        # Noche y tormenta: `screenTone(FROST_INK)`, por arriba (blanco al 30 %).
+        w = .30 * (1 - FROST_INK)
+        cards = 255 * w + (bl.INK * FROST_INK + cards * (1 - FROST_INK)) * (1 - w)
     else:
-        a = max(.04, glass_tint - .06)
-        cards = np.array([16, 22, 46]) * a + cards * (1 - a)
-    return brightest_of(head, .10), brightest_of(cards, .03)
+        a = glass_tint - bs.CARD_SPREAD
+        cards = ink * a + cards * (1 - a)
+    return brightest_of(head, .10), brightest_of(cards, 0)
 
 
-def scene_and_screen(path, look):
+def scene_and_screen(path, name, look):
     veil, tint = look[0], look[1]
+    ink = bl.scene_ink(name)
     c = bl.brightest(bl.blurred_pixels(path))
-    base = c * (1 - veil) + bl.INK * veil
+    base = c * (1 - veil) + ink * veil
     fill = base * .75 + 255 * .25
-    return base, fill * (1 - tint) + bl.INK * tint
+    return base, fill * (1 - tint) + ink * tint
 
 
 def postal(path, look):
@@ -165,7 +174,7 @@ def main():
     for name, fid in bl.PHOTOS:
         path = os.path.join(bl.RES_DIR, fid + ".webp")
         header, card = header_and_card(path, name, photo_looks[name])
-        scene, screen = scene_and_screen(path, screen_looks[name])
+        scene, screen = scene_and_screen(path, name, screen_looks[name])
         k = solve_band(path)
         bands.append(f"    SkyPhoto.{name} to {k:.2f}f,")
         surfaces = dict(header=header, card=card, scene=scene, screen_card=screen,

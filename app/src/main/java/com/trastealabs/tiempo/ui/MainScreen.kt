@@ -1,5 +1,24 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.ui.glass.SceneShadow
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -275,6 +294,9 @@ fun MainScreen(
     // Se mueve la principal con datos; Ajustes y Sitios (también mientras entran y salen: la principal es entonces una
     // imagen que solo se mueve y se funde, 011), los mensajes y la carga, quietos (H7).
     val veil = colorResource(R.color.splash_background)
+    val look = PHOTO_LOOKS.getValue(photo)
+    // Dónde acaba la cabecera (px, sin desplazar), para que el velo llegue también con el móvil en horizontal (030). Se lee al dibujar.
+    var headerBottom by remember { mutableIntStateOf(0) }
     // La escena desenfocada de Ajustes y Sitios (029), hecha de antemano en cuanto acaba la entrada: al abrirlas ya está.
     LaunchedEffect(photo, intro == null) {
         if (intro == null) withContext(photos.loader) { SecondaryScenes.get(context, photo, SCREEN_LOOKS.getValue(photo).sceneVeil) }
@@ -286,94 +308,93 @@ fun MainScreen(
                 intro = intro.takeIf { target == Screen.MAIN }, scroll = { scroll.value }, light = true,
                 covered = intro != null && !intro.ready, waiting = content == null, onReady = { intro?.sceneReady() },
             ) {
-                // La lluvia contra el cristal de las tarjetas de la principal (P2, H8b): gotas fijas.
-                // Una por cielo: si se creara en cada pasada, cada letra del buscador rehacía todas las tarjetas (029).
-                val rain = remember(effects) { GlassRain(effects) }
-                CompositionLocalProvider(LocalGlassRain provides rain) {
-                    // Ajustes y Sitios van sobre la escena desenfocada (010) y entran de lado (011); el resto, sobre el cielo de siempre.
-                    CompositionLocalProvider(LocalWindowMotion provides (skyClock != null)) {
-                        Box(Modifier.fillMaxSize()) {
-                            ScreenHost(
-                                target = target,
-                                onBack = {
-                                    if (settingsOpen) {
-                                        settingsOpen = false
-                                        focusUpdate = false
-                                    } else {
-                                        placesOpen = false
+                // Ajustes y Sitios van sobre la escena desenfocada (010) y entran de lado (011); el resto, sobre el cielo de siempre.
+                CompositionLocalProvider(LocalWindowMotion provides (skyClock != null)) {
+                    Box(Modifier.fillMaxSize()) {
+                        ScreenHost(
+                            target = target,
+                            onBack = {
+                                if (settingsOpen) {
+                                    settingsOpen = false
+                                    focusUpdate = false
+                                } else {
+                                    placesOpen = false
+                                }
+                            },
+                            onSecondaryActive = { secondaryActive = it },
+                            main = {
+                                // El velo de lectura de la cabecera sin tarjeta (009, H5), detrás de los textos; solo en la principal con datos.
+                                if (bareHeader || (content != null && !bare)) {
+                                    HeaderVeil(look.headerVeil, look.ink.color, scroll = { if (bareHeader) 0 else scroll.value }, headerBottom = { headerBottom })
+                                }
+                                Box(modifier = modifier.fillMaxSize()) {
+                                    when {
+                                        bareHeader -> Box(Modifier.fillMaxSize().testTag("bare_header"))
+                                        bare -> BareGlass()
+                                        else -> MainState(state, onRefresh, onRetry, onRequestPermission, scroll,
+                                            onOpenDay = {
+                                                dayPlace = shownPlace
+                                                dayDate = it
+                                            },
+                                            onOpenSettings = { settingsOpen = true },
+                                            onWarning = { sheetWarningId = it }, onHourly = { hourlySheet = it }, onDays = { daysSheet = it },
+                                            onOpenPlaces = { placesOpen = true }, phoneZone = phoneZone,
+                                            lastSeenTemp = lastSeenTemp, travel = intro,
+                                            onAsk = { askFor = (state as? UiState.Content)?.place },
+                                            update = update,
+                                            onOpenUpdate = {
+                                                focusUpdate = true
+                                                settingsOpen = true
+                                            },
+                                            onUpdate = onUpdate,
+                                            ink = look.ink.color,
+                                            onHeaderBottom = { headerBottom = it })
                                     }
-                                },
-                                onSecondaryActive = { secondaryActive = it },
-                                main = {
-                                    // El velo de lectura de la cabecera sin tarjeta (009, H5), detrás de los textos; solo en la principal con datos.
-                                    if (bareHeader || (content != null && !bare)) {
-                                        HeaderVeil(PHOTO_LOOKS[photo]?.headerVeil ?: 0f, scroll = { if (bareHeader) 0 else scroll.value })
-                                    }
-                                    Box(modifier = modifier.fillMaxSize().safeDrawingPadding()) {
-                                        when {
-                                            bareHeader -> Box(Modifier.fillMaxSize().testTag("bare_header"))
-                                            bare -> BareGlass()
-                                            else -> MainState(state, onRefresh, onRetry, onRequestPermission, scroll,
-                                                onOpenDay = {
-                                                    dayPlace = shownPlace
-                                                    dayDate = it
-                                                },
-                                                onOpenSettings = { settingsOpen = true },
-                                                onWarning = { sheetWarningId = it }, onHourly = { hourlySheet = it }, onDays = { daysSheet = it },
-                                                onOpenPlaces = { placesOpen = true }, phoneZone = phoneZone,
-                                                lastSeenTemp = lastSeenTemp, travel = intro,
-                                                onAsk = { askFor = (state as? UiState.Content)?.place },
-                                                update = update,
-                                                onOpenUpdate = {
-                                                    focusUpdate = true
-                                                    settingsOpen = true
-                                                },
-                                                onUpdate = onUpdate)
-                                        }
-                                    }
-                                },
-                                secondary = { screen ->
-                                    SecondaryBackdrop(photo) {
-                                        Box(modifier = modifier.fillMaxSize().secondaryContent().safeDrawingPadding()) {
-                                            when (screen) {
-                                                Screen.SETTINGS -> settingsData?.let {
-                                                    SettingsScreen(
-                                                        it.usage, it.now, onBack = {
-                                                            settingsOpen = false
-                                                            focusUpdate = false
-                                                        },
-                                                        refreshes = it.refreshes,
-                                                        ai = it.ai, onAi = onAi,
-                                                        morning = it.morning, onMorningToggle = onMorningToggle, onMorningTime = onMorningTime,
-                                                        update = update, onUpdate = onUpdate, focusUpdate = focusUpdate,
-                                                        initialPage = initialSettingsPage,
-                                                    )
-                                                }
-                                                Screen.PLACES -> PlacesScreen(
-                                                    cards = placeCards,
-                                                    search = search,
-                                                    onBack = { placesOpen = false },
-                                                    onSelect = {
-                                                        placesOpen = false
-                                                        onSelectPlace(it)
+                                }
+                            },
+                            secondary = { screen ->
+                                SecondaryBackdrop(photo) {
+                                    // 030: solo los lados y el teclado; arriba y abajo el contenido pasa por detrás de las barras del sistema.
+                                    val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                                    Box(modifier = modifier.fillMaxSize().secondaryContent().windowInsetsPadding(sides).imePadding()) {
+                                        when (screen) {
+                                            Screen.SETTINGS -> settingsData?.let {
+                                                SettingsScreen(
+                                                    it.usage, it.now, onBack = {
+                                                        settingsOpen = false
+                                                        focusUpdate = false
                                                     },
-                                                    onQueryChange = onQueryChange,
-                                                    onSaveAndOpen = {
-                                                        placesOpen = false
-                                                        onSaveAndOpen(it)
-                                                    },
-                                                    onDelete = onDeletePlace,
-                                                    bands = bands,
-                                                    initialQuery = initialQuery,
-                                                    bare = bare,
+                                                    refreshes = it.refreshes,
+                                                    ai = it.ai, onAi = onAi,
+                                                    morning = it.morning, onMorningToggle = onMorningToggle, onMorningTime = onMorningTime,
+                                                    update = update, onUpdate = onUpdate, focusUpdate = focusUpdate,
+                                                    initialPage = initialSettingsPage,
                                                 )
-                                                else -> Unit
                                             }
+                                            Screen.PLACES -> PlacesScreen(
+                                                cards = placeCards,
+                                                search = search,
+                                                onBack = { placesOpen = false },
+                                                onSelect = {
+                                                    placesOpen = false
+                                                    onSelectPlace(it)
+                                                },
+                                                onQueryChange = onQueryChange,
+                                                onSaveAndOpen = {
+                                                    placesOpen = false
+                                                    onSaveAndOpen(it)
+                                                },
+                                                onDelete = onDeletePlace,
+                                                bands = bands,
+                                                initialQuery = initialQuery,
+                                                bare = bare,
+                                            )
+                                            else -> Unit
                                         }
                                     }
-                                },
-                            )
-                        }
+                                }
+                            },
+                        )
                     }
                 }
                 // Sin animaciones (sin reloj del cielo), la ventana, las hojas y el diálogo funden en lugar de moverse (H12).
@@ -450,6 +471,30 @@ private fun MainState(
     update: UpdateState?,
     onOpenUpdate: () -> Unit,
     onUpdate: (UpdateAction) -> Unit,
+    ink: Color,
+    onHeaderBottom: (Int) -> Unit,
+) {
+    if (state is UiState.Content) {
+        ContentScreen(
+            state, onRefresh, scroll, onOpenDay, onOpenSettings, onWarning, onHourly, onDays,
+            onOpenPlaces, phoneZone, lastSeenTemp, travel, onAsk,
+            update = update, onOpenUpdate = onOpenUpdate, onUpdate = onUpdate, ink = ink, onHeaderBottom = onHeaderBottom,
+        )
+    } else {
+        // Los mensajes y los esqueletos no pasan por detrás de las barras; su texto va sobre la foto, con sombra.
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            SceneShadow { MessageState(state, onRetry, onRequestPermission, onOpenSettings, onOpenPlaces) }
+        }
+    }
+}
+
+@Composable
+private fun MessageState(
+    state: UiState,
+    onRetry: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPlaces: () -> Unit,
 ) {
     // «Donde estoy ⌄» encima de los mensajes de «donde estoy»: sin datos aún se puede ir a los guardados (006).
     val here = stringResource(R.string.place_here)
@@ -495,11 +540,7 @@ private fun MainState(
                 onButton = onRetry,
             )
         }
-        is UiState.Content -> ContentScreen(
-            state, onRefresh, scroll, onOpenDay, onOpenSettings, onWarning, onHourly, onDays,
-            onOpenPlaces, phoneZone, lastSeenTemp, travel, onAsk,
-            update = update, onOpenUpdate = onOpenUpdate, onUpdate = onUpdate,
-        )
+        is UiState.Content -> Unit
     }
 }
 
@@ -535,6 +576,8 @@ private fun ContentScreen(
     update: UpdateState? = null,
     onOpenUpdate: () -> Unit = {},
     onUpdate: (UpdateAction) -> Unit = {},
+    ink: Color,
+    onHeaderBottom: (Int) -> Unit,
 ) {
     val snapshot = state.snapshot
     val zone = ZoneId.of(snapshot.zoneId)
@@ -552,18 +595,42 @@ private fun ContentScreen(
     // Hojas de los próximos días (005, H9): solo si hay algún día completo que enseñar.
     val airDays = remember(snapshot, state.now) { airDays(snapshot, state.now) }
     val pollenDays = remember(snapshot, state.now) { pollenDays(snapshot, state.now) }
-    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    // 030: el contenido pasa por detrás de las barras del sistema; sus huecos van dentro del desplazamiento.
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val statusBar = insets.calculateTopPadding()
+    val pull = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+        state = pull,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pull,
+                isRefreshing = state.refreshing,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = statusBar),
+            )
+        },
+    ) {
         Column(
             modifier = Modifier
                 .testTag("main_scroll")
                 .fillMaxSize()
                 .verticalScroll(scroll)
-                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
+                .padding(
+                    start = 16.dp + insets.calculateStartPadding(direction),
+                    end = 16.dp + insets.calculateEndPadding(direction),
+                    top = statusBar,
+                    bottom = 24.dp + insets.calculateBottomPadding(),
+                ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // La entrada (H15): 0 la cabecera (solo aparece), 1 el Resumen, 2 las 24 horas, 3 los 10 días y, con índice 4,
             // las fichas y el pie (009: el orden de la pantalla D, H11).
-            Box {
+            Box(Modifier.onSizeChanged { onHeaderBottom(it.height + with(density) { statusBar.roundToPx() }) }) {
+            SceneShadow {
             Header(
                 snapshot,
                 state.now,
@@ -593,6 +660,7 @@ private fun ContentScreen(
                 travel = travel.takeIf { state.place == PlaceRef.Here },
             )
             }
+            }
             // Sin avisos (o fuera de España), solo las frases; sin nada que decir (datos muy viejos), sin tarjeta. 024: la
             // píldora de la pregunta (018 P4) va dentro si hay algo que leer; si no, sola, fuera: una tarjeta «Resumen»
             // con solo la píldora parece rota.
@@ -616,12 +684,12 @@ private fun ContentScreen(
             }
             // 024: la tarjeta entera abre hoy y cada hora, su día (las 03:00 de la madrugada son mañana).
             val openToday = { (todayDate ?: daysFrom(snapshot, state.now).firstOrNull()?.date)?.let(onOpenDay); Unit }
-            GlassCard(stringResource(R.string.next_24_hours), Modifier.testTag("next24_card"), seed = 1, onClick = openToday) {
+            GlassCard(stringResource(R.string.next_24_hours), Modifier.testTag("next24_card"), onClick = openToday) {
                 HourlyChart(withCurrentAt(next24, 0, snapshot), zone, onHourClick = { onOpenDay(dateOfHour(it.time, zone)) })
             }
             // 024: el título dice los días que hay (con datos viejos quedan menos de 10).
             val days = daysFrom(snapshot, state.now)
-            GlassCard(pluralStringResource(R.plurals.next_days, days.size, days.size), Modifier, seed = 2) {
+            GlassCard(pluralStringResource(R.plurals.next_days, days.size, days.size)) {
                 DailyList(
                     days = days,
                     hourly = snapshot.hourly,
@@ -651,6 +719,7 @@ private fun ContentScreen(
             SettingsPill(onOpenSettings, Modifier.align(Alignment.CenterHorizontally))
             }
         }
+        StatusVeil(ink, statusBar + 16.dp, scroll = { scroll.value })
     }
 }
 
@@ -737,11 +806,11 @@ private fun SettingsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * Tarjeta de cristal (24 horas, 10 días), con su título tal cual (009, H11); con lluvia, el agua encima ([seed]). Con
+ * Tarjeta de cristal (24 horas, 10 días), con su título tal cual (009, H11). Con
  * [onClick] (024) la tarjeta entera se toca, lleva la › junto al título y TalkBack dice que abre el día de hoy.
  */
 @Composable
-private fun GlassCard(title: String, modifier: Modifier = Modifier, seed: Int = 0, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun GlassCard(title: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(28.dp)
     val latest by rememberUpdatedState(onClick)
     // Un toque en cualquier sitio de la tarjeta que no sea una hora abre hoy; sin `clickable` en la tarjeta, que juntaría
@@ -756,7 +825,6 @@ private fun GlassCard(title: String, modifier: Modifier = Modifier, seed: Int = 
         modifier
             .fillMaxWidth()
             .translucent(shape)
-            .rainOnGlass(seed, shape)
             .then(tap)
             .padding(top = 12.dp, bottom = 10.dp),
     ) {
@@ -784,7 +852,7 @@ private val PlaceRefSaver = androidx.compose.runtime.saveable.Saver<PlaceRef?, S
  */
 @Composable
 private fun BareGlass() {
-    BoxWithConstraints(Modifier.fillMaxSize().testTag("bare_glass")) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().testTag("bare_glass")) {
         Box(
             Modifier
                 .padding(start = 16.dp, end = 16.dp, top = maxHeight * 0.27f)

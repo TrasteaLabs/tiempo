@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui.scene
 
+import kotlin.math.hypot
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.LinearGradient
@@ -65,6 +66,22 @@ private const val SOFT_TEX = 0.5f
 
 /** Paralaje al desplazar la principal: lo que sube cada cosa por cada px de desplazamiento (maqueta, variante B). */
 private const val STARS_SCROLL = 0.05f
+
+/** Con este desplazamiento (dp) ya no queda ninguna estrella: no se ven a través de las tarjetas (030). */
+private const val STARS_GONE_DP = 200f
+
+/**
+ * El sitio del texto de la cabecera, que queda libre de estrellas y copos (030, main-08): del 16 al 84 % del ancho y de
+ * «Donde estoy» al último renglón, en dp desde arriba. Pegados a una letra parecen tildes o píxeles muertos.
+ */
+private const val TEXT_LEFT = 0.16f
+private const val TEXT_RIGHT = 0.84f
+private const val TEXT_TOP_DP = 44f
+private const val TEXT_BOTTOM_DP = 380f
+
+/** ¿Cae el punto (dp) de radio [r] en el texto de la cabecera de una pantalla de [wDp] de ancho? */
+internal fun inHeaderText(x: Float, y: Float, r: Float, wDp: Float): Boolean =
+    x + r > wDp * TEXT_LEFT && x - r < wDp * TEXT_RIGHT && y + r > TEXT_TOP_DP && y - r < TEXT_BOTTOM_DP
 private const val FLARE_SCROLL = 0.5f
 
 /** Los colores de la capa de nubes de delante (`E.veil` de la maqueta), según el cielo y el momento. */
@@ -91,7 +108,7 @@ private class LightFlake(val x: Float, val y: Float, val r: Float, val speed: Fl
  * estrella eran su parpadeo: sin ellos, todas cambiarían de sitio desde la segunda.
  */
 private val STARS: List<LightStar> = Mulberry32(77).let { r ->
-    List(70) { LightStar(r.next(), r.next() * 0.55f, 0.5f + r.next() * r.next() * 1.4f).also { repeat(3) { r.next() } } }
+    List(70) { LightStar(r.next(), r.next() * 0.38f, 0.5f + r.next() * r.next() * 1.4f).also { repeat(3) { r.next() } } }
 }
 
 /** Los 26 copos de la maqueta (`rng(91)`): pocos, grandes y lentos. */
@@ -148,6 +165,15 @@ class LightLayer(
     private val flareSprite: ImageBitmap? = if (flareKind != Flare.NONE) flareTexture() else null
     private val flakeSprite: ImageBitmap? = if (effects.snow) flakeTexture() else null
 
+    /** Las estrellas que se pintan: ni en el texto de la cabecera ni en el disco de la luna (030). */
+    internal val stars: List<Offset> get() = shownStars.map { Offset(it.x * wDp, it.y * hDp) }
+    private val shownStars: List<LightStar> = STARS.subList(0, min(effects.stars, STARS.size)).filter {
+        val x = it.x * wDp
+        val y = it.y * hDp
+        val moon = effects.moon != MoonShow.NONE && hypot(x - wDp * MOON_X, y - MOON_Y_DP) < MOON_D_DP / 2 + 6f
+        !moon && !inHeaderText(x, y, it.r, wDp)
+    }
+
     /** Todo, en orden: estrellas y lo de delante. [appear] (0–1) es cuánto se ve; [enter] (0–1), cuánto ha entrado el destello. */
     fun draw(scope: DrawScope, scrollPx: Float, appear: Float = 1f, enter: Float = 1f) {
         drawBack(scope, scrollPx, appear)
@@ -158,9 +184,9 @@ class LightLayer(
     fun drawBack(scope: DrawScope, scrollPx: Float, appear: Float = 1f) = with(scope) {
         drawProbe?.invoke(this@LightLayer)
         if (effects.stars == 0) return@with
-        val alpha = (STAR_ALPHA * appear).coerceIn(0f, 1f)
+        val alpha = (STAR_ALPHA * appear * (1 - scrollPx / (STARS_GONE_DP * px))).coerceIn(0f, 1f)
         if (alpha <= 0.002f) return@with
-        for (s in STARS.subList(0, min(effects.stars, STARS.size))) {
+        for (s in shownStars) {
             val c = Offset(s.x * widthPx, s.y * heightPx - scrollPx * STARS_SCROLL)
             // Las grandes, con un poco de halo (`sigma` 0,8 de la maqueta).
             if (s.r > 1.2f) drawCircle(Color.White, radius = (s.r + 1.2f) * px, center = c, alpha = alpha * 0.25f)
@@ -254,6 +280,7 @@ class LightLayer(
         for (f in FLAKES) {
             val y = (mod(f.y * hDp + t * f.speed, hDp + 20.0) - 10).toFloat() * px
             val x = (f.x * wDp + f.sway * sin(TAU * t / f.period + f.phase).toFloat()) * px
+            if (inHeaderText(x / px, y / px, f.r, wDp)) continue
             // El sprite es un copo de radio [FLAKE_R] px con su halo; se escala al radio del copo.
             val s = f.r * px / FLAKE_R
             val side = sprite.width * s

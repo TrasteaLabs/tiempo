@@ -1,5 +1,7 @@
 package com.trastealabs.tiempo.ui.glass
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -8,7 +10,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
@@ -16,7 +17,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,9 +57,10 @@ class GlassTone(val top: Color, val bottom: Color, val blur: Dp, val shadow: Boo
                 if (tint < FROST_BELOW) {
                     screenTone(FROST_INK)
                 } else {
+                    val ink = PHOTO_LOOKS.getValue(photo).ink.color
                     GlassTone(
-                        PhotoInk.copy(alpha = tint - 0.06f),
-                        PhotoInk.copy(alpha = minOf(1f, tint + 0.06f)),
+                        ink.copy(alpha = tint - CARD_SPREAD),
+                        ink.copy(alpha = minOf(1f, tint + CARD_SPREAD)),
                         18.dp,
                         shadow = true,
                     )
@@ -77,12 +78,12 @@ class GlassTone(val top: Color, val bottom: Color, val blur: Dp, val shadow: Boo
 internal const val FROST_BELOW = 0.30f
 internal const val FROST_INK = 0.55f
 
-/** La tinta del cristal velado de las fotos (`rgb(16,22,46)` de la maqueta). */
-private val PhotoInk = Color(16, 22, 46)
+/** Lo que sube el velo de arriba abajo de la tarjeta, a cada lado de `glassTint` (030: del 64 al 72 % en pizarra). */
+internal const val CARD_SPREAD = 0.04f
 
 /**
- * El cristal de las tarjetas sobre [photo] (009, H5): velado en tinta de `v − 0,06` arriba a `v + 0,06` abajo, como
- * `glassVars` de la maqueta, con `v` = `glassTint`; las fotos oscuras, con el cristal de Ajustes ([FROST_BELOW]).
+ * El cristal de las tarjetas sobre [photo] (030): velado con la tinta de la foto (`PhotoLook.ink`: pizarra, añil o
+ * ciruela), algo más fuerte abajo; las fotos oscuras, con el cristal de Ajustes ([FROST_BELOW]).
  */
 fun GlassTone.Companion.forPhoto(photo: SkyPhoto): GlassTone = byPhoto.getValue(photo)
 
@@ -93,21 +94,30 @@ fun GlassTone.Companion.forPhoto(photo: SkyPhoto): GlassTone = byPhoto.getValue(
 fun glassTextShadow(tone: GlassTone): Shadow? =
     if (tone.shadow) Shadow(Color(20, 30, 60).copy(alpha = 0.35f), Offset(0f, 3f), blurRadius = 9f) else null
 
-/** El estilo de texto de la escena (con la sombra, si toca) más [style]: un `style` a secas la perdería. */
+/**
+ * Lo que va escrito directamente sobre la foto, sin tarjeta: la cabecera y los mensajes. Es lo único que lleva sombra
+ * (030); dentro de las tarjetas el velo ya da el contraste.
+ */
+@Composable
+fun SceneShadow(content: @Composable () -> Unit) {
+    val style = LocalTextStyle.current.copy(shadow = glassTextShadow(LocalGlassTone.current))
+    CompositionLocalProvider(LocalTextStyle provides style, content = content)
+}
+
+/** El estilo de texto de la escena (con la sombra de [SceneShadow], si toca) más [style]: un `style` a secas la perdería. */
 @Composable
 @ReadOnlyComposable
 fun sceneText(style: TextStyle): TextStyle = LocalTextStyle.current.merge(style)
 
-private val Border = Color.White.copy(alpha = 0.30f)
-private val Highlight = Color.White.copy(alpha = 0.35f)
+/** El borde de la barra, solo por abajo (030): el cristal nace en el canto de la pantalla y no parece una caja. */
+private val BottomBorder = Color.White.copy(alpha = 0.20f)
 
 /** Para pasar el difuminado de CSS (desviación típica) al radio de `RenderEffect` (Skia: σ ≈ 0,577·r). */
 private const val SIGMA_TO_RADIUS = 1.73f
 
 /**
  * Panel de cristal (H5; 012 P4: solo la barra superior de Ajustes y Sitios, `GlassTopBar`): vuelve a pintar, recortada a
- * [shape], la escena de detrás difuminada con `RenderEffect`, y encima el relleno translúcido, el borde y el brillo de
- * arriba. Para tarjetas, chips y campos, [translucent]: el mismo relleno sin desenfoque.
+ * [shape], la escena de detrás difuminada con `RenderEffect`, y encima el relleno translúcido y el borde de abajo. Para tarjetas, chips y campos, [translucent]: el mismo relleno sin desenfoque.
  *
  * Es un [Modifier.Node]: guarda sus coordenadas en un campo (no en estado) y las lee al dibujar, y solo pide repintar
  * cuando cambia el sitio del panel. Sin `followMoves`: lo que se mueve (hojas, ventana del día) es opaco.
@@ -158,10 +168,6 @@ private class GlassNode(var shape: Shape, var tone: GlassTone, var backdrop: Bac
     override fun ContentDrawScope.draw() {
         val outline = shape.createOutline(size, layoutDirection, this)
         val clip = Path().apply { addOutline(outline) }
-        val belowTop = Path().apply {
-            addOutline(outline)
-            translate(Offset(0f, 1.dp.toPx()))
-        }
         val backdrop = backdrop
         val glassLayer = layer
         val region = backdrop?.offsetOf(coordinates)?.let { Rect(it, size) }
@@ -172,11 +178,8 @@ private class GlassNode(var shape: Shape, var tone: GlassTone, var backdrop: Bac
             clipPath(clip) { drawLayer(glassLayer) }
         }
         drawOutline(outline, Brush.verticalGradient(listOf(tone.top, tone.bottom)))
-        clipPath(clip) {
-            // Borde de 1 dp por dentro y brillo de 1 dp arriba (`inset 0 1px 0`).
-            drawOutline(outline, Border, style = Stroke(2.dp.toPx()))
-            clipPath(belowTop, ClipOp.Difference) { drawRect(Highlight) }
-        }
+        val line = 1.dp.toPx()
+        clipPath(clip) { drawRect(BottomBorder, topLeft = Offset(0f, size.height - line), size = Size(size.width, line)) }
         drawContent()
     }
 }

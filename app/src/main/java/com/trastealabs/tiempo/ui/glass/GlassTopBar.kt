@@ -1,5 +1,11 @@
 package com.trastealabs.tiempo.ui.glass
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -55,7 +61,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
  * (sin plegar, el título grande va sobre la escena sin franja). La usan `SettingsScreen` y `PlacesScreen` dentro de un
  * `Scaffold` con `nestedScroll(scrollBehavior.nestedScrollConnection)`.
  *
- * Sin márgenes de ventana: las pantallas secundarias ya van dentro de `safeDrawingPadding`. [actions] va a la derecha
+ * El cristal nace en el canto de arriba de la pantalla (030): la barra lleva dentro el hueco de la barra de estado y el
+ * contenido pasa por detrás; las pantallas secundarias solo ponen los lados y el teclado. [actions] va a la derecha
  * («Editar» en Sitios). Con [opaque] (el ahorro de batería, Cristal 1.4 §5; 019) la franja es la superficie opaca de las
  * hojas, sin desenfoque en vivo.
  */
@@ -82,7 +89,7 @@ fun GlassTopBar(
             title = { Text(title, color = Color.White, modifier = Modifier.semantics { heading() }) },
             navigationIcon = { BackButton(onBack) },
             actions = actions,
-            windowInsets = WindowInsets(0, 0, 0, 0),
+            windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent,
                 scrolledContainerColor = Color.Transparent,
@@ -94,6 +101,10 @@ fun GlassTopBar(
         )
     }
 }
+
+/** El alto de la barra de gestos: va al final de lo que se desplaza, que pasa por detrás de ella (030). */
+@Composable
+fun navigationBar(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 /** La flecha de volver: el círculo translúcido de siempre, con la onda de Material al pulsar. */
 @Composable

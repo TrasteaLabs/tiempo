@@ -96,6 +96,19 @@ class D24GuardTest {
         assertTrue(".glass( fuera de glass/GlassTopBar.kt:\n" + bad.joinToString("\n"), bad.isEmpty())
     }
 
+    /** 030: el contenido pasa por detrás de las barras; solo los mensajes, los esqueletos y la demo se quedan dentro. */
+    @Test fun `lo que se desplaza no se corta bajo las barras del sistema`() {
+        val bad = offenders { code, file -> "safeDrawingPadding()" in code && file.name != "MainScreen.kt" }
+        assertTrue("safeDrawingPadding fuera de los mensajes:\n" + bad.joinToString("\n"), bad.isEmpty())
+        val main = offenders { code, file -> "safeDrawingPadding()" in code && file.name == "MainScreen.kt" }
+        assertEquals(main.joinToString("\n"), 2, main.size)
+    }
+
+    @Test fun `la sombra del texto es solo de la cabecera y los mensajes (030)`() {
+        val bad = offenders { code, file -> "SceneShadow {" in code && file.name !in setOf("MainScreen.kt", "Glass.kt") }
+        assertTrue("SceneShadow fuera de MainScreen:\n" + bad.joinToString("\n"), bad.isEmpty())
+    }
+
     @Test fun `no queda cristal que sigue movimientos ni el cristal oscuro de la hoja`() {
         val bad = offenders { code, _ -> "DarkGlass" in code || "sceneBehind" in code || "CollapsingTitle" in code }
         assertTrue("restos del cristal viejo:\n" + bad.joinToString("\n"), bad.isEmpty())

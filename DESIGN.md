@@ -11,12 +11,18 @@ Cristal aplicado a esta app. El manual completo es `estilo/cristal.md` del plugi
 ## Letra, material y forma
 - Google Sans Flex en cinco pesos; la escala de M3 en `ui/theme/Type.kt` (`CristalType`) más las cifras propias de `AppFigures`. Etiquetas de datos a 12 sp como mínimo; 11 (`labelSmall`) solo en ejes.
 - Niveles de texto (019), medidos con `tools/medir_niveles.py` a **4,5:1 sobre el punto más claro** de las 14 fotos con su velo y vigilados por `TextLevelsTest` (ningún alfa de texto escrito a mano fuera de `Type.kt`):
-  - Principal y franja del día (`OnSky`): principal, secundario y terciario al **100 %**. La cabecera pide 0,97 y las tarjetas 0,98: no hay sitio para el gris, la jerarquía sale del tamaño y el peso.
+  - Cabecera de la principal y franja del día, sin tarjeta (`OnSky`): todo al **100 %**; la jerarquía sale del tamaño y el peso.
+  - Dentro de las tarjetas de la principal (`OnCard`, 030): cifras y **frases siempre al 100 %**, y un secundario al **80 %** solo para horas, mínimas, mm, % y detalles de las fichas. Cabe porque el velo de las tarjetas subió unos 10 puntos.
+  - La sombra del texto (`SceneShadow`) solo la llevan la cabecera y los mensajes, que van sobre la foto sin tarjeta (030).
   - Ajustes y Sitios (`OnScreen`): principal 100 %, secundario, terciario y ayuda de los campos al **85 %** (el peor punto, una postal, pide 0,81).
   - Hojas, ventana del día y diálogo (`OnSheet`): principal 100 %, secundario **78 %**, terciario y ayuda **62 %** (5,4:1 sobre el panel más claro de la hoja).
   - Lo atenuado (horas pasadas, modelos que se apartan, «nada» del polen) apaga el dibujo (barras, línea, iconos, fondo), no el texto.
   - Texto de color sobre la escena: no llega (el azul claro de la lluvia daba 3,6:1 en las tarjetas de día). Las cifras de lluvia van en blanco y el azul lo llevan las barras.
   - La franja de la foto del día lleva un oscurecido extra por foto (`DAY_BAND_SHADE`) en las siete de día que no llegaban ni con el texto al 100 %.
+- Tintas de día (030, `scene/SkyInk.kt`), una por foto y la misma en las tarjetas, el velo de la cabecera y el fondo de Ajustes y Sitios: **pizarra** `#0A1C58` para todo lo de día, **añil** `#1A1648` para las dos doradas y **ciruela** `#341240` solo para el calor fuerte. Noche y tormenta siguen con su cristal de noche `#0A1028`. La fuerza la mide `tools/build_skies.py` y va del 60 al 76 % según la foto y la zona.
+- El fondo de Ajustes y Sitios sale del 62 % de arriba de la foto (cielo, nunca la arena), más desenfocado y con la saturación a 1,35.
+- Barras (030): el contenido pasa por detrás de la de estado y la de gestos, y sus huecos van dentro del desplazamiento. Arriba, con la pantalla desplazada, un velo quieto de la tinta del 55 al 0 % (`StatusVeil`); abajo, nada. El cristal de las barras nace en el canto de la pantalla y solo tiene borde por abajo (1 dp, blanco al 20 %).
+- Nada encima de una letra (030): estrellas y copos dejan libre el sitio de la cabecera, y las estrellas se apagan al desplazar. Las tarjetas no llevan gotas: a un tamaño que no estorbe parecían motas, y la lluvia ya la cuenta la escena.
 - Cristal (desenfoque) solo en la barra superior de Ajustes y Sitios (`glass/GlassTopBar.kt`). Con ahorro de batería, esa barra es opaca (`CristalColors.SheetSurface`). Tarjetas, chips y campos: `Modifier.translucent` sin desenfoque, con el tono de cada foto (`GlassTone.forPhoto`). Hojas, ventana del día y diálogos: opacos (`CristalColors.SheetSurface`).
 - Radios y espaciado de Cristal: tarjetas 28 (resumen, 24 horas, días, postales), fichas 22, piezas de dentro 18 o menos; pasos de 4 y margen lateral 16 en la principal, Ajustes y Sitios (024). Zona táctil de 48 dp en todo lo pulsable.
 - Iconos de la barra de estado y de navegación siempre claros (`enableSceneEdgeToEdge`, 024): todo fondo de la app es oscuro (el del widget no cuenta).

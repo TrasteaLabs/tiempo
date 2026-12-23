@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -25,18 +24,16 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.trastealabs.tiempo.domain.SkyPhoto
 import com.trastealabs.tiempo.ui.glass.GlassTone
-import com.trastealabs.tiempo.ui.glass.glassTextShadow
-
-/** La tinta del velo de las pantallas de la 010 (`INK` de la maqueta, #0A1028). */
-private const val INK_R = 10
-private const val INK_G = 16
-private const val INK_B = 40
 
 /** Lado del bitmap de la escena: la foto a un octavo (1080 × 2400 → 135 × 300). */
 private const val SAMPLE = 8
 
-/** Radio de cada pasada del desenfoque de caja, en píxeles del bitmap (3 pasadas ≈ sigma de 4,5 px ≈ 14 dp). */
-private const val BLUR_RADIUS = 4
+/** Radio de cada pasada del desenfoque de caja, en píxeles del bitmap (3 pasadas ≈ sigma de 8,5 px ≈ 26 dp). */
+private const val BLUR_RADIUS = 8
+
+/** Lo que se usa de la foto, desde arriba, y cuánto más color lleva (030; los mismos que `tools/build_looks.py`). */
+private const val SCENE_TOP = 0.62f
+private const val SCENE_SATURATION = 1.35f
 
 /**
  * La escena de Ajustes y Sitios (010, Cristal): [photo] desenfocada y velada con [ScreenLook.sceneVeil]; quieta. Se pinta
@@ -54,7 +51,7 @@ fun SecondaryBackdrop(photo: SkyPhoto, content: @Composable () -> Unit) {
     val backdrop = remember(anchor, image) {
         Backdrop(anchor, size = { size }, layers = { listOf(PhotoLayer(image, 1f)) })
     }
-    val tone = remember(photo) { screenTone(look.screenTint) }
+    val tone = remember(photo) { screenTone(look.screenTint, PHOTO_LOOKS.getValue(photo).ink) }
     Box(
         Modifier
             .fillMaxSize()
@@ -66,7 +63,6 @@ fun SecondaryBackdrop(photo: SkyPhoto, content: @Composable () -> Unit) {
         CompositionLocalProvider(
             LocalBackdrop provides backdrop,
             LocalGlassTone provides tone,
-            LocalTextStyle provides LocalTextStyle.current.copy(shadow = glassTextShadow(tone)),
         ) {
             content()
         }
@@ -75,17 +71,15 @@ fun SecondaryBackdrop(photo: SkyPhoto, content: @Composable () -> Unit) {
 
 /**
  * El cristal de encima de la escena: `glassBG(t)` de la maqueta (blanco del 30 % al 20 % de `1 − t`, sobre tinta de
- * alfa [tint]), compuesto en dos colores de arriba y de abajo.
+ * alfa [tint]), compuesto en dos colores de arriba y de abajo. La tinta es la de la foto (030).
  */
-internal fun screenTone(tint: Float): GlassTone {
+internal fun screenTone(tint: Float, ink: SkyInk = SkyInk.NIGHT): GlassTone {
     fun layer(whiteAlpha: Float): Color {
         val w = whiteAlpha * (1 - tint)
         val alpha = w + tint * (1 - w)
         if (alpha <= 0f) return Color.Transparent
-        val r = (255f * w + INK_R * tint * (1 - w)) / alpha
-        val g = (255f * w + INK_G * tint * (1 - w)) / alpha
-        val b = (255f * w + INK_B * tint * (1 - w)) / alpha
-        return Color(r / 255f, g / 255f, b / 255f, alpha)
+        fun mix(channel: Float) = (w + channel * tint * (1 - w)) / alpha
+        return Color(mix(ink.color.red), mix(ink.color.green), mix(ink.color.blue), alpha)
     }
     return GlassTone(layer(0.30f), layer(0.20f), 18.dp, shadow = tint > 0f)
 }
@@ -114,7 +108,8 @@ internal object SecondaryScenes {
 }
 
 /**
- * [photo] a 135 × 300 px, desenfocada con una caja de [BLUR_RADIUS] px en 3 pasadas y velada con la tinta a [veil].
+ * El cielo de [photo] (su [SCENE_TOP] de arriba, estirado: lo de abajo es arena y daba un marrón sucio) a 135 × 300 px,
+ * desenfocado con una caja de [BLUR_RADIUS] px en 3 pasadas, con más color y velado con la tinta de la foto a [veil].
  */
 internal fun blurredScene(context: Context, photo: SkyPhoto, veil: Float): Bitmap {
     val options = BitmapFactory.Options().apply {
@@ -129,17 +124,22 @@ internal fun blurredScene(context: Context, photo: SkyPhoto, veil: Float): Bitma
     val pixels = IntArray(w * h)
     source.getPixels(pixels, 0, w, 0, 0, w, h)
     source.recycle()
-    val channels = Array(3) { c -> IntArray(w * h) { i -> (pixels[i] shr (16 - 8 * c)) and 0xFF } }
+    val channels = Array(3) { c ->
+        IntArray(w * h) { i -> (pixels[(i / w * SCENE_TOP).toInt() * w + i % w] shr (16 - 8 * c)) and 0xFF }
+    }
     val temp = IntArray(w * h)
     for (channel in channels) repeat(3) {
         boxBlur(channel, temp, w, h, BLUR_RADIUS, horizontal = true)
         boxBlur(temp, channel, w, h, BLUR_RADIUS, horizontal = false)
     }
-    val ink = intArrayOf(INK_R, INK_G, INK_B)
+    val tint = PHOTO_LOOKS.getValue(photo).ink.color
+    val ink = floatArrayOf(tint.red * 255, tint.green * 255, tint.blue * 255)
     val out = IntArray(w * h) { i ->
         var argb = 0xFF shl 24
+        val grey = 0.2126f * channels[0][i] + 0.7152f * channels[1][i] + 0.0722f * channels[2][i]
         for (c in 0..2) {
-            val v = (channels[c][i] * (1 - veil) + ink[c] * veil + 0.5f).toInt().coerceIn(0, 255)
+            val vivid = (grey + (channels[c][i] - grey) * SCENE_SATURATION).coerceIn(0f, 255f)
+            val v = (vivid * (1 - veil) + ink[c] * veil + 0.5f).toInt().coerceIn(0, 255)
             argb = argb or (v shl (16 - 8 * c))
         }
         argb

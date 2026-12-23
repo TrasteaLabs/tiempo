@@ -1,5 +1,8 @@
 package com.trastealabs.tiempo.ui
 
+import kotlin.math.max
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.height
 import com.trastealabs.tiempo.ui.theme.AppFigures
 import com.trastealabs.tiempo.ui.theme.CristalType
 import androidx.annotation.DrawableRes
@@ -223,14 +226,14 @@ private fun MainPanel(
 }
 
 /**
- * El velo de lectura de la cabecera (009, H5): tinta `#0A1028` con la fuerza [alpha] que pide la foto
+ * El velo de lectura de la cabecera (009, H5): la tinta de la foto ([ink], 030) con la fuerza [alpha] que pide
  * (`PhotoLook.headerVeil`), pareja de arriba hasta el 42 % del alto de la pantalla (toda la zona del texto) y que se
- * desvanece hasta el 56 %. Pareja y no en óvalo como `.heroveil` de la maqueta: el óvalo se apagaba en los bordes de la
+ * desvanece hasta el 56 %; con el móvil en horizontal la cabecera ([headerBottom], en píxeles) baja más y el velo con ella. Pareja y no en óvalo como `.heroveil` de la maqueta: el óvalo se apagaba en los bordes de la
  * zona y no llegaba a 4,5:1 en el OPPO (P3); `tools/build_skies.py` calcula la fuerza con este velo y con el resplandor
  * del sol encima. Va con la cabecera al desplazar ([scroll], en píxeles; solo se repinta). Con [alpha] 0 no pinta nada.
  */
 @Composable
-fun HeaderVeil(alpha: Float, scroll: () -> Int, modifier: Modifier = Modifier) {
+fun HeaderVeil(alpha: Float, ink: Color, scroll: () -> Int, modifier: Modifier = Modifier, headerBottom: () -> Int = { 0 }) {
     if (alpha <= 0f) return
     Box(
         modifier
@@ -238,12 +241,13 @@ fun HeaderVeil(alpha: Float, scroll: () -> Int, modifier: Modifier = Modifier) {
             .testTag("header_veil")
             .drawBehind {
                 val top = -scroll().toFloat()
-                val end = size.height * VEIL_FADE_END
+                val full = max(size.height * VEIL_FULL, headerBottom().toFloat())
+                val end = full + size.height * (VEIL_FADE_END - VEIL_FULL)
                 if (top + end <= 0f) return@drawBehind
                 val brush = Brush.verticalGradient(
-                    0f to VeilInk.copy(alpha = alpha),
-                    VEIL_FULL / VEIL_FADE_END to VeilInk.copy(alpha = alpha),
-                    1f to VeilInk.copy(alpha = 0f),
+                    0f to ink.copy(alpha = alpha),
+                    full / end to ink.copy(alpha = alpha),
+                    1f to ink.copy(alpha = 0f),
                     startY = top,
                     endY = top + end,
                 )
@@ -258,7 +262,27 @@ private const val VEIL_FADE_END = 0.56f
 
 private const val CHEVRON = "chevron"
 
-private val VeilInk = Color(0xFF0A1028)
+/**
+ * El velo quieto de detrás de la hora y la batería (030): la tinta de la foto del 55 al 0 % en el alto de la barra de
+ * estado y 16 dp más. Solo existe con la pantalla desplazada ([scroll], en píxeles, leído al dibujar): arriba del todo no
+ * hay nada que tapar.
+ */
+@Composable
+fun StatusVeil(ink: Color, height: Dp, scroll: () -> Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .testTag("status_veil")
+            .drawBehind {
+                val shown = (scroll() / STATUS_VEIL_IN_DP.toPx()).coerceIn(0f, 1f)
+                if (shown > 0f) drawRect(Brush.verticalGradient(listOf(ink.copy(alpha = STATUS_VEIL * shown), ink.copy(alpha = 0f))))
+            },
+    )
+}
+
+private const val STATUS_VEIL = 0.55f
+private val STATUS_VEIL_IN_DP = 24.dp
 
 /**
  * Píldora con el anillo de hoy y su nivel escrito (024: el anillo solo, de rayas, parecía un indicador de carga). Sin

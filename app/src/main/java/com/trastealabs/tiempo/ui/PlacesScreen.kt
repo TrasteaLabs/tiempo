@@ -1,5 +1,10 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import com.trastealabs.tiempo.ui.glass.navigationBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.trastealabs.tiempo.ui.theme.CristalType
 import com.trastealabs.tiempo.ui.theme.OnScreen
@@ -238,7 +243,7 @@ private fun CardsPane(
                 )
             }
         }
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(26.dp + navigationBar()))
       }
     }
     val sheetCard = doomed
@@ -261,9 +266,9 @@ private fun SearchPane(
     onPick: (PlaceHit) -> Unit,
 ) {
     val focus = remember { FocusRequester() }
-    // El teclado sube al entrar (la ventana es de borde a borde: el hueco del teclado lo quita safeDrawingPadding).
+    // El teclado sube al entrar (la ventana es de borde a borde: el hueco del teclado lo pone quien la enseña).
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
         SearchField(query, onQueryChange, onBack, focus, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
         // Una lista perezosa: con 60 resultados, cada letra solo compone las filas que se ven (H4).
         val strings = SearchStrings(
