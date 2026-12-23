@@ -33,6 +33,13 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # Robolectric baja su Android de Maven por su cuenta, fuera de Gradle, y a veces Maven contesta 429. Guardado de una
+      # vez para otra, un tropiezo así no deja una versión sin su beta (029).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
       - name: check
         run: ./gradlew :buildSrc:test lintDebug testDebugUnitTest --console=plain
       - name: Informes si falla
