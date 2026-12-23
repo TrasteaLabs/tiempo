@@ -6,6 +6,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -15,8 +16,11 @@ import kotlin.math.sqrt
  * JVM con un mapa inventado. Porta `moonTexture` y `moonLit` de la maqueta HTML del encargo 007.
  */
 
-/** Lado, en px, de la luna calculada: con el mapa de 1024 × 512, más no da más detalle. */
-const val MOON_PX = 512
+/** Lado, en px, de la luna calculada (029): un disco de 312 px, de sobra para los 70 dp de la principal hasta 4 px por dp. */
+const val MOON_PX = 320
+
+/** El relieve se ajustó con la luna a 512 px y un salto de 3 px: a otro tamaño se escala, o cambia de aspecto. */
+internal fun reliefStep(size: Int): Int = maxOf(1, (3.0 * size / 512).roundToInt())
 
 /** Radio del disco dentro del cuadrado de [size] px: 4 px de margen para el borde suavizado y el relieve. */
 fun moonRadius(size: Int): Float = size / 2f - 4f
@@ -98,6 +102,7 @@ fun litMoon(face: MoonFace, phase: Double, south: Boolean, rows: RowRunner = Seq
     val sx = flip * sin(th)
     val sz = -cos(th)
     val e = EARTHSHINE
+    val step = reliefStep(n)
     val out = IntArray(n * n)
     rows.run(n) { y -> for (x in 0 until n) {
         val nx = (x + 0.5 - c) / r
@@ -110,8 +115,8 @@ fun litMoon(face: MoonFace, phase: Double, south: Boolean, rows: RowRunner = Seq
         val syIdx = if (south) n - 1 - y else y
         val i = syIdx * n + sxIdx
         // Relieve: el brillo del mapa inclina un poco el suelo, y el borde de la sombra sale rugoso.
-        val right = if (sxIdx + 3 < n) redOf(a[i + 3]) else redOf(a[i])
-        val left = if (sxIdx - 3 >= 0) redOf(a[i - 3]) else redOf(a[i])
+        val right = if (sxIdx + step < n) redOf(a[i + step]) else redOf(a[i])
+        val left = if (sxIdx - step >= 0) redOf(a[i - step]) else redOf(a[i])
         val gx = (right - left) / 255.0 * flip
         val mu0 = (nx + gx * 0.18) * sx + nz * sz
         val ls = if (mu0 <= 0) 0.0 else min(1.0, 2 * mu0 / (mu0 + nz + 1e-4))

@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -142,5 +143,6 @@ val LocalGlassRain: ProvidableCompositionLocal<GlassRain?> = compositionLocalOf 
 @Composable
 fun Modifier.rainOnGlass(seed: Int, shape: Shape = RoundedCornerShape(CORNER_DP.dp), overContent: Boolean = true): Modifier {
     val rain = LocalGlassRain.current ?: return this
-    return rainOnGlass(rain.effects, seed, shape, overContent)
+    // Guardado: con otra lambda en cada pasada, Compose volvía a calcular las gotas de cada tarjeta (029).
+    return then(remember(rain, seed, shape, overContent) { Modifier.rainOnGlass(rain.effects, seed, shape, overContent) })
 }

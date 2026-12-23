@@ -3,7 +3,7 @@ package com.trastealabs.tiempo.update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
+import okhttp3.Call
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
@@ -19,7 +19,7 @@ fun interface ApkDownloader {
 }
 
 /** Baja con OkHttp (sigue la redirección de GitHub a su almacén) y calcula el SHA-256 mientras escribe. */
-class HttpApkDownloader(private val http: OkHttpClient) : ApkDownloader {
+class HttpApkDownloader(private val http: Call.Factory) : ApkDownloader {
     override suspend fun download(url: String, dest: File, expectedSize: Long, onProgress: (Long, Long) -> Unit): String =
         withContext(Dispatchers.IO) {
             dest.parentFile?.mkdirs()

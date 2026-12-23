@@ -83,7 +83,10 @@ import com.trastealabs.tiempo.ui.scene.rememberMoonLook
 import com.trastealabs.tiempo.ui.glass.translucent
 import com.trastealabs.tiempo.ui.glass.sceneText
 import com.trastealabs.tiempo.ui.scene.SceneBackdrop
+import com.trastealabs.tiempo.ui.scene.SCREEN_LOOKS
 import com.trastealabs.tiempo.ui.scene.SecondaryBackdrop
+import com.trastealabs.tiempo.ui.scene.SecondaryScenes
+import kotlinx.coroutines.withContext
 import com.trastealabs.tiempo.ui.theme.WeatherTheme
 import com.trastealabs.tiempo.ui.scene.PhotoBands
 import com.trastealabs.tiempo.ui.scene.PhotoCache
@@ -167,6 +170,8 @@ fun MainScreen(
     settings: SettingsPanel? = null,
     /** Solo la demo: empieza en Ajustes, dentro de «Datos técnicos» o de «Acerca de». */
     initialSettingsPage: Screen? = null,
+    /** Las fotos del cielo; `null`: las suyas. Los tests ponen unas que cargan sin saltar de hilo. */
+    photoCache: PhotoCache? = null,
 ) {
     val content = state as? UiState.Content
     // La foto del cielo (009): sin datos todavía, la de nubes, quieta (nunca un fondo liso).
@@ -179,7 +184,7 @@ fun MainScreen(
         needed = content != null && effects.moon != MoonShow.NONE,
     )
     val context = LocalContext.current
-    val photos = remember(context) { PhotoCache(context) }
+    val photos = photoCache ?: remember(context) { PhotoCache(context) }
     // Las franjas de las postales de Sitios y de la hoja de borrar (010, P2).
     val bands = remember(context) { PhotoBands(context, capacity = 16) }
     val scroll = rememberScrollState()
@@ -249,14 +254,21 @@ fun MainScreen(
     // Se mueve la principal con datos; Ajustes y Sitios (también mientras entran y salen: la principal es entonces una
     // imagen que solo se mueve y se funde, 011), los mensajes y la carga, quietos (H7).
     val veil = colorResource(R.color.splash_background)
+    // La escena desenfocada de Ajustes y Sitios (029), hecha de antemano en cuanto acaba la entrada: al abrirlas ya está.
+    LaunchedEffect(photo, intro == null) {
+        if (intro == null) withContext(photos.loader) { SecondaryScenes.get(context, photo, SCREEN_LOOKS.getValue(photo).sceneVeil) }
+    }
     WeatherTheme {
     Box(Modifier.fillMaxSize()) {
     SceneBackdrop(
         photo, effects, photos, clock = skyClock, moon = moon,
         intro = intro.takeIf { target == Screen.MAIN }, scroll = { scroll.value }, light = true,
+        covered = intro != null && !intro.ready, waiting = content == null, onReady = { intro?.sceneReady() },
     ) {
         // La lluvia contra el cristal de las tarjetas de la principal (P2, H8b): gotas fijas.
-        CompositionLocalProvider(LocalGlassRain provides GlassRain(effects)) {
+        // Una por cielo: si se creara en cada pasada, cada letra del buscador rehacía todas las tarjetas (029).
+        val rain = remember(effects) { GlassRain(effects) }
+        CompositionLocalProvider(LocalGlassRain provides rain) {
         // Ajustes y Sitios van sobre la escena desenfocada (010) y entran de lado (011); el resto, sobre el cielo de siempre.
         // Con una hoja o la ventana del día abiertas, TalkBack no recorre lo de detrás (ya no son ventanas modales).
         val coverOpen = openDay != null ||

@@ -345,7 +345,8 @@ class MainViewModel(
             // sigue valiendo con la previsión y la hora de ahora (H8). Leer lo guardado no llama a ningún proveedor (H5).
             if (state is UiState.Content && shown.first == state.place) {
                 val zone = ZoneId.of(state.snapshot.zoneId)
-                state.copy(report = visibleReport(shown.second, reportFacts(state.snapshot, state.now, zone)?.basis))
+                // Sin parte guardado (nadie ha puesto clave) no se calcula nada (029).
+                state.copy(report = shown.second?.let { visibleReport(it, reportFacts(state.snapshot, state.now, zone)?.basis) })
             } else state
         }.map { state ->
             if (state is UiState.Content) state.copy(ask = askEntryOf(state)) else state

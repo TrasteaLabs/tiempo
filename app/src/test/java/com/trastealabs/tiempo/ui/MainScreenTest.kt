@@ -1626,7 +1626,10 @@ class MainScreenTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             intro = rememberIntro(play = true)
-            MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, skyClock = SkyClock(), intro = intro)
+            MainScreen(
+                content(), {}, {}, {}, phoneZone = TestData.zone, skyClock = SkyClock(), intro = intro,
+                photoCache = rememberPhotos(kotlinx.coroutines.Dispatchers.Unconfined),
+            )
         }
         rule.mainClock.advanceTimeByFrame()
         fun top() = rule.onNodeWithTag("main_scroll").fetchSemanticsNode().positionInRoot.y
@@ -1678,10 +1681,64 @@ class MainScreenTest {
     // ---------- 007 · H15: la entrada al abrir ----------
 
     /** Como `MainActivity`: la entrada se decide con [gate] y el primer estado que no sea la carga. */
-    private fun showIntro(state: () -> UiState, gate: IntroGate, allowed: Boolean = true, onRefresh: () -> Unit = {}) = rule.setContent {
+    private fun showIntro(
+        state: () -> UiState, gate: IntroGate, allowed: Boolean = true,
+        loader: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Unconfined, onRefresh: () -> Unit = {},
+    ) = rule.setContent {
         val s = state()
         val intro = rememberMainIntro(s, gate, MotionSettings { allowed })
-        MainScreen(s, onRefresh, {}, {}, phoneZone = TestData.zone, intro = intro)
+        MainScreen(s, onRefresh, {}, {}, phoneZone = TestData.zone, intro = intro, photoCache = rememberPhotos(loader))
+    }
+
+    /** Las fotos con su propio [loader]: `Unconfined` no salta de hilo y el reloj del test manda. */
+    @androidx.compose.runtime.Composable
+    private fun rememberPhotos(loader: kotlinx.coroutines.CoroutineDispatcher): com.trastealabs.tiempo.ui.scene.PhotoCache {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        return androidx.compose.runtime.remember { com.trastealabs.tiempo.ui.scene.PhotoCache(context, loader = loader) }
+    }
+
+    @Test fun `el velo no se levanta hasta que el cielo de verdad esta, y no asoma el de nubes (029)`() {
+        // Un hilo que no trabaja hasta que se le dice.
+        val queue = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        val held = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queue += block }
+        }
+        var state by mutableStateOf<UiState>(UiState.Loading)
+        rule.mainClock.autoAdvance = false
+        showIntro({ state }, IntroGate(), loader = held)
+        rule.mainClock.advanceTimeByFrame()
+        val loading = "sky-photo-${LOADING_PHOTO.file}"
+        rule.onNodeWithTag(loading).assertDoesNotExist()
+        // Con niebla: una foto que no es la de la carga.
+        val data = content().let { it.copy(snapshot = it.snapshot.copy(current = it.snapshot.current.copy(weatherCode = 45))) }
+        val real = "sky-photo-${skyPhotoNow(data.snapshot, data.now).file}"
+        state = data
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(SCENE_WAIT_MS - 500)
+        // Con la foto a medias, el velo sigue entero aunque ya haya pasado lo que dura la entrada.
+        rule.onNodeWithTag("intro-veil").assertExists()
+        rule.onNodeWithTag(real).assertDoesNotExist()
+        while (true) (queue.poll() ?: break).run()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithTag("intro-veil").assertExists()
+        rule.onNodeWithTag(real).assertExists()
+        rule.onNodeWithTag(loading).assertDoesNotExist()
+        rule.mainClock.advanceTimeBy(INTRO_MS)
+        rule.onNodeWithTag("intro-veil").assertDoesNotExist()
+    }
+
+    @Test fun `si el cielo no llega a prepararse el velo se va igual, con la foto puesta (029)`() {
+        val stuck = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) = Unit
+        }
+        val data = content()
+        rule.mainClock.autoAdvance = false
+        showIntro({ data }, IntroGate(), loader = stuck)
+        rule.mainClock.advanceTimeBy(SCENE_WAIT_MS + 100)
+        rule.onNodeWithTag("sky-photo-${skyPhotoNow(data.snapshot, data.now).file}").assertExists()
+        rule.mainClock.advanceTimeBy(INTRO_MS + 100)
+        rule.onNodeWithTag("intro-veil").assertDoesNotExist()
     }
 
     @Test fun `al abrir en frio con datos sale el velo y a 1 s ya no esta (H15)`() {

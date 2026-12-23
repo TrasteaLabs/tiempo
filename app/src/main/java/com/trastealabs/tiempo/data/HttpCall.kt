@@ -3,7 +3,6 @@ package com.trastealabs.tiempo.data
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -17,7 +16,7 @@ import kotlin.coroutines.resumeWithException
  *
  * [read] lee la respuesta en el hilo de OkHttp (y la cierra al acabar); lo que lance llega a quien llama.
  */
-internal suspend fun <T> OkHttpClient.fetch(request: Request, read: (Response) -> T): T =
+internal suspend fun <T> Call.Factory.fetch(request: Request, read: (Response) -> T): T =
     suspendCancellableCoroutine { cont ->
         val call = newCall(request)
         cont.invokeOnCancellation { call.cancel() }

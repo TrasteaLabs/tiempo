@@ -43,6 +43,7 @@ import com.trastealabs.tiempo.ui.glass.GlassTone
 import com.trastealabs.tiempo.ui.glass.forPhoto
 import com.trastealabs.tiempo.ui.glass.glassTextShadow
 import com.trastealabs.tiempo.ui.introAstro
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -220,6 +221,10 @@ val LocalGlassTone: ProvidableCompositionLocal<GlassTone> = compositionLocalOf {
  * animaciones o ahorro de batería). Etiquetas para los tests: `sky-moving` o `sky-still` según [clock], y
  * `sky-photo-<recurso>` por cada foto que se ve (dos durante el fundido). [scroll] es el desplazamiento del contenido: la
  * luna sube a la mitad de velocidad. Con [intro], el astro (la luna, o el destello del sol) sube a su sitio al abrir.
+ *
+ * 029: mientras el velo de la entrada tapa ([covered]) no se pinta nada. Con datos (sin [waiting]) se preparan en segundo
+ * plano la foto, la capa de luz y la luna, y [onReady] avisa de que el velo ya se puede ir: la escena entra directa, sin
+ * fundido. Sin velo, la primera sale en el acto, como siempre, y los cambios se preparan antes de fundir.
  */
 @Composable
 fun SceneBackdrop(
@@ -231,18 +236,24 @@ fun SceneBackdrop(
     intro: IntroState? = null,
     scroll: () -> Int = { 0 },
     light: Boolean = false,
+    covered: Boolean = false,
+    waiting: Boolean = false,
+    onReady: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     val anchor = remember { Backdrop.Anchor() }
+    val density = LocalDensity.current.density
     val moving = clock != null
-    // El fundido: [current] entra sobre [leaving].
-    var current by remember { mutableStateOf(Shown(photo, effects)) }
+    // El fundido: [current] entra sobre [leaving]. Bajo el velo sigue al dato sin fundir: aún no se ve.
+    var current by remember(covered, if (covered) Shown(photo, effects) else null) { mutableStateOf(Shown(photo, effects)) }
     var leaving by remember { mutableStateOf<Shown?>(null) }
     val fade = remember { Animatable(1f) }
     LaunchedEffect(photo, effects) {
         val next = Shown(photo, effects)
         if (next == current) return@LaunchedEffect
+        // La escena nueva se prepara fuera del hilo principal; mientras, sigue la de antes.
+        withContext(photos.loader) { photos.prepare(next, size, density, light) }
         // A mitad de otro fundido (A→B y llega C), sale la que más se ve: así no salta de golpe.
         if (leaving == null || fade.value >= 0.5f) leaving = current
         current = next
@@ -250,22 +261,28 @@ fun SceneBackdrop(
         fade.animateTo(1f, tween(if (moving) PHOTO_FADE_MS else PHOTO_FADE_STILL_MS, easing = LinearEasing))
         leaving = null
     }
-    val currentImage = remember(current.photo, size, photos) {
-        if (size.width > 0 && size.height > 0) photos.get(current.photo, size.width, size.height) else null
+    val moonReady = moon == null || moon.lit != null
+    val whenReady by rememberUpdatedState(onReady)
+    LaunchedEffect(covered, waiting, photo, effects, size, moonReady) {
+        if (!covered || waiting || !moonReady || size.width <= 0 || size.height <= 0) return@LaunchedEffect
+        withContext(photos.loader) { photos.prepare(Shown(photo, effects), size, density, light) }
+        whenReady()
+    }
+    val currentImage = remember(covered, current.photo, size, photos) {
+        if (!covered && size.width > 0 && size.height > 0) photos.scene(current.photo, size.width, size.height) else null
     }
     val leavingImage = remember(leaving?.photo, size, photos) {
-        leaving?.photo?.takeIf { size.width > 0 && size.height > 0 }?.let { photos.get(it, size.width, size.height) }
+        leaving?.photo?.takeIf { size.width > 0 && size.height > 0 }?.let { photos.scene(it, size.width, size.height) }
     }
-    val density = LocalDensity.current.density
     val currentScroll by rememberUpdatedState(scroll)
     val currentIntro by rememberUpdatedState(intro)
     val lit = remember(moon?.lit) { moon?.lit?.asImageBitmap() }
-    val currentLight = rememberLightLayer(light, current.effects, size, density, photos)
+    val currentLight = rememberLightLayer(light && !covered, current.effects, size, density, photos)
     val leavingLight = rememberLightLayer(
         // Solo se construye si lo que sale lleva otra cosa encima: con los mismos efectos se pinta una sola capa.
         light && leaving != null && leaving?.effects != current.effects, leaving?.effects ?: SkyEffects.NONE, size, density, photos,
     )
-    val backdrop = remember(anchor, currentImage, leavingImage, moon, lit, density, currentLight, leavingLight) {
+    val backdrop = remember(anchor, covered, currentImage, leavingImage, moon, lit, density, currentLight, leavingLight) {
         Backdrop(
             anchor,
             size = { size },
@@ -286,6 +303,7 @@ fun SceneBackdrop(
             scenes = {
                 val out = leaving
                 val now = current
+                if (covered) return@Backdrop emptyList()
                 // Si lo de encima no cambia (solo la foto), una sola vez: dos mitades de lo mismo no suman uno entero.
                 if (out == null || out.effects == now.effects) {
                     listOf(ScenePass(currentLight, now.effects.moon, 1f))
@@ -308,7 +326,7 @@ fun SceneBackdrop(
         // El cielo, en su capa: repintarlo (fundido, luna) no vuelve a grabar el contenido.
         Box(Modifier.matchParentSize().graphicsLayer().drawBehind { backdrop.draw(this) })
         leaving?.let { Box(Modifier.matchParentSize().testTag("sky-photo-${it.photo.file}")) }
-        Box(Modifier.matchParentSize().testTag("sky-photo-${current.photo.file}"))
+        if (!covered) Box(Modifier.matchParentSize().testTag("sky-photo-${current.photo.file}"))
         CompositionLocalProvider(
             LocalBackdrop provides backdrop,
             LocalGlassTone provides tone,
@@ -322,10 +340,14 @@ fun SceneBackdrop(
 /** La capa de luz de [effects] al tamaño de la pantalla, o `null` si [enabled] no, o aún no hay tamaño. */
 @Composable
 private fun rememberLightLayer(enabled: Boolean, effects: SkyEffects, size: IntSize, density: Float, photos: PhotoCache): LightLayer? {
-    val clouds = remember(enabled, effects, size.height, photos) {
-        if (enabled && size.height > 0 && LightLayer.needsClouds(effects)) photos.cloudLayer(size.height) else null
+    return remember(enabled, effects, size, density, photos) {
+        if (enabled && size.width > 0 && size.height > 0) photos.light(effects, size.width, size.height, density) else null
     }
-    return remember(enabled, effects, size, density, clouds) {
-        if (enabled && size.width > 0 && size.height > 0) LightLayer(effects, size.width.toFloat(), size.height.toFloat(), density, clouds) else null
-    }
+}
+
+/** Deja en memoria lo que pinta [shown], para que la composición no lo tenga que hacer (029). */
+private fun PhotoCache.prepare(shown: Shown, size: IntSize, density: Float, light: Boolean) {
+    if (size.width <= 0 || size.height <= 0) return
+    scene(shown.photo, size.width, size.height)
+    if (light) light(shown.effects, size.width, size.height, density)
 }

@@ -7,14 +7,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.OkHttpClient
+import okhttp3.Call
 
 /**
  * 016 P2. Claude por HTTP (contrato de plan.md). Sin `temperature`, `top_p`, `top_k`, `thinking` ni prefill: dan 400
  * en este modelo. Una sola petición, sin reintentos.
  */
 class ClaudeWriter(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     private val key: String,
     private val baseUrl: String = "https://api.anthropic.com/v1/messages",
     private val model: String = AiModels.CLAUDE,

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import com.trastealabs.tiempo.ui.scene.MotionSettings
+import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.pow
 
@@ -20,6 +21,9 @@ import kotlin.math.pow
 
 /** Lo que dura la entrada entera: el astro acaba aquí (H15: como mucho 1 s). */
 const val INTRO_MS = 800L
+
+/** Lo que el velo espera como mucho a que la escena esté lista (029). */
+const val SCENE_WAIT_MS = 1_500L
 
 private const val VEIL_MS = 420.0
 private const val ASTRO_MS = 800.0
@@ -59,6 +63,14 @@ class IntroState internal constructor() {
     var running by mutableStateOf(true)
         private set
 
+    /** 029: la escena de verdad ya está preparada detrás del velo; hasta entonces el velo no se mueve. */
+    var ready by mutableStateOf(false)
+        private set
+
+    fun sceneReady() {
+        ready = true
+    }
+
     internal fun advance(ms: Long) {
         msState.longValue = ms
         if (ms >= INTRO_MS) running = false
@@ -67,13 +79,20 @@ class IntroState internal constructor() {
 
 /**
  * La entrada: con [play], corre por fotogramas hasta [INTRO_MS]; con [waiting] (aún sin decidir), quieta al principio
- * (el velo tapa del todo). `null` si no hay entrada o ya acabó.
+ * (el velo tapa del todo). Empieza a contar cuando la escena está lista ([IntroState.sceneReady], lo dice la principal) o,
+ * si tarda demasiado, a los [SCENE_WAIT_MS]. `null` si no hay entrada o ya acabó.
  */
 @Composable
 fun rememberIntro(play: Boolean, waiting: Boolean = false): IntroState? {
     val intro = remember { IntroState() }
-    LaunchedEffect(play) {
+    LaunchedEffect(play, intro.ready) {
         if (!play || !intro.running) return@LaunchedEffect
+        if (!intro.ready) {
+            // Nunca un velo que no se va: pasado el tope, la escena se pinta en el acto, como sin entrada.
+            delay(SCENE_WAIT_MS)
+            intro.sceneReady()
+            return@LaunchedEffect
+        }
         val start = withFrameMillis { it }
         while (intro.running) {
             val now = withFrameMillis { it }

@@ -30,10 +30,10 @@ class MoonCacheTest {
         assertEquals(512, map.height)
     }
 
-    @Test fun `la luna llena mide 512 x 512 y la segunda vez es la misma`() {
+    @Test fun `la luna llena mide 320 x 320 y la segunda vez es la misma`() {
         val first = MoonCache.litNow(context, 0.5, south = false)
-        assertEquals(512, first.width)
-        assertEquals(512, first.height)
+        assertEquals(320, first.width)
+        assertEquals(320, first.height)
         assertSame(first, MoonCache.litNow(context, 0.5, south = false))
         assertSame(first, MoonCache.peek(0.5, south = false))
         // El sur es otra.
@@ -42,7 +42,7 @@ class MoonCacheTest {
 
     @Test fun `con 5 fases distintas se queda con 4`() {
         listOf(0.1, 0.2, 0.3, 0.4, 0.6).forEach { MoonCache.litNow(context, it, south = false) }
-        assertEquals(4, MoonCache.count)
+        assertEquals(2, MoonCache.count)
         assertEquals(null, MoonCache.peek(0.1, south = false))
     }
 }

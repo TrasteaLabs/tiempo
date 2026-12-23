@@ -21,7 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
+import okhttp3.Call
 import okhttp3.Request
 import java.io.IOException
 import java.math.BigDecimal
@@ -41,7 +41,7 @@ fun LatLon.rounded(): LatLon = LatLon(lat.round2(), lon.round2())
 private fun Double.round2(): Double = BigDecimal(this).setScale(2, RoundingMode.HALF_UP).toDouble()
 
 class OpenMeteoClient(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     private val baseUrl: String = "https://api.open-meteo.com/v1/forecast",
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : WeatherSource {

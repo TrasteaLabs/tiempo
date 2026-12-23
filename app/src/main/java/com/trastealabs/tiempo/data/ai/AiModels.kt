@@ -12,7 +12,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -52,7 +51,7 @@ internal val aiJson = Json { ignoreUnknownKeys = true }
  * Una sola petición POST de JSON, sin reintentos. Devuelve el cuerpo si el estado es 2xx; si no, lanza la
  * [AiException] que decida [mapError] (estado, cuerpo). Nunca escribe en ningún log ni mete cabeceras en un mensaje.
  */
-internal suspend fun OkHttpClient.postJson(
+internal suspend fun Call.Factory.postJson(
     url: String,
     headers: Map<String, String>,
     body: JsonObject,

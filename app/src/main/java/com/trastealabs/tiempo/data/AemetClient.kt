@@ -10,6 +10,7 @@ import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.w3c.dom.Document
@@ -64,7 +65,7 @@ fun aemetHttp(base: OkHttpClient, cacheDir: File): OkHttpClient =
  * tar.gz salieron los avisos del sitio y no se ha movido, ni se pide ni se analiza.
  */
 class AemetClient(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     private val rssUrl: String = "https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/rss/CAP_AFAE_RSS.xml",
 ) : WarningSource {
 

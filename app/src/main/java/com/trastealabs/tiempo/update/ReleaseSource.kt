@@ -4,7 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
+import okhttp3.Call
 import okhttp3.Request
 import java.io.IOException
 
@@ -40,7 +40,7 @@ fun interface ReleaseSource {
  * falla o no hay estable (404), vale la lista tal cual.
  */
 class GithubReleaseSource(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     private val url: String = UpdateConfig.RELEASES_API_URL,
 ) : ReleaseSource {
     private val latestUrl: String? = url.toHttpUrlOrNull()?.newBuilder()?.query(null)?.addPathSegment("latest")?.build()?.toString()

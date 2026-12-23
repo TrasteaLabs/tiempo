@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.domain
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -47,14 +48,19 @@ fun daysFrom(snapshot: WeatherSnapshot, now: Long): List<DayPoint> {
  * Icono de un día (H4) con sus horas de 06:00 a 17:59: si hay precipitación en al menos dos de ellas,
  * la más grave; si no, el cielo más frecuente (a igualdad, el más grave).
  */
-fun dayIconSky(date: String, hourly: List<HourPoint>, zone: ZoneId): Sky {
-    val skies = hourly
-        .filter {
-            val local = Instant.ofEpochSecond(it.time).atZone(zone)
-            local.toLocalDate().toString() == date && local.hour in 6..17
-        }
-        .map { skyOf(it.weatherCode) }
-    if (skies.isEmpty()) return Sky.CLOUDY
+fun dayIconSky(date: String, hourly: List<HourPoint>, zone: ZoneId): Sky = daySkies(hourly, zone)[date] ?: Sky.CLOUDY
+
+/** [dayIconSky] de todos los días de una vez (029): las listas recorren las horas una sola vez. Sin horas de día, no sale. */
+fun daySkies(hourly: List<HourPoint>, zone: ZoneId): Map<String, Sky> {
+    val byDay = LinkedHashMap<LocalDate, MutableList<Sky>>()
+    for (hour in hourly) {
+        val local = Instant.ofEpochSecond(hour.time).atZone(zone)
+        if (local.hour in 6..17) byDay.getOrPut(local.toLocalDate()) { ArrayList() } += skyOf(hour.weatherCode)
+    }
+    return byDay.entries.associate { (date, skies) -> date.toString() to daySky(skies) }
+}
+
+private fun daySky(skies: List<Sky>): Sky {
     val wet = skies.filter { it.isPrecipitation }
     if (wet.size >= 2) return wet.max()
     return skies.groupingBy { it }.eachCount()

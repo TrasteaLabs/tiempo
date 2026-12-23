@@ -45,7 +45,8 @@ class SceneBackdropTest {
     @get:Rule val rule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val photos = PhotoCache(context)
+    // Las escenas se preparan sin saltar de hilo, para que el reloj del test mande.
+    private val photos = PhotoCache(context, loader = kotlinx.coroutines.Dispatchers.Unconfined)
 
     // 120 × 266 dp a 1 px/dp: pequeño, para que los tests vayan rápido.
     private val w = 120
@@ -191,6 +192,47 @@ class SceneBackdropTest {
         show({ SkyPhoto.RAIN }, effectsOf(Sky.RAIN, DayMoment.DAY), clock = SkyClock(), light = true)
         // Con un bucle de fotogramas, esperar a que se pare no terminaría.
         rule.waitForIdle()
+    }
+
+    @Test fun `bajo el velo no se pide foto y la primera con datos entra directa, sin fundido (029)`() {
+        var covered by mutableStateOf(true)
+        var waiting by mutableStateOf(true)
+        var photo by mutableStateOf(SkyPhoto.CLOUDS)
+        var ready = 0
+        var seen: Backdrop? = null
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.size(w.dp, h.dp)) {
+                    SceneBackdrop(
+                        photo, effectsOf(Sky.FOG, DayMoment.DAY), photos, clock = SkyClock(), light = true,
+                        covered = covered, waiting = waiting, onReady = { ready++; covered = false },
+                    ) { seen = LocalBackdrop.current }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("cargando no se lee ninguna foto", 0, photos.count)
+        rule.onNodeWithTag("sky-photo-sky_nubes").assertDoesNotExist()
+        assertEquals(0, ready)
+        // Llegan los datos: se prepara la suya, se avisa, y sale entera sin la de nubes debajo.
+        rule.runOnUiThread { photo = SkyPhoto.FOG; waiting = false }
+        repeat(4) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(1, ready)
+        rule.onNodeWithTag("sky-photo-sky_niebla").assertExists()
+        rule.onNodeWithTag("sky-photo-sky_nubes").assertDoesNotExist()
+        val first = paint(seen!!).toPixelMap()[w / 2, 2]
+        rule.mainClock.advanceTimeBy(PHOTO_FADE_MS + 100L)
+        assertEquals("el primer fotograma ya es el definitivo", paint(seen!!).toPixelMap()[w / 2, 2], first)
+    }
+
+    @Test fun `la foto de la escena se lee a la mitad, tambien en pantallas grandes (029)`() {
+        assertEquals(540, photos.scene(SkyPhoto.RAIN, 1080, 2400).width)
+        assertEquals(540, photos.scene(SkyPhoto.RAIN, 1440, 3200).width)
+        assertEquals("comparte la de la ventana del día", 1, photos.count)
     }
 
     @Test fun `sin reloj el fundido dura 150 ms`() {

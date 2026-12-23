@@ -45,7 +45,8 @@ import com.trastealabs.tiempo.domain.DayPoint
 import com.trastealabs.tiempo.domain.Reliability
 import com.trastealabs.tiempo.domain.ReliabilityLevel
 import com.trastealabs.tiempo.domain.HourPoint
-import com.trastealabs.tiempo.domain.dayIconSky
+import com.trastealabs.tiempo.domain.Sky
+import com.trastealabs.tiempo.domain.daySkies
 import com.trastealabs.tiempo.domain.level
 import com.trastealabs.tiempo.domain.longDayLabel
 import com.trastealabs.tiempo.domain.shownDegrees
@@ -84,6 +85,7 @@ fun DailyList(
 ) {
     if (days.isEmpty()) return
     val levels = rowLevels(reliability)
+    val skies = remember(hourly, zone) { daySkies(hourly, zone) }
     val low = minOf(days.minOf { it.minC }, nowC ?: Double.MAX_VALUE)
     val high = maxOf(days.maxOf { it.maxC }, nowC ?: -Double.MAX_VALUE, low + 1.0)
     val weekdays = stringArrayResource(R.array.weekdays_short)
@@ -94,7 +96,7 @@ fun DailyList(
             val isToday = day.date == today
             val name = if (isToday) todayLabel else weekdays[LocalDate.parse(day.date).dayOfWeek.value - 1]
             val columns = if (levels == null) PlainColumns else ReliabilityColumns
-            DayRow(name, day, hourly, zone, low, high, if (isToday) nowC else null, columns, levels?.get(day.date), onDayClick)
+            DayRow(name, day, skies[day.date] ?: Sky.CLOUDY, low, high, if (isToday) nowC else null, columns, levels?.get(day.date), onDayClick)
         }
     }
 }
@@ -103,8 +105,7 @@ fun DailyList(
 private fun DayRow(
     name: String,
     day: DayPoint,
-    hourly: List<HourPoint>,
-    zone: ZoneId,
+    sky: Sky,
     low: Double,
     high: Double,
     nowC: Double?,
@@ -137,7 +138,7 @@ private fun DayRow(
                 Box(Modifier.size(columns.ring))
             }
         }
-        WeatherIcon(dayIconSky(day.date, hourly, zone), isDay = true, size = 24.dp)
+        WeatherIcon(sky, isDay = true, size = 24.dp)
         // La lluvia, solo si merece la pena mirarla (maqueta: 20 % o más). 024: la misma regla en el día y en el resumen.
         Column(Modifier.width(46.dp * k)) {
             if (day.showsRainProbability()) {
