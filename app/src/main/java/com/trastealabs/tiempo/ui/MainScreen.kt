@@ -280,153 +280,153 @@ fun MainScreen(
         if (intro == null) withContext(photos.loader) { SecondaryScenes.get(context, photo, SCREEN_LOOKS.getValue(photo).sceneVeil) }
     }
     WeatherTheme {
-    Box(Modifier.fillMaxSize()) {
-    SceneBackdrop(
-        photo, effects, photos, clock = skyClock, moon = moon,
-        intro = intro.takeIf { target == Screen.MAIN }, scroll = { scroll.value }, light = true,
-        covered = intro != null && !intro.ready, waiting = content == null, onReady = { intro?.sceneReady() },
-    ) {
-        // La lluvia contra el cristal de las tarjetas de la principal (P2, H8b): gotas fijas.
-        // Una por cielo: si se creara en cada pasada, cada letra del buscador rehacía todas las tarjetas (029).
-        val rain = remember(effects) { GlassRain(effects) }
-        CompositionLocalProvider(LocalGlassRain provides rain) {
-        // Ajustes y Sitios van sobre la escena desenfocada (010) y entran de lado (011); el resto, sobre el cielo de siempre.
-        CompositionLocalProvider(LocalWindowMotion provides (skyClock != null)) {
         Box(Modifier.fillMaxSize()) {
-        ScreenHost(
-            target = target,
-            onBack = {
-                if (settingsOpen) {
-                    settingsOpen = false
-                    focusUpdate = false
-                } else {
-                    placesOpen = false
-                }
-            },
-            onSecondaryActive = { secondaryActive = it },
-            main = {
-                // El velo de lectura de la cabecera sin tarjeta (009, H5), detrás de los textos; solo en la principal con datos.
-                if (bareHeader || (content != null && !bare)) {
-                    HeaderVeil(PHOTO_LOOKS[photo]?.headerVeil ?: 0f, scroll = { if (bareHeader) 0 else scroll.value })
-                }
-                Box(modifier = modifier.fillMaxSize().safeDrawingPadding()) {
-                    when {
-                        bareHeader -> Box(Modifier.fillMaxSize().testTag("bare_header"))
-                        bare -> BareGlass()
-                        else -> MainState(state, onRefresh, onRetry, onRequestPermission, scroll,
-                            onOpenDay = {
-                                dayPlace = shownPlace
-                                dayDate = it
-                            },
-                            onOpenSettings = { settingsOpen = true },
-                            onWarning = { sheetWarningId = it }, onHourly = { hourlySheet = it }, onDays = { daysSheet = it },
-                            onOpenPlaces = { placesOpen = true }, phoneZone = phoneZone,
-                            lastSeenTemp = lastSeenTemp, travel = intro,
-                            onAsk = { askFor = (state as? UiState.Content)?.place },
-                            update = update,
-                            onOpenUpdate = {
-                                focusUpdate = true
-                                settingsOpen = true
-                            },
-                            onUpdate = onUpdate)
-                    }
-                }
-            },
-            secondary = { screen ->
-                SecondaryBackdrop(photo) {
-                    Box(modifier = modifier.fillMaxSize().secondaryContent().safeDrawingPadding()) {
-                        when (screen) {
-                            Screen.SETTINGS -> settingsData?.let {
-                                SettingsScreen(
-                                    it.usage, it.now, onBack = {
+            SceneBackdrop(
+                photo, effects, photos, clock = skyClock, moon = moon,
+                intro = intro.takeIf { target == Screen.MAIN }, scroll = { scroll.value }, light = true,
+                covered = intro != null && !intro.ready, waiting = content == null, onReady = { intro?.sceneReady() },
+            ) {
+                // La lluvia contra el cristal de las tarjetas de la principal (P2, H8b): gotas fijas.
+                // Una por cielo: si se creara en cada pasada, cada letra del buscador rehacía todas las tarjetas (029).
+                val rain = remember(effects) { GlassRain(effects) }
+                CompositionLocalProvider(LocalGlassRain provides rain) {
+                    // Ajustes y Sitios van sobre la escena desenfocada (010) y entran de lado (011); el resto, sobre el cielo de siempre.
+                    CompositionLocalProvider(LocalWindowMotion provides (skyClock != null)) {
+                        Box(Modifier.fillMaxSize()) {
+                            ScreenHost(
+                                target = target,
+                                onBack = {
+                                    if (settingsOpen) {
                                         settingsOpen = false
                                         focusUpdate = false
-                                    },
-                                    refreshes = it.refreshes,
-                                    ai = it.ai, onAi = onAi,
-                                    morning = it.morning, onMorningToggle = onMorningToggle, onMorningTime = onMorningTime,
-                                    update = update, onUpdate = onUpdate, focusUpdate = focusUpdate,
-                                    initialPage = initialSettingsPage,
-                                )
-                            }
-                            Screen.PLACES -> PlacesScreen(
-                                cards = placeCards,
-                                search = search,
-                                onBack = { placesOpen = false },
-                                onSelect = {
-                                    placesOpen = false
-                                    onSelectPlace(it)
+                                    } else {
+                                        placesOpen = false
+                                    }
                                 },
-                                onQueryChange = onQueryChange,
-                                onSaveAndOpen = {
-                                    placesOpen = false
-                                    onSaveAndOpen(it)
+                                onSecondaryActive = { secondaryActive = it },
+                                main = {
+                                    // El velo de lectura de la cabecera sin tarjeta (009, H5), detrás de los textos; solo en la principal con datos.
+                                    if (bareHeader || (content != null && !bare)) {
+                                        HeaderVeil(PHOTO_LOOKS[photo]?.headerVeil ?: 0f, scroll = { if (bareHeader) 0 else scroll.value })
+                                    }
+                                    Box(modifier = modifier.fillMaxSize().safeDrawingPadding()) {
+                                        when {
+                                            bareHeader -> Box(Modifier.fillMaxSize().testTag("bare_header"))
+                                            bare -> BareGlass()
+                                            else -> MainState(state, onRefresh, onRetry, onRequestPermission, scroll,
+                                                onOpenDay = {
+                                                    dayPlace = shownPlace
+                                                    dayDate = it
+                                                },
+                                                onOpenSettings = { settingsOpen = true },
+                                                onWarning = { sheetWarningId = it }, onHourly = { hourlySheet = it }, onDays = { daysSheet = it },
+                                                onOpenPlaces = { placesOpen = true }, phoneZone = phoneZone,
+                                                lastSeenTemp = lastSeenTemp, travel = intro,
+                                                onAsk = { askFor = (state as? UiState.Content)?.place },
+                                                update = update,
+                                                onOpenUpdate = {
+                                                    focusUpdate = true
+                                                    settingsOpen = true
+                                                },
+                                                onUpdate = onUpdate)
+                                        }
+                                    }
                                 },
-                                onDelete = onDeletePlace,
-                                bands = bands,
-                                initialQuery = initialQuery,
-                                bare = bare,
+                                secondary = { screen ->
+                                    SecondaryBackdrop(photo) {
+                                        Box(modifier = modifier.fillMaxSize().secondaryContent().safeDrawingPadding()) {
+                                            when (screen) {
+                                                Screen.SETTINGS -> settingsData?.let {
+                                                    SettingsScreen(
+                                                        it.usage, it.now, onBack = {
+                                                            settingsOpen = false
+                                                            focusUpdate = false
+                                                        },
+                                                        refreshes = it.refreshes,
+                                                        ai = it.ai, onAi = onAi,
+                                                        morning = it.morning, onMorningToggle = onMorningToggle, onMorningTime = onMorningTime,
+                                                        update = update, onUpdate = onUpdate, focusUpdate = focusUpdate,
+                                                        initialPage = initialSettingsPage,
+                                                    )
+                                                }
+                                                Screen.PLACES -> PlacesScreen(
+                                                    cards = placeCards,
+                                                    search = search,
+                                                    onBack = { placesOpen = false },
+                                                    onSelect = {
+                                                        placesOpen = false
+                                                        onSelectPlace(it)
+                                                    },
+                                                    onQueryChange = onQueryChange,
+                                                    onSaveAndOpen = {
+                                                        placesOpen = false
+                                                        onSaveAndOpen(it)
+                                                    },
+                                                    onDelete = onDeletePlace,
+                                                    bands = bands,
+                                                    initialQuery = initialQuery,
+                                                    bare = bare,
+                                                )
+                                                else -> Unit
+                                            }
+                                        }
+                                    }
+                                },
                             )
-                            else -> Unit
                         }
                     }
                 }
-            },
-        )
-        }
-        }
-        }
-        // Sin animaciones (sin reloj del cielo), la ventana, las hojas y el diálogo funden en lugar de moverse (H12).
-        CompositionLocalProvider(LocalWindowMotion provides (skyClock != null)) {
-            if (openDay != null) {
-                DayWindow(
-                    state as UiState.Content,
-                    openDay,
-                    onDateChange = { dayDate = it },
-                    onClose = { dayDate = null },
-                    photos = photos,
-                )
-            }
-            if (content != null && target == Screen.MAIN) {
-                MainSheets(
-                    content,
-                    sheetWarningId, { sheetWarningId = null },
-                    hourlySheet, { hourlySheet = null },
-                    daysSheet, { daysSheet = null },
-                )
-                if (askOpen) {
-                    val snapshot = content.snapshot
-                    val zone = ZoneId.of(snapshot.zoneId)
-                    AskSheet(
-                        place = content.savedName ?: snapshot.place.name,
-                        provider = content.ai.provider,
-                        state = askState,
-                        dataAt = snapshot.fetchedAt,
-                        lastDay = daysFrom(snapshot, content.now).lastOrNull()?.date?.let(java.time.LocalDate::parse)
-                            ?: Instant.ofEpochSecond(content.now).atZone(zone).toLocalDate(),
-                        now = content.now,
-                        zone = zone,
-                        onSend = onAsk,
-                        onCancel = onCancelAsk,
-                        onDismiss = {
-                            askFor = null
-                            onCloseAsk()
-                        },
-                    )
+                // Sin animaciones (sin reloj del cielo), la ventana, las hojas y el diálogo funden en lugar de moverse (H12).
+                CompositionLocalProvider(LocalWindowMotion provides (skyClock != null)) {
+                    if (openDay != null) {
+                        DayWindow(
+                            state as UiState.Content,
+                            openDay,
+                            onDateChange = { dayDate = it },
+                            onClose = { dayDate = null },
+                            photos = photos,
+                        )
+                    }
+                    if (content != null && target == Screen.MAIN) {
+                        MainSheets(
+                            content,
+                            sheetWarningId, { sheetWarningId = null },
+                            hourlySheet, { hourlySheet = null },
+                            daysSheet, { daysSheet = null },
+                        )
+                        if (askOpen) {
+                            val snapshot = content.snapshot
+                            val zone = ZoneId.of(snapshot.zoneId)
+                            AskSheet(
+                                place = content.savedName ?: snapshot.place.name,
+                                provider = content.ai.provider,
+                                state = askState,
+                                dataAt = snapshot.fetchedAt,
+                                lastDay = daysFrom(snapshot, content.now).lastOrNull()?.date?.let(java.time.LocalDate::parse)
+                                    ?: Instant.ofEpochSecond(content.now).atZone(zone).toLocalDate(),
+                                now = content.now,
+                                zone = zone,
+                                onSend = onAsk,
+                                onCancel = onCancelAsk,
+                                onDismiss = {
+                                    askFor = null
+                                    onCloseAsk()
+                                },
+                            )
+                        }
+                    }
+                    // Solo con datos ya en pantalla (tras la primera carga), y una sola vez: lo decide quien llama.
+                    // Dentro de la escena, para que su cristal oscuro la difumine.
+                    if (showBatteryTip && state is UiState.Content) {
+                        BatteryDialog(onOpenSettings = onBatteryTipSettings, onDismiss = onBatteryTipDismiss)
+                    }
                 }
             }
-            // Solo con datos ya en pantalla (tras la primera carga), y una sola vez: lo decide quien llama.
-            // Dentro de la escena, para que su cristal oscuro la difumine.
-            if (showBatteryTip && state is UiState.Content) {
-                BatteryDialog(onOpenSettings = onBatteryTipSettings, onDismiss = onBatteryTipDismiss)
+            // El velo del color de arranque, encima de todo: no recoge toques ni se lee (sin semántica propia).
+            if (intro != null) {
+                Box(Modifier.fillMaxSize().testTag("intro-veil").drawBehind { drawRect(veil, alpha = introVeil(intro.ms)) })
             }
         }
-    }
-    // El velo del color de arranque, encima de todo: no recoge toques ni se lee (sin semántica propia).
-    if (intro != null) {
-        Box(Modifier.fillMaxSize().testTag("intro-veil").drawBehind { drawRect(veil, alpha = introVeil(intro.ms)) })
-    }
-    }
     }
 }
 
