@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.refresh
 
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.trastealabs.tiempo.data.AirSource
 import com.trastealabs.tiempo.data.KnownWarnings
 import com.trastealabs.tiempo.data.LocationSource
@@ -100,7 +101,9 @@ class WeatherRepository(
     private val air: AirSource,
     private val places: PlaceLookup,
     private val location: LocationSource,
-    private val store: SnapshotStore,
+    /** `internal` solo para la demo (debug), que escribe en este mismo almacén. */
+    @get:VisibleForTesting
+    internal val store: SnapshotStore,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
     private val onUpdated: suspend () -> Unit = {},
     /** Los sitios guardados (006); null en los tests de antes, y entonces no hay guardados. */

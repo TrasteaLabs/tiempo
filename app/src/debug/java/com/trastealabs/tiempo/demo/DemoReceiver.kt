@@ -6,14 +6,12 @@ import android.content.Intent
 import android.util.Log
 import androidx.glance.appwidget.updateAll
 import com.trastealabs.tiempo.WeatherApp
-import com.trastealabs.tiempo.data.SnapshotStore
 import com.trastealabs.tiempo.domain.AskResult
 import com.trastealabs.tiempo.domain.MorningText
 import com.trastealabs.tiempo.domain.Scene
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.WarningLevel
 import com.trastealabs.tiempo.refresh.MorningNotifier
-import com.trastealabs.tiempo.refresh.WeatherRepository
 import com.trastealabs.tiempo.widget.WeatherWidget
 import com.trastealabs.tiempo.widget.WidgetDemo
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +60,9 @@ class DemoReceiver : BroadcastReceiver() {
                 val state = demoState(scene, badge, fetchedAt, place = place, moonPhase = moon)
                 // 025: `--es rain none|later|now|allday|chance|full`: la lluvia de las próximas 24 h ([demoRain]).
                 val shown = demoRain(withLevel(state, level, long), rainKind, fetchedAt)
-                storeOf(app.repository).write(shown)
+                // El almacén del repositorio, el que leen la app y el widget (con su caché): escribir en otro
+                // `SnapshotStore` del mismo fichero no se vería hasta reiniciar el proceso.
+                app.repository.store.write(shown)
                 // 018 P3: `--es phrase short|long|none|<texto>` guarda un parte con esa frase (el 4×2 la enseña); sin la orden, no se toca.
                 if (phraseKind != null) shown.snapshot?.let { s -> demoWidgetReport(demoPhrase(phraseKind), s, System.currentTimeMillis() / 1000)?.let { app.reportStore.write(it) } }
                 WeatherWidget().updateAll(app)
@@ -120,16 +120,6 @@ class DemoReceiver : BroadcastReceiver() {
         }
         return state.copy(snapshot = snapshot.copy(warnings = warnings))
     }
-
-    /**
-     * El almacén del repositorio, el que leen la app y el widget (con su caché): escribir en otro
-     * `SnapshotStore` del mismo fichero no se vería hasta reiniciar el proceso. Solo para esta herramienta.
-     */
-    private fun storeOf(repository: WeatherRepository): SnapshotStore =
-        WeatherRepository::class.java.getDeclaredField("store").run {
-            isAccessible = true
-            get(repository) as SnapshotStore
-        }
 
     private companion object {
         const val TAG = "DemoReceiver"

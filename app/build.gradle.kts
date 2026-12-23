@@ -72,7 +72,6 @@ android {
         // así se instala encima de la debug sin perder nada. Va después de `release` para copiarla.
         create("perf") {
             initWith(getByName("release"))
-            proguardFile("proguard-perf.pro")   // lo que la demo lee por reflexión
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             isProfileable = true
