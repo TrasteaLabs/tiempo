@@ -42,6 +42,16 @@ class DayIconSkyTest {
         assertEquals(Sky.CLOUDY, dayIconSky(date, hours, TestData.zone))
     }
 
+    @Test fun `daySkies da de una vez lo mismo que dayIconSky dia a dia (029)`() {
+        val hours = day { h -> if (h in 10..14) storm else clear } + (0 until 24).map { h ->
+            HourPoint(TestData.at(2025, 6, 11, h), 20.0, 0, 0.0, if (h < 13) cloudy else rain, true)
+        } + (0 until 5).map { h -> HourPoint(TestData.at(2025, 6, 12, h), 20.0, 0, 0.0, rain, false) }
+        val skies = daySkies(hours, TestData.zone)
+        assertEquals(mapOf("2025-06-10" to Sky.STORM, "2025-06-11" to Sky.RAIN), skies)
+        for ((d, sky) in skies) assertEquals(d, sky, dayIconSky(d, hours, TestData.zone))
+        assertEquals("sin horas de día, nubes, como siempre", Sky.CLOUDY, dayIconSky("2025-06-12", hours, TestData.zone))
+    }
+
     @Test fun `las 18 00 ya no cuentan`() {
         val hours = day { h -> if (h in 18..19) rain else clear }
         assertEquals(Sky.CLEAR, dayIconSky(date, hours, TestData.zone))

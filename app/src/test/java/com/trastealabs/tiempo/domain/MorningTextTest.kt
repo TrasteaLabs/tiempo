@@ -65,39 +65,44 @@ class MorningTextTest {
     private val sevenThirty = TestData.at(2026, 11, 16, 7, 30)
 
     @Test fun `morningDue apagada nunca`() {
-        assertFalse(morningDue(sevenThirty + 60, zone, false, minute, ""))
+        assertFalse(morningDue(sevenThirty + 60, zone, false, minute, "", ""))
     }
 
     @Test fun `morningDue antes de la hora no`() {
-        assertFalse(morningDue(sevenThirty - 1, zone, true, minute, ""))
+        assertFalse(morningDue(sevenThirty - 1, zone, true, minute, "", ""))
     }
 
     @Test fun `morningDue desde la hora en punto y hasta dos horas despues`() {
-        assertTrue(morningDue(sevenThirty, zone, true, minute, ""))
-        assertTrue(morningDue(sevenThirty + MORNING_GRACE_S, zone, true, minute, ""))
+        assertTrue(morningDue(sevenThirty, zone, true, minute, "", ""))
+        assertTrue(morningDue(sevenThirty + MORNING_GRACE_S, zone, true, minute, "", ""))
     }
 
     @Test fun `morningDue pasadas las dos horas no`() {
-        assertFalse(morningDue(sevenThirty + MORNING_GRACE_S + 1, zone, true, minute, ""))
+        assertFalse(morningDue(sevenThirty + MORNING_GRACE_S + 1, zone, true, minute, "", ""))
     }
 
     @Test fun `morningDue ya avisado hoy no, aunque sea ayer si`() {
-        assertFalse(morningDue(sevenThirty + 60, zone, true, minute, "2026-11-16"))
-        assertTrue(morningDue(sevenThirty + 60, zone, true, minute, "2026-11-15"))
+        assertFalse(morningDue(sevenThirty + 60, zone, true, minute, "2026-11-16", ""))
+        assertTrue(morningDue(sevenThirty + 60, zone, true, minute, "2026-11-15", ""))
+        // 029: las dos fechas cuentan por separado; una por delante de hoy no tapa a la otra.
+        assertFalse(morningDue(sevenThirty + 60, zone, true, minute, "", "2026-11-16"))
+        assertFalse(morningDue(sevenThirty + 60, zone, true, minute, "2026-11-16", "2026-11-17"))
+        assertFalse(morningDue(sevenThirty + 60, zone, true, minute, "2026-11-17", "2026-11-16"))
+        assertTrue(morningDue(sevenThirty + 60, zone, true, minute, "2026-11-15", "2026-11-17"))
     }
 
     @Test fun `morningDue usa el dia local de la zona dada`() {
         // Las 08:00 de Madrid son las 02:00 en Nueva York: allí todavía no es la hora.
         val ny = ZoneId.of("America/New_York")
         val madridMorning = Instant.parse("2026-11-16T07:00:00Z").epochSecond // 08:00 en Madrid, 02:00 en Nueva York
-        assertTrue(morningDue(madridMorning, zone, true, minute, ""))
-        assertFalse(morningDue(madridMorning, ny, true, minute, ""))
+        assertTrue(morningDue(madridMorning, zone, true, minute, "", ""))
+        assertFalse(morningDue(madridMorning, ny, true, minute, "", ""))
     }
 
     @Test fun `morningDue en el dia del cambio de hora de primavera`() {
         val at = TestData.at(2026, 3, 29, 7, 30)
-        assertTrue(morningDue(at, zone, true, minute, "2026-03-28"))
-        assertFalse(morningDue(at - 1, zone, true, minute, "2026-03-28"))
+        assertTrue(morningDue(at, zone, true, minute, "2026-03-28", ""))
+        assertFalse(morningDue(at - 1, zone, true, minute, "2026-03-28", ""))
     }
 
     // --- morningText ---

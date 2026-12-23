@@ -3,7 +3,6 @@ package com.trastealabs.tiempo.domain
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
@@ -63,7 +62,6 @@ data class ReportFacts(
 
 private const val HOUR_S = 3600L
 private const val DESCRIPTION_MAX = 500
-private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 internal val DAY_NAMES = listOf("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 /**
@@ -111,27 +109,27 @@ private fun dayFacts(point: DayPoint, all: List<HourPoint>, now: Long, zone: Zon
     val highest = all.maxByOrNull { it.temperatureC }
     val wet = hours.filter { it.wetHour }
     val spans = runs(hours) { it.wetHour }.map { run ->
-        Span(clock(run.first().time, zone), clock(run.last().time + HOUR_S, zone), run.sumOf { it.precipMm }.roundToInt())
+        Span(clockAt(run.first().time, zone), clockAt(run.last().time + HOUR_S, zone), run.sumOf { it.precipMm }.roundToInt())
     }
     val gust = hours.filter { it.windGustsKmh != null }.maxByOrNull { it.windGustsKmh!! }
     val gustKmh = gust?.windGustsKmh?.takeIf { it >= GUST_KMH }
     val fog = runs(hours) { it.weatherCode == 45 || it.weatherCode == 48 }.firstOrNull()?.let { run ->
-        Span(clock(run.first().time, zone), clock(run.last().time + HOUR_S, zone))
+        Span(clockAt(run.first().time, zone), clockAt(run.last().time + HOUR_S, zone))
     }
     return DayFacts(
         date = point.date,
         label = labelOf(date, todayDate),
         minC = minC,
-        minAt = lowest?.let { clock(it.time, zone) },
+        minAt = lowest?.let { clockAt(it.time, zone) },
         maxC = shownDegrees(point.maxC),
-        maxAt = highest?.let { clock(it.time, zone) },
+        maxAt = highest?.let { clockAt(it.time, zone) },
         rainMm = wet.sumOf { it.precipMm }.roundToInt(),
         rain = spans,
         // «Todo el día» solo si el día entero llueve; a media mañana, lo que queda no es «todo el día».
         rainAllDay = hours.isNotEmpty() && wet.size == hours.size && hours.size == all.size,
-        storm = hours.filter { it.weatherCode in 95..99 }.map { clock(it.time, zone) },
+        storm = hours.filter { it.weatherCode in 95..99 }.map { clockAt(it.time, zone) },
         gustKmh = gustKmh?.roundToInt(),
-        gustAt = gust?.takeIf { gustKmh != null }?.let { clock(it.time, zone) },
+        gustAt = gust?.takeIf { gustKmh != null }?.let { clockAt(it.time, zone) },
         frostC = minC.takeIf { it <= 0 },
         fog = fog,
         snow = wet.isNotEmpty() && wet.count { skyOf(it.weatherCode) == Sky.SNOW } * 2 > wet.size,
@@ -214,7 +212,7 @@ private fun whenText(t: Long, today: LocalDate, zone: ZoneId): String {
         -1L -> "ayer"
         else -> DAY_NAMES[date.dayOfWeek.value - 1]
     }
-    return "$word ${clock(t, zone)}"
+    return "$word ${clockAt(t, zone)}"
 }
 
 private fun labelOf(date: LocalDate, today: LocalDate): String = when (ChronoUnit.DAYS.between(today, date)) {
@@ -224,8 +222,6 @@ private fun labelOf(date: LocalDate, today: LocalDate): String = when (ChronoUni
 }
 
 private fun dateOf(epochSeconds: Long, zone: ZoneId): LocalDate = Instant.ofEpochSecond(epochSeconds).atZone(zone).toLocalDate()
-
-private fun clock(epochSeconds: Long, zone: ZoneId): String = CLOCK.format(Instant.ofEpochSecond(epochSeconds).atZone(zone))
 
 /** 018 (H17): «martes» para «2026-11-17»; null si la fecha no se lee. El modelo no adivina el día de la semana. */
 internal fun weekdayOf(date: String): String? = try {

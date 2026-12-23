@@ -16,6 +16,8 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.trastealabs.tiempo.data.MorningSettings
+import com.trastealabs.tiempo.domain.BACKGROUND_EVERY_S
+import com.trastealabs.tiempo.domain.backupDelay
 import com.trastealabs.tiempo.domain.nextMorning
 import java.time.Instant
 import java.time.LocalTime
@@ -48,12 +50,11 @@ object RefreshScheduler {
 
     /** Clave del `inputData` con quién pidió el refresco (015 P2); el periódico no la lleva y es `WORKER`. */
     const val KEY_ORIGIN = "origin"
-    private const val INTERVAL_MINUTES = 30L
 
     private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
     fun schedule(context: Context) {
-        val periodic = PeriodicWorkRequestBuilder<RefreshWorker>(INTERVAL_MINUTES, TimeUnit.MINUTES)
+        val periodic = PeriodicWorkRequestBuilder<RefreshWorker>(BACKGROUND_EVERY_S, TimeUnit.SECONDS)
             .setConstraints(network)
             .build()
         WorkManager.getInstance(context)
@@ -78,10 +79,12 @@ object RefreshScheduler {
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
 
-    fun scheduleBackupAlarm(context: Context) {
+    /** Dentro de media hora o, con [freshSince] (029: el refresco se saltó por reciente), media hora después de ese dato. */
+    fun scheduleBackupAlarm(context: Context, freshSince: Long? = null, now: Long = System.currentTimeMillis() / 1000) {
+        val delay = if (freshSince == null) BACKGROUND_EVERY_S else backupDelay(freshSince, now)
         alarms(context).setAndAllowWhileIdle(
             AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(INTERVAL_MINUTES),
+            SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(delay),
             pendingIntent(context, RefreshAlarmReceiver.ACTION_REFRESH),
         )
     }

@@ -83,12 +83,15 @@ private fun veilOf(e: SkyEffects): Veil? = when {
     else -> null
 }
 
-private class LightStar(val x: Float, val y: Float, val r: Float, val lo: Float, val period: Float, val phase: Float)
+private class LightStar(val x: Float, val y: Float, val r: Float)
 private class LightFlake(val x: Float, val y: Float, val r: Float, val speed: Float, val sway: Float, val period: Float, val phase: Float)
 
-/** Las 70 estrellas de la maqueta (`rng(77)`), en fracciones de la pantalla y dp. */
+/**
+ * Las 70 estrellas de la maqueta (`rng(77)`), en fracciones de la pantalla y dp. Los tres números que se tiran por
+ * estrella eran su parpadeo: sin ellos, todas cambiarían de sitio desde la segunda.
+ */
 private val STARS: List<LightStar> = Mulberry32(77).let { r ->
-    List(70) { LightStar(r.next(), r.next() * 0.55f, 0.5f + r.next() * r.next() * 1.4f, 0.3f + r.next() * 0.3f, 2 + r.next() * 3, r.next() * TAU.toFloat()) }
+    List(70) { LightStar(r.next(), r.next() * 0.55f, 0.5f + r.next() * r.next() * 1.4f).also { repeat(3) { r.next() } } }
 }
 
 /** Los 26 copos de la maqueta (`rng(91)`): pocos, grandes y lentos. */
@@ -96,8 +99,8 @@ private val FLAKES: List<LightFlake> = Mulberry32(91).let { r ->
     List(26) { LightFlake(r.next(), r.next(), 2.2f + r.next() * 2.8f, 22 + r.next() * 18, 6 + r.next() * 8, 4 + r.next() * 3, r.next() * TAU.toFloat()) }
 }
 
-/** Una capa de nubes de delante: escala, velocidad (dp/s), opacidad, oscurecida, cuánto sube al desplazar. */
-private class VeilPass(val k: Float, val speed: Float, val alpha: Float, val dark: Float, val parallax: Float)
+/** Una capa de nubes de delante: escala, opacidad, oscurecida, cuánto sube al desplazar. */
+private class VeilPass(val k: Float, val alpha: Float, val dark: Float, val parallax: Float)
 
 /**
  * Lo que va encima de la foto (H4, H6): destello, nubes de delante, cortinas y lluvia, bancos de niebla, copos y
@@ -126,11 +129,8 @@ class LightLayer(
     }
     private val veilPasses: List<VeilPass> = when {
         veil == null -> emptyList()
-        effects.rain > 0f -> {
-            val sp = if (effects.rain > 1f) 24f else 15f
-            listOf(VeilPass(1.35f, sp * 0.45f, 0.55f, 0.7f, -0.12f), VeilPass(1f, sp, 0.72f, 1f, -0.2f))
-        }
-        else -> listOf(VeilPass(1f, 10f, if (effects.moon != MoonShow.NONE) 0.75f else 0.7f, 1f, -0.2f))
+        effects.rain > 0f -> listOf(VeilPass(1.35f, 0.55f, 0.7f, -0.12f), VeilPass(1f, 0.72f, 1f, -0.2f))
+        else -> listOf(VeilPass(1f, if (effects.moon != MoonShow.NONE) 0.75f else 0.7f, 1f, -0.2f))
     }
 
     // Las texturas, pintadas una vez.
@@ -184,22 +184,18 @@ class LightLayer(
         val bw = widthPx * 2
         val bh = image.height * bw / image.width
         for (p in veilPasses) {
-            val vs = p.k
-            val off = 0f
             val y = scrollPx * p.parallax
             val filter = ColorFilter.tint(colors.getValue(p.dark), BlendMode.Modulate)
             withTransform({
                 translate(widthPx / 2, y + bh / 2 * p.k - bh * (p.k - 1) * 0.35f)
-                scale(vs, vs, Offset.Zero)
+                scale(p.k, p.k, Offset.Zero)
                 translate(-widthPx / 2, -bh / 2)
             }) {
-                for (x in listOf(off - bw, off)) {
-                    drawImage(
-                        image, IntOffset.Zero, IntSize(image.width, image.height),
-                        IntOffset(x.roundToInt(), 0), IntSize(bw.roundToInt(), bh.roundToInt()),
-                        alpha = fade * p.alpha, colorFilter = filter, filterQuality = FilterQuality.Low,
-                    )
-                }
+                drawImage(
+                    image, IntOffset.Zero, IntSize(image.width, image.height),
+                    IntOffset.Zero, IntSize(bw.roundToInt(), bh.roundToInt()),
+                    alpha = fade * p.alpha, colorFilter = filter, filterQuality = FilterQuality.Low,
+                )
             }
         }
     }
@@ -208,16 +204,14 @@ class LightLayer(
         val bw = widthPx * 2
         fogBanks.forEachIndexed { i, bank ->
             val bh = (200 + i * 30) * px
-            val dir = if (i % 2 == 1) -1 else 1
-            val off = if (dir > 0) 0f else bw / 2
+            // Miden dos pantallas de ancho: los pares enseñan su mitad izquierda y los impares la derecha.
+            val x = if (i % 2 == 1) -widthPx else 0f
             val y = heightPx * (0.3f + i * 0.22f) - bh / 2
-            for (x in listOf(off - bw, off)) {
-                drawImage(
-                    bank, IntOffset.Zero, IntSize(bank.width, bank.height),
-                    IntOffset(x.roundToInt(), y.roundToInt()), IntSize(bw.roundToInt(), bh.roundToInt()),
-                    alpha = fade * 0.55f, filterQuality = FilterQuality.Low,
-                )
-            }
+            drawImage(
+                bank, IntOffset.Zero, IntSize(bank.width, bank.height),
+                IntOffset(x.roundToInt(), y.roundToInt()), IntSize(bw.roundToInt(), bh.roundToInt()),
+                alpha = fade * 0.55f, filterQuality = FilterQuality.Low,
+            )
         }
     }
 
@@ -277,21 +271,17 @@ class LightLayer(
         if (fade <= 0.002f) return
         val speed = effects.rain
         val storm = speed > 1f
-        val cloudV = if (storm) 24f else 15f
         val bw = widthPx * 2
         val whole = Rect(0f, 0f, widthPx, heightPx)
         val canvas = drawContext.canvas
         canvas.saveLayer(whole, androidx.compose.ui.graphics.Paint().apply { alpha = fade })
-        // Cortinas a lo lejos: avanzan con las nubes.
-        val hOff = 0f
+        // Cortinas a lo lejos.
         val hh = hazeImage.height * bw / hazeImage.width
-        for (x in listOf(hOff - bw, hOff)) {
-            drawImage(
-                hazeImage, IntOffset.Zero, IntSize(hazeImage.width, hazeImage.height),
-                IntOffset(x.roundToInt(), (heightPx * 0.12f).roundToInt()), IntSize(bw.roundToInt(), hh.roundToInt()),
-                alpha = if (storm) 1f else 0.8f, filterQuality = FilterQuality.Low,
-            )
-        }
+        drawImage(
+            hazeImage, IntOffset.Zero, IntSize(hazeImage.width, hazeImage.height),
+            IntOffset(0, (heightPx * 0.12f).roundToInt()), IntSize(bw.roundToInt(), hh.roundToInt()),
+            alpha = if (storm) 1f else 0.8f, filterQuality = FilterQuality.Low,
+        )
         // Las dos capas de rayas: cada una se desplaza en diagonal a su velocidad.
         listOf(300f to 0.38f, 640f to 0.5f).forEachIndexed { i, (v, a) ->
             val tile = rainTiles[i]
@@ -310,9 +300,8 @@ class LightLayer(
             }
         }
         // La lluvia nace por debajo de las nubes y va en cortinas que avanzan con ellas (la máscara de la maqueta).
-        val cOff = 0f
         drawRect(
-            Brush.horizontalGradient(*CURTAIN, startX = cOff, endX = cOff + bw, tileMode = TileMode.Repeated),
+            Brush.horizontalGradient(*CURTAIN, startX = 0f, endX = bw, tileMode = TileMode.Repeated),
             blendMode = BlendMode.DstIn,
         )
         drawRect(Brush.verticalGradient(*FALL, startY = 0f, endY = heightPx), blendMode = BlendMode.DstIn)

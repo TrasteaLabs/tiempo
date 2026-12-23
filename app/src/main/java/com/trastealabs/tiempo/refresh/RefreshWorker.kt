@@ -18,7 +18,12 @@ import kotlinx.coroutines.flow.first
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as WeatherApp
-        if (app.repository.refresh(Trigger.BACKGROUND, originOf(inputData)) is RefreshResult.Ok) {
+        val result = app.repository.refresh(Trigger.BACKGROUND, originOf(inputData))
+        // 029: saltado por reciente. La alarma de respaldo cuenta desde ese dato, o el siguiente llegaría pasada la hora.
+        if (result == RefreshResult.Fresh) {
+            app.repository.state.first().snapshot?.let { RefreshScheduler.scheduleBackupAlarm(applicationContext, it.fetchedAt) }
+        }
+        if (result.upToDate) {
             app.reliability.refreshIfDue(System.currentTimeMillis() / 1000)
             // El parte con IA, con la previsión ya guardada y el widget repintado; no cambia el resultado (016 P3, H12).
             app.repository.state.first().snapshot?.let { app.reports.refreshIfDue(it, app.reportStore, ReportScope.HERE) }

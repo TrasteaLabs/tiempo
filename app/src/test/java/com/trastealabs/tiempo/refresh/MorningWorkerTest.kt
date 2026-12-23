@@ -104,11 +104,20 @@ class MorningWorkerTest {
         assertEquals(1, reportCalls)
         assertEquals(1, posted.size)
         assertEquals("Hoy 9° a 18°", posted.single().title)
-        assertEquals("2026-11-16", settings.lastDay)
+        assertEquals("2026-11-16", settings.sentDay)
         val line = log.entries.first().single()
         assertEquals(RefreshOrigin.MORNING, line.origin)
         assertEquals(now, line.at)
         assertEquals(MorningMark(askedAt = askedAt, withAi = false), line.morning)
+    }
+
+    @Test fun `con el dia saltado por delante de hoy avisa una sola vez (029)`() = runTest {
+        // Se encendió con el reloj un día adelantado y luego se corrigió.
+        settings.setEnabled(true, now + 86_400, zone)
+        assertEquals("2026-11-17", settings.skipDay)
+        assertTrue(notice().runIfDue())
+        assertFalse(notice().runIfDue(refreshFirst = false))
+        assertEquals(1, posted.size)
     }
 
     @Test fun `con un parte valido de hoy avisa con el y la linea dice con IA`() = runTest {
@@ -136,6 +145,52 @@ class MorningWorkerTest {
         assertFalse("el refresco lento se cancela", finished)
         assertEquals(1, posted.size)
         assertEquals(0, reportCalls)
+    }
+
+    @Test fun `con AEMET colgada el aviso sale con la prevision recien bajada y pide el parte (029)`() = runTest {
+        snapshot = null
+        val store = com.trastealabs.tiempo.data.SnapshotStore(tmp.newFolder().resolve("snapshot.json"))
+        store.write(com.trastealabs.tiempo.domain.StoredState(TestData.snapshot(now, fetchedAt = now - 5 * 3600), false))
+        val repository = WeatherRepository(
+            weather = object : com.trastealabs.tiempo.data.WeatherSource {
+                override suspend fun fetch(position: com.trastealabs.tiempo.domain.LatLon) =
+                    TestData.snapshot(now).let { s -> s.copy(daily = s.daily.map { it.copy(maxC = 27.0) }) }
+            },
+            warnings = object : com.trastealabs.tiempo.data.WarningSource {
+                override suspend fun fetchFor(position: com.trastealabs.tiempo.domain.LatLon) = kotlinx.coroutines.awaitCancellation()
+            },
+            air = object : com.trastealabs.tiempo.data.AirSource {
+                override suspend fun fetch(position: com.trastealabs.tiempo.domain.LatLon) = throw java.io.IOException("sin aire")
+            },
+            places = object : com.trastealabs.tiempo.data.PlaceLookup {
+                override fun nearest(position: com.trastealabs.tiempo.domain.LatLon) = error("no hace falta")
+            },
+            location = object : com.trastealabs.tiempo.data.LocationSource {
+                override suspend fun current(maxAgeMs: Long) = null
+                override suspend fun lastKnown() = null
+                override fun hasBackgroundPermission() = false
+            },
+            store = store,
+            nowSeconds = { now },
+        )
+        refreshResult = { repository.refresh(Trigger.BACKGROUND, RefreshOrigin.MORNING) }
+        val n = MorningNotice(
+            settings, refresh = { refreshResult() }, snapshot = { repository.state.first().snapshot }, requestReport = { reportCalls++ },
+            reportStore = reportStore, log = log, canPost = { true }, post = { posted += it; true }, strings = { strings },
+            nowSeconds = { now }, phoneZone = { zone },
+        )
+        val started = testScheduler.currentTime
+        assertTrue(n.runIfDue())
+        assertEquals(MORNING_REFRESH_TIMEOUT_MS, testScheduler.currentTime - started)
+        assertEquals("Hoy 9° a 27°", posted.single().title)
+        assertFalse("no dice que el dato es viejo", "Datos de" in posted.single().body)
+        assertEquals(1, reportCalls)
+    }
+
+    @Test fun `con el dato de hace nada (sin descargar) tambien se pide el parte (029)`() = runTest {
+        refreshResult = { RefreshResult.Fresh }
+        assertTrue(notice().runIfDue())
+        assertEquals(1, reportCalls)
     }
 
     @Test fun `dos entradas a la vez, la alarma y la red de seguridad, dan una sola notificacion`() = runTest {
@@ -166,7 +221,7 @@ class MorningWorkerTest {
         val n = notice()
         assertFalse(n.runIfDue())
         assertEquals(0, refreshCalls)
-        assertEquals("", settings.lastDay)
+        assertEquals("", settings.sentDay)
         assertTrue(log.entries.first().isEmpty())
 
         // El usuario da el permiso dentro de las 2 h: avisa.
@@ -178,7 +233,7 @@ class MorningWorkerTest {
     @Test fun `si el sistema no publica, tampoco se marca`() = runTest {
         postResult = false
         assertFalse(notice().runIfDue())
-        assertEquals("", settings.lastDay)
+        assertEquals("", settings.sentDay)
         assertTrue(log.entries.first().isEmpty())
     }
 
@@ -187,7 +242,7 @@ class MorningWorkerTest {
         snapshot = s.copy(daily = s.daily.filter { it.date != "2026-11-16" })
         assertFalse(notice().runIfDue())
         assertTrue(posted.isEmpty())
-        assertEquals("", settings.lastDay)
+        assertEquals("", settings.sentDay)
     }
 
     @Test fun `sin ninguna prevision guardada no se avisa`() = runTest {

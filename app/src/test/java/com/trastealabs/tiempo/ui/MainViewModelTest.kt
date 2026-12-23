@@ -13,6 +13,7 @@ import com.trastealabs.tiempo.data.WeatherSource
 import com.trastealabs.tiempo.domain.AirHour
 import com.trastealabs.tiempo.domain.AirQuality
 import com.trastealabs.tiempo.domain.LatLon
+import com.trastealabs.tiempo.domain.LocationIssue
 import com.trastealabs.tiempo.domain.PollenLevel
 import com.trastealabs.tiempo.domain.airNow
 import com.trastealabs.tiempo.domain.pollenToday
@@ -85,8 +86,8 @@ class MainViewModelTest {
         override suspend fun fetch(position: LatLon): WeatherSnapshot { fetches++; throw IOException("sin red") }
     }
 
-    private class FakeLocation(private val at: LatLon? = null) : LocationSource {
-        override suspend fun current(): LatLon? = at
+    private class FakeLocation(private val at: LatLon? = null, private val allowed: () -> Boolean = { true }) : LocationSource {
+        override suspend fun current(maxAgeMs: Long): LatLon? = at.takeIf { allowed() }
         override suspend fun lastKnown(): LatLon? = null
         override fun hasBackgroundPermission() = false
     }
@@ -321,6 +322,7 @@ class MainViewModelTest {
         search: com.trastealabs.tiempo.data.PlaceSearch? = null,
         ai: ((() -> Long) -> AiKit)? = null,
         hereAt: LatLon? = null,
+        allowed: () -> Boolean = { true },
         setup: suspend World.() -> Unit = {},
     ): World {
         val dir = tmp.newFolder()
@@ -334,13 +336,13 @@ class MainViewModelTest {
         )
         val weather = PlaceWeather(clock)
         val rel = CountingReliability()
-        val repository = WeatherRepository(weather, FakeWarnings(), FakeAir(), places, FakeLocation(hereAt), snapshots, nowSeconds = clock, saved = saved)
+        val repository = WeatherRepository(weather, FakeWarnings(), FakeAir(), places, FakeLocation(hereAt, allowed), snapshots, nowSeconds = clock, saved = saved)
         val reliability = ReliabilityRepository(
             rel, ReliabilityStore(dir.resolve("reliability.json"), main), snapshots, scope = backgroundScope, saved = saved,
         )
         val kit = ai?.invoke(clock)
         val vm = MainViewModel(
-            repository, reliability, hasLocationPermission = { true },
+            repository, reliability, hasLocationPermission = allowed,
             nowSeconds = clock, zone = { phoneZone }, saved = saved, placeSearch = search,
             reports = kit?.reports, reportStore = kit?.store, aiSettings = kit?.settings, keyVault = kit?.vault,
             ioDispatcher = main,
@@ -363,6 +365,119 @@ class MainViewModelTest {
     }
 
     private fun content(vm: MainViewModel) = vm.uiState.value as UiState.Content
+
+    @Test fun `con el almacenamiento lleno, guardar o borrar avisa y la app sigue (029)`() = runTest(main) {
+        val start = at(2026, 11, 3, 12, 0)
+        lateinit var place: SavedPlace
+        val w = world(start) { place = addWithData("Ciudad Prueba", placeA, start, age = 60) }
+        val seen = mutableListOf<PlaceFailure>()
+        backgroundScope.launch { w.vm.placeFailures.collect { seen += it } }
+        settle()
+        // Una carpeta donde va el fichero temporal: escribir falla, como con el disco lleno.
+        val blocker = w.dir.resolve("saved_places.json.tmp").also { it.resolve("lleno").mkdirs() }
+        w.vm.saveAndOpen(com.trastealabs.tiempo.data.PlaceHit(name = "Villa Nueva", region = "Región", countryCode = "ES", country = "España", position = placeB, population = 100, bold = emptyList()))
+        settle()
+        assertEquals(listOf<PlaceFailure>(PlaceFailure.Save("Villa Nueva")), seen)
+        w.vm.delete(place.id)
+        settle()
+        assertEquals(listOf(PlaceFailure.Save("Villa Nueva"), PlaceFailure.Delete), seen)
+        assertEquals("el sitio sigue, con sus datos", listOf(place), w.saved.list())
+        assertTrue(w.dir.resolve("places/${place.id}").isDirectory)
+        // Con espacio otra vez, funciona.
+        blocker.deleteRecursively()
+        w.vm.delete(place.id)
+        settle()
+        assertEquals(emptyList<SavedPlace>(), w.saved.list())
+        assertEquals(2, seen.size)
+    }
+
+    @Test fun `el aviso del widget se entrega una vez (029)`() = runTest(main) {
+        val w = world(at(2026, 11, 3, 12, 0))
+        w.vm.select(PlaceRef.Saved("p1"))
+        w.vm.openHere()
+        assertEquals(PlaceRef.Here, w.vm.selected.value)
+        var first = 0
+        val job = backgroundScope.launch { w.vm.goHere.collect { first++ } }
+        testScheduler.runCurrent()
+        assertEquals("aunque se pidiera antes de haber pantalla", 1, first)
+        // Girar: la pantalla nueva vuelve a escuchar y ya no hay nada.
+        job.cancel()
+        var second = 0
+        backgroundScope.launch { w.vm.goHere.collect { second++ } }
+        testScheduler.runCurrent()
+        assertEquals(0, second)
+    }
+
+    @Test fun `sin permiso y con datos, deslizar refresca el ultimo sitio y lo dice (029)`() = runTest(main) {
+        val start = at(2026, 11, 3, 12, 0)
+        var allowed = false
+        val w = world(start, TestData.snapshot(start, fetchedAt = start - 7200), allowed = { allowed })
+        settle()
+        w.vm.refresh()
+        settle()
+        assertEquals(listOf(here), w.weather.requested)
+        assertEquals(start, content(w.vm).snapshot.fetchedAt)
+        assertEquals(LocationIssue.NO_PERMISSION, content(w.vm).locationIssue)
+
+        // Con permiso, lo que diga la ubicación (aquí, encendida y sin posición).
+        allowed = true
+        w.vm.refresh()
+        settle()
+        assertEquals(LocationIssue.NOT_FOUND, content(w.vm).locationIssue)
+    }
+
+    @Test fun `dar el permiso a mitad de un refresco sin el empieza otro con la posicion de ahora (029)`() = runTest(main) {
+        val start = at(2026, 11, 3, 12, 0)
+        var allowed = false
+        val now = LatLon(42.0, -3.0)
+        val w = world(start, TestData.snapshot(start, fetchedAt = start - 7200), allowed = { allowed }, hereAt = now)
+        settle()
+        w.weather.gate = kotlinx.coroutines.CompletableDeferred()
+        w.vm.onStart()
+        settle()
+        assertEquals("el último sitio, sin acabar", listOf(here), w.weather.requested)
+        w.weather.gate = null
+        allowed = true
+        w.vm.refresh()
+        assertTrue(content(w.vm).refreshing)
+        settle()
+        assertEquals(listOf(here, now), w.weather.requested)
+        assertEquals(now, content(w.vm).snapshot.place.position)
+        assertNull(content(w.vm).locationIssue)
+        assertFalse(content(w.vm).refreshing)
+
+        // Con permiso desde el principio, un segundo aviso a mitad no corta nada.
+        w.weather.gate = kotlinx.coroutines.CompletableDeferred()
+        w.vm.refresh()
+        settle()
+        w.vm.refresh()
+        settle()
+        assertEquals(listOf(here, now, now), w.weather.requested)
+    }
+
+    @Test fun `sin permiso y sin nada guardado no se pide nada (029)`() = runTest(main) {
+        val w = world(at(2026, 11, 3, 12, 0), hereSnapshot = null, allowed = { false })
+        w.vm.onStart()
+        settle()
+        assertEquals(UiState.NeedsPermission, w.vm.uiState.value)
+        assertTrue(w.weather.requested.isEmpty())
+    }
+
+    @Test fun `volver a la app con un dato de hace 2 min no descarga, y deslizar si (029)`() = runTest(main) {
+        val start = at(2026, 11, 3, 12, 0)
+        val fresh = TestData.snapshot(start, fetchedAt = start - 120).copy(warningsFetchedAt = start - 120)
+        val w = world(start, fresh, hereAt = here)
+        w.vm.onStart()
+        settle()
+        assertTrue(w.weather.requested.isEmpty())
+        // Lo que va detrás de la previsión se pide igual, con su propia regla.
+        assertEquals(listOf(here), w.rel.requested)
+        assertNull(content(w.vm).locationIssue)
+
+        w.vm.refresh()
+        settle()
+        assertEquals(listOf(here), w.weather.requested)
+    }
 
     @Test fun `empieza siempre en donde estoy (H9)`() = runTest(main) {
         val start = at(2026, 11, 4, 10, 0)
@@ -950,6 +1065,32 @@ class MainViewModelTest {
         assertFalse(content(w.vm).ai.toString().contains("otra-clave-secreta"))
     }
 
+    @Test fun `pegar la clave buena tras un fallo pide el parte en el momento (029)`() = runTest(main) {
+        val start = at(2026, 11, 4, 10, 0)
+        lateinit var kit: AiKit
+        val w = world(start, ai = { clock -> aiKit(tmp.newFolder(), clock).also { kit = it } })
+        val facts = checkNotNull(reportFacts(TestData.snapshot(start, currentC = 12.0), start, TestData.zone))
+        kit.writer.failure = AiFailure.BAD_KEY
+        settle()
+        w.vm.onAi(AiAction.Test)
+        settle()
+        assertEquals(AiFailure.BAD_KEY, content(w.vm).ai.status?.failure)
+        val before = kit.writer.calls
+        kit.writer.failure = null
+        kit.writer.reply = {
+            ReportReply("""{"today":"Hoy máxima de ${facts.today.maxC} grados.","days":[],"warnings":[]}""", 100, 50)
+        }
+        w.vm.onAi(AiAction.SaveKey(AiProvider.CLAUDE, "clave-buena-5678"))
+        settle()
+        assertEquals("sin esperar los 25 minutos", before + 1, kit.writer.calls)
+        assertEquals(null, content(w.vm).ai.status?.failure)
+        assertEquals("Hoy máxima de ${facts.today.maxC} grados.", kit.store.read()?.today)
+        // Quitar la clave lo deja como sin probar, no como que funciona.
+        w.vm.onAi(AiAction.ClearKey(AiProvider.CLAUDE))
+        settle()
+        assertEquals(null, content(w.vm).ai.status)
+    }
+
     @Test fun `si el Keystore falla al guardar no se cae y queda dicho`() = runTest(main) {
         val start = at(2026, 11, 4, 10, 0)
         lateinit var kit: AiKit
@@ -995,12 +1136,12 @@ class MainViewModelTest {
         assertFalse(content(w.vm).ai.testing)
         assertEquals("Hoy máxima de ${facts.today.maxC} grados.", content(w.vm).ai.testText)
         assertEquals(null, content(w.vm).ai.status?.failure)
-        // 024: el parte de prueba es de ese proveedor; al elegir otro se quita, y el último intento recuerda de quién era.
+        // 024: el parte de prueba es de ese proveedor; al elegir otro se quita.
         assertEquals(AiProvider.CLAUDE, content(w.vm).ai.statusProvider)
         w.vm.onAi(AiAction.Choose(AiProvider.GEMINI))
         settle()
         assertEquals(null, content(w.vm).ai.testText)
-        assertEquals(AiProvider.CLAUDE, content(w.vm).ai.statusProvider)
+        assertEquals("029: elegir otro olvida el intento", null, content(w.vm).ai.status)
     }
 
     @Test fun `Probar ahora con un fallo deja el motivo en el estado y ningun texto`() = runTest(main) {
@@ -1152,14 +1293,14 @@ class MainViewModelTest {
         vm.setMorning(true)
         runCurrent()
         assertEquals(1, rearmed)
-        assertEquals("2026-11-16", settings.lastDay)
+        assertEquals("2026-11-16", settings.skipDay)
         assertEquals(MorningPanel(enabled = true, minuteOfDay = 450), (vm.uiState.value as UiState.Content).morning)
 
         // Una hora que aún no ha llegado hoy vuelve a contar hoy.
         vm.setMorningTime(10 * 60)
         runCurrent()
         assertEquals(2, rearmed)
-        assertEquals("", settings.lastDay)
+        assertEquals("", settings.skipDay)
         assertEquals(600, (vm.uiState.value as UiState.Content).morning.minuteOfDay)
 
         // El permiso quitado desde el sistema se nota al volver a la app.

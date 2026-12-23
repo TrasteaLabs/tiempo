@@ -15,6 +15,7 @@ import com.trastealabs.tiempo.domain.WarningLevel
 import com.trastealabs.tiempo.domain.activeWarning
 import com.trastealabs.tiempo.domain.clockAt
 import com.trastealabs.tiempo.domain.dayIconSky
+import com.trastealabs.tiempo.domain.daySkies
 import com.trastealabs.tiempo.domain.daysFrom
 import com.trastealabs.tiempo.domain.effectsNow
 import com.trastealabs.tiempo.domain.isSouth
@@ -165,12 +166,13 @@ fun widgetDays(state: StoredState, now: Long, context: Context): List<WidgetDay>
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate().toString()
     val short = context.resources.getStringArray(R.array.weekdays_short)
     val long = context.resources.getStringArray(R.array.weekdays_long)
+    val skies = daySkies(snapshot.hourly, zone)
     return daysFrom(snapshot, now).filter { it.date > today }.take(MAX_DAYS).map { day ->
         val weekday = LocalDate.parse(day.date).dayOfWeek.value - 1
         WidgetDay(
             label = short[weekday],
             spoken = long[weekday],
-            icon = weatherIcon(dayIconSky(day.date, snapshot.hourly, zone), true),
+            icon = weatherIcon(skies[day.date] ?: Sky.CLOUDY, true),
             max = deg(day.maxC),
             min = deg(day.minC),
             rain = if (day.showsRainProbability()) percentText(day.precipProbabilityMax!!) else null,

@@ -198,7 +198,7 @@ class AskSheetTest {
                 "No he podido contestar con seguridad.",
                 "No hay conexión, así que no he podido preguntar.",
                 "Claude no acepta la clave. Puedes cambiarla en Ajustes → IA.",
-                "La cuenta de Claude se ha quedado sin saldo.",
+                "La cuenta de Claude está sin saldo o con el tope de gasto alcanzado.",
                 "Claude ha tardado más de 20 s en contestar.",
                 "La respuesta ha llegado cortada.",
                 "Claude no ha podido contestar ahora.",
@@ -215,7 +215,7 @@ class AskSheetTest {
         providerNow = AiProvider.OPENAI
         state = AskState.Failed("¿Puedo tender mañana?", AskFailure.NO_CREDIT)
         rule.waitForIdle()
-        rule.onNodeWithTag("ask_failure").assertTextEquals("La cuenta de ChatGPT se ha quedado sin saldo.")
+        rule.onNodeWithTag("ask_failure").assertTextEquals("La cuenta de ChatGPT está sin saldo o con el tope de gasto alcanzado.")
     }
 
     @Test fun `el tope y la falta de clave tambien tienen frase`() {

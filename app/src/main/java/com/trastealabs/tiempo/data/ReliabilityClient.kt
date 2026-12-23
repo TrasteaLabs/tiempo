@@ -24,7 +24,6 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -42,7 +41,7 @@ interface ReliabilitySource {
  * Si fallan solo los modelos, los días van sin ellos (se usa lo que llegue).
  */
 class OpenMeteoReliabilityClient(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     forecastUrl: String = "https://api.open-meteo.com/v1/forecast",
     ensembleUrl: String = "https://ensemble-api.open-meteo.com/v1/ensemble",
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },

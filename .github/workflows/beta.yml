@@ -17,6 +17,7 @@ on:
       - "version.properties"
       - "firma.sha256"
       - ".github/workflows/beta.yml"
+      - ".github/workflows/check.yml"
 
 permissions:
   contents: read
@@ -28,21 +29,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # El mismo check de las ramas (029), con sus informes si falla. Sin secretos: no se le pasan.
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: check
-        run: ./gradlew :buildSrc:test lintDebug testDebugUnitTest --console=plain
+    uses: ./.github/workflows/check.yml
 
   beta:
     needs: check
@@ -128,6 +117,16 @@ jobs:
           echo "Firma correcta: $got"
           echo "path=$apk" >> "$GITHUB_OUTPUT"
 
+      # 029: R8 cambia los nombres del código; este fichero los traduce, y sin él un fallo de la versión publicada no se
+      # entiende. Va comprimido (pesa unos 52 MB) junto al APK: ni el actualizador ni la estable miran más que los .apk.
+      - name: Traducción de R8
+        id: mapping
+        run: |
+          out="$RUNNER_TEMP/mapping-${{ steps.version.outputs.name }}-${{ steps.version.outputs.code }}.txt.gz"
+          gzip -9 -c app/build/outputs/mapping/release/mapping.txt > "$out"
+          ls -la "$out"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+
       - name: Notas
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'v*-beta.*' HEAD^ 2>/dev/null || true)
@@ -146,7 +145,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.version.outputs.tag }}" "${{ steps.apk.outputs.path }}" \
+          gh release create "${{ steps.version.outputs.tag }}" "${{ steps.apk.outputs.path }}" "${{ steps.mapping.outputs.path }}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --prerelease \

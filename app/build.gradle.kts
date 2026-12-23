@@ -1,5 +1,3 @@
-import com.android.build.api.variant.impl.VariantOutputImpl
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -74,7 +72,6 @@ android {
         // así se instala encima de la debug sin perder nada. Va después de `release` para copiarla.
         create("perf") {
             initWith(getByName("release"))
-            proguardFile("proguard-perf.pro")   // lo que la demo lee por reflexión
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             isProfileable = true
@@ -132,7 +129,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
-            (output as? VariantOutputImpl)?.outputFileName?.set(AppVersion.apkName("tiempo", appVersionName, appVersionCode))
+            output.outputFileName.set(AppVersion.apkName("tiempo", appVersionName, appVersionCode))
         }
     }
 }

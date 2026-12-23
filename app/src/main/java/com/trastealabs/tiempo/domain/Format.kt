@@ -8,18 +8,15 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
+internal val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 private val longDate = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM · HH:mm", Locale.forLanguageTag("es-ES"))
-
-private fun clock(epochSeconds: Long, zone: ZoneId): String =
-    hhmm.format(Instant.ofEpochSecond(epochSeconds).atZone(zone))
 
 /**
  * La franja sin conexión. Si el dato es de hoy, solo la hora («Sin conexión · datos de las 09:12»); si no, también el
  * día, en la zona del sitio: «datos de ayer, 09:12», «datos del lunes, 09:12» o «datos del 28 de octubre, 09:12» (006).
  */
 fun offlineLabel(fetchedAt: Long, zone: ZoneId, now: Long): String {
-    val time = clock(fetchedAt, zone)
+    val time = clockAt(fetchedAt, zone)
     return when (val day = dayWord(fetchedAt, now, zone)) {
         null -> "Sin conexión · datos de las $time"
         else -> "Sin conexión · datos $day, $time"
@@ -50,7 +47,7 @@ fun dateTimeLabel(fetchedAt: Long, zone: ZoneId): String =
     longDate.format(Instant.ofEpochSecond(fetchedAt).atZone(zone)).replaceFirstChar { it.uppercase() }
 
 /** "15:10" en la zona del sitio (postales y edad del dato, 006). */
-fun clockAt(epochSeconds: Long, zone: ZoneId): String = clock(epochSeconds, zone)
+fun clockAt(epochSeconds: Long, zone: ZoneId): String = HHMM.format(Instant.ofEpochSecond(epochSeconds).atZone(zone))
 
 /** «07:30»: la hora de 24 h con dos cifras siempre (024: una sola forma en toda la app). */
 fun clockOf(minuteOfDay: Int): String = "%02d:%02d".format(Locale.ROOT, minuteOfDay / 60, minuteOfDay % 60)
@@ -65,7 +62,7 @@ fun shortDate(date: LocalDate): String = "${date.dayOfMonth}/${date.monthValue}"
 fun whenText(at: Long, now: Long, zone: ZoneId): String {
     val time = Instant.ofEpochSecond(at).atZone(zone)
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    val clock = hhmm.format(time)
+    val clock = HHMM.format(time)
     return when (time.toLocalDate()) {
         today -> "hoy a las $clock"
         today.minusDays(1) -> "ayer a las $clock"
@@ -123,7 +120,7 @@ fun fromCompass(deg: Int): String = "Del " + compassName(deg).lowercase()
 fun shortWhen(at: Long, now: Long, zone: ZoneId): String {
     val time = Instant.ofEpochSecond(at).atZone(zone)
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    val clock = hhmm.format(time)
+    val clock = HHMM.format(time)
     return when (time.toLocalDate()) {
         today -> clock
         today.minusDays(1) -> "ayer $clock"

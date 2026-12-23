@@ -50,6 +50,12 @@ class ReliabilityRulesTest {
         assertTrue(reliabilityDue(last, here, now, zone))
     }
 
+    @Test fun `con lo guardado en el futuro (reloj corregido) toca pedir (029)`() {
+        val now = at(2026, 11, 4, 12, 0)
+        assertTrue(reliabilityDue(stored(now + 86_400), here, now, zone))
+        assertTrue(reliabilityDue(stored(now - 5 * 3600, failedAt = now + 86_400), here, now, zone))
+    }
+
     @Test fun `si nunca se ha pedido toca`() {
         assertTrue(reliabilityDue(StoredReliability(), here, at(2026, 11, 4, 3, 0), zone))
     }

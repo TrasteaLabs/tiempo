@@ -93,6 +93,11 @@ class WidgetModelTest {
         assertTrue(widgetAge(state(snapshot = TestData.snapshot(now, fetchedAt = now - WIDGET_STALE_S - 1)), now)!!.stale)
     }
 
+    @Test fun `un dato del futuro (reloj corregido) no se da por bueno, con un minuto de margen (029)`() {
+        assertTrue(widgetAge(state(snapshot = TestData.snapshot(now, fetchedAt = now + hour)), now)!!.stale)
+        assertFalse(widgetAge(state(snapshot = TestData.snapshot(now, fetchedAt = now + 30)), now)!!.stale)
+    }
+
     @Test fun `un aviso ya no tapa el dato viejo (025, hallazgo 1)`() {
         val s = state(listOf(warning(WarningLevel.RED, "lluvias")), snapshot = TestData.snapshot(now, fetchedAt = now - 6 * hour))
         assertEquals(WarningLevel.RED, widgetWarning(s, now)!!.level)

@@ -60,9 +60,6 @@ import com.trastealabs.tiempo.data.PlaceHit
 import com.trastealabs.tiempo.ui.glass.translucent
 import com.trastealabs.tiempo.ui.glass.sceneText
 
-/** Dorado del cursor y de la franja del tope (diseño B). */
-private val Gold = Color(0xFFFFD27A)
-
 /** La franja del tope de la maqueta (`.limit`): dorado casi opaco con tinta oscura. */
 private val LimitGold = Color(244, 194, 13).copy(alpha = 0.95f)
 private val LimitInk = Color(0xFF2A1804)
@@ -104,7 +101,7 @@ fun SearchField(
                 onValueChange = onValueChange,
                 singleLine = true,
                 textStyle = style,
-                cursorBrush = SolidColor(Gold),
+                cursorBrush = SolidColor(OnSky.Temperature),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     autoCorrectEnabled = false,

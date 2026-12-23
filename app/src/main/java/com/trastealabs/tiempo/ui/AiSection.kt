@@ -95,11 +95,9 @@ sealed interface AiAction {
     data object Test : AiAction
 }
 
-private val Gold = Color(0xFFFFD27A)
-
 /** El nombre de cada proveedor, como sale en el selector. */
 @Composable
-private fun providerName(provider: AiProvider): String = stringResource(
+internal fun providerName(provider: AiProvider): String = stringResource(
     when (provider) {
         AiProvider.CLAUDE -> R.string.ai_provider_claude
         AiProvider.GEMINI -> R.string.ai_provider_gemini
@@ -325,13 +323,7 @@ private fun ProviderPicker(chosen: AiProvider, onChoose: (AiProvider) -> Unit) {
     val providers = AiProvider.entries
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("ai_provider")) {
         providers.forEachIndexed { i, provider ->
-            val name = stringResource(
-                when (provider) {
-                    AiProvider.CLAUDE -> R.string.ai_provider_claude
-                    AiProvider.GEMINI -> R.string.ai_provider_gemini
-                    AiProvider.OPENAI -> R.string.ai_provider_openai
-                },
-            )
+            val name = providerName(provider)
             // Sobre el blanco del elegido, la onda es de tinta.
             val ripple = if (provider == chosen) CristalRippleInk else LocalRippleConfiguration.current
             CompositionLocalProvider(LocalRippleConfiguration provides ripple) {
@@ -427,7 +419,7 @@ private fun KeyField(provider: AiProvider, onAi: (AiAction) -> Unit) {
             onValueChange = { text = it },
             singleLine = true,
             textStyle = style,
-            cursorBrush = SolidColor(Gold),
+            cursorBrush = SolidColor(OnSky.Temperature),
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
             // «Hecho» hace lo mismo que «Guardar» y cierra el teclado.

@@ -29,12 +29,12 @@ internal class MoonMap(val width: Int, val height: Int, val argb: IntArray)
 /**
  * Las lunas iluminadas, en memoria y nunca en disco (C8). El mapa es `assets/moon_map.jpg`: «CGI Moon Kit» de la NASA
  * (Scientific Visualization Studio, svs.gsfc.nasa.gov/4720, `lroc_color_poles_1k.jpg`, con datos del LRO), de dominio
- * público. Se decodifica una vez por proceso, se calcula la cara visible y se suelta. Guarda 4 lunas (1 MB cada una),
+ * público. Se decodifica una vez por proceso, se calcula la cara visible y se suelta. Guarda 2 lunas (0,4 MB cada una),
  * por fase redondeada a 0,001 y hemisferio. La app las pide en un hilo de fondo ([lit]); el widget, al momento ([litNow]).
  */
 object MoonCache {
     private const val ASSET = "moon_map.jpg"
-    private const val KEEP = 4
+    private const val KEEP = 2
     private const val TAG = "MoonBench"
 
     private data class Key(val milli: Long, val south: Boolean)

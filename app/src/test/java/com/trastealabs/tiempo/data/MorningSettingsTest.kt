@@ -31,7 +31,7 @@ class MorningSettingsTest {
         assertFalse(s.enabled.value)
         assertEquals(DEFAULT_MORNING_MINUTE, s.minuteOfDay.value)
         assertEquals(450, s.minuteOfDay.value)
-        assertEquals("", s.lastDay)
+        assertEquals("", s.sentDay + s.skipDay)
     }
 
     @Test fun `lo que se cambia se guarda y lo lee otro objeto`() {
@@ -42,27 +42,27 @@ class MorningSettingsTest {
         val again = MorningSettings(prefs)
         assertTrue(again.enabled.value)
         assertEquals(8 * 60 + 5, again.minuteOfDay.value)
-        assertEquals("2026-11-15", again.lastDay)
+        assertEquals("2026-11-15", again.sentDay)
     }
 
     @Test fun `encender antes de la hora de hoy no salta hoy`() {
         val s = MorningSettings(prefs)
         s.setEnabled(true, early, zone)
-        assertEquals("", s.lastDay)
+        assertEquals("", s.skipDay)
     }
 
     @Test fun `encender con la hora de hoy ya pasada marca hoy y empieza manana`() {
         val s = MorningSettings(prefs)
         s.setEnabled(true, late, zone)
-        assertEquals("2026-11-16", s.lastDay)
+        assertEquals("2026-11-16", s.skipDay)
     }
 
     @Test fun `cambiar la hora a una ya pasada hoy marca hoy`() {
         val s = MorningSettings(prefs)
         s.setMinuteOfDay(12 * 60, early, zone)
-        assertEquals("", s.lastDay)
+        assertEquals("", s.skipDay)
         s.setMinuteOfDay(8 * 60, late, zone)
-        assertEquals("2026-11-16", s.lastDay)
+        assertEquals("2026-11-16", s.skipDay)
     }
 
     @Test fun `mover la hora a una futura levanta el salto, pero no un aviso ya enviado`() {
@@ -70,11 +70,11 @@ class MorningSettingsTest {
         // Se enciende tarde (hoy saltado) y se pone una hora que aún no ha llegado: hoy vuelve a contar.
         s.setEnabled(true, late, zone)
         s.setMinuteOfDay(20 * 60, late, zone)
-        assertEquals("", s.lastDay)
+        assertEquals("", s.skipDay)
         // Pero si hoy ya salió el aviso, mover la hora a una futura no permite un segundo.
         s.markSent("2026-11-16")
         s.setMinuteOfDay(21 * 60, late, zone)
-        assertEquals("2026-11-16", s.lastDay)
+        assertEquals("2026-11-16", s.sentDay)
     }
 
     @Test fun `una hora fuera de rango se recorta al dia`() {

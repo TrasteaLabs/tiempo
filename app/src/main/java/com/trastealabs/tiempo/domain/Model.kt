@@ -30,6 +30,8 @@ data class WeatherSnapshot(
      * nada y el sitio no se ha movido, no se baja ni se analiza nada. null en un snapshot de antes.
      */
     val warningsSource: String? = null,
+    /** 029: [warnings] se buscaron con la posición exacta. Solo el sí o el no: la posición exacta no se guarda. */
+    val warningsByExact: Boolean = false,
 )
 
 @Serializable

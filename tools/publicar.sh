@@ -9,7 +9,7 @@
 # no cuentan. Las rutas son las mismas que dispara .github/workflows/beta.yml: si cambian, cambiar las dos.
 set -eu
 
-APP_PATHS="app benchmark buildSrc gradle *.kts gradle.properties version.properties firma.sha256 .github/workflows/beta.yml"
+APP_PATHS="app benchmark buildSrc gradle *.kts gradle.properties version.properties firma.sha256 .github/workflows/beta.yml .github/workflows/check.yml"
 
 die() { echo "publicar: $*" >&2; exit 1; }
 

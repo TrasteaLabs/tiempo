@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (unos 1640 tests de la app, verde; también en GitHub). Estable 1.1.0 publicada el 30-11-2026 (= beta 64). El siguiente cambio sube `versionName`: un encargo a 1.2.0, un retoque a 1.1.1.
 
 ## Encargo en curso
-**029-fiabilidad** · fase: construcción (`docs/encargos/029-fiabilidad/plan.md`). Es el primero de tres seguidos que salen de la auditoría del 23-12-2026, aprobados por Álvaro ese día y todos en la 1.2.0. Detrás van **030-principal** y **031-widget-icono-ajustes**, cada uno cuando el anterior esté en `main`. Los lanza la sesión principal, no la de construcción.
+**029-fiabilidad** · fase: revisión (`docs/encargos/029-fiabilidad/plan.md`). Es el primero de tres seguidos que salen de la auditoría del 23-12-2026, aprobados por Álvaro ese día y todos en la 1.2.0. Detrás van **030-principal** y **031-widget-icono-ajustes**, cada uno cuando el anterior esté en `main`. Los lanza la sesión principal, no la de construcción.
 Después, en cola: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; al retomarlo se le preguntan sus dos decisiones que faltan, que son si se refrescan en segundo plano los sitios guardados y si se guarda el sitio de cada widget, que cambia la lista de datos de la privacidad); 028, publicar en Play Store.
 
 Último entregado: 026-fondo-widgets (`docs/encargos/026-fondo-widgets/entrega.md`): los widgets llevan un fondo de color por tipo de tiempo (`widget/WidgetBackdrop.kt`), sin foto ni velo, con texto oscuro en nublado, niebla y nieve; solo el despejado de noche tiene fondo propio.

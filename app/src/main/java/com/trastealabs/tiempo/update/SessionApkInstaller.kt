@@ -30,6 +30,10 @@ class SessionApkInstaller(private val context: Context) : ApkInstaller {
             return InstallStart.NEEDS_PERMISSION
         }
         val installer = pm.packageInstaller
+        // 029: cada sesión guarda una copia del APK; la de un toque anterior sobra. Android avisa de que se ha cancelado, y ese
+        // aviso no es de la nueva: hasta que esta tenga número no se atiende ninguno.
+        current = PREPARING
+        installer.mySessions.forEach { abandon(installer, it.sessionId) }
         var sessionId = -1
         return try {
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -37,6 +41,7 @@ class SessionApkInstaller(private val context: Context) : ApkInstaller {
                 setSize(apk.length())
             }
             sessionId = installer.createSession(params)
+            current = sessionId
             installer.openSession(sessionId).use { session ->
                 apk.inputStream().use { input ->
                     session.openWrite("base.apk", 0, apk.length()).use { output ->
@@ -70,6 +75,14 @@ class SessionApkInstaller(private val context: Context) : ApkInstaller {
 
     companion object {
         const val ACTION_INSTALL_STATUS = "com.trastealabs.tiempo.update.INSTALL_STATUS"
+        private const val UNKNOWN = -1
+        private const val PREPARING = -2
+
+        /** El número de la última sesión de este proceso. */
+        @Volatile private var current = UNKNOWN
+
+        /** ¿Es de la sesión en curso un aviso de [sessionId]? Si la app se cerró entremedias no se sabe, y se da por bueno. */
+        fun isCurrent(sessionId: Int): Boolean = current == UNKNOWN || current == sessionId
     }
 }
 
@@ -80,6 +93,7 @@ class SessionApkInstaller(private val context: Context) : ApkInstaller {
 class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != SessionApkInstaller.ACTION_INSTALL_STATUS) return
+        if (!SessionApkInstaller.isCurrent(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))) return
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = if (Build.VERSION.SDK_INT >= 33) {

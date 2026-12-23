@@ -69,6 +69,7 @@ import androidx.compose.ui.test.swipeUp
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.flow.receiveAsFlow
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -134,6 +135,16 @@ class MainScreenTest {
         rule.onNodeWithText("3° menos que ayer").assertIsDisplayed()
         rule.onNodeWithText("Martes, 10 de junio · 10:20").assertIsDisplayed()
         rule.onNodeWithText("Buscando dónde estás…").assertDoesNotExist()
+    }
+
+    @Test fun `con el ultimo sitio por falta de ubicacion la cabecera lo dice, y sin conexion manda eso (029)`() {
+        var state by mutableStateOf(content().copy(locationIssue = com.trastealabs.tiempo.domain.LocationIssue.OFF))
+        rule.setContent { MainScreen(state, {}, {}, {}, phoneZone = TestData.zone) }
+        rule.onNodeWithText("Ubicación apagada · tiempo de Villa Ejemplo").assertIsDisplayed()
+        state = state.copy(locationIssue = com.trastealabs.tiempo.domain.LocationIssue.NO_PERMISSION)
+        rule.onNodeWithText("Sin permiso de ubicación · tiempo de Villa Ejemplo").assertIsDisplayed()
+        state = state.copy(offline = true)
+        rule.onNodeWithText("Sin conexión · datos de las 10:20").assertIsDisplayed()
     }
 
     // ---------- 012 P9 · H12: la cifra que viaja ----------
@@ -352,41 +363,94 @@ class MainScreenTest {
         rule.onNodeWithTag("main_scroll").assertExists()
     }
 
-    @Test fun `con la ventana del dia abierta lo de detras se oculta a TalkBack y la ventana lleva titulo de panel (011, P2 pendiente)`() {
+    @Test fun `la ventana del dia lleva titulo de panel (011)`() {
         show(content())
-        fun hidden(): Boolean {
-            var n: androidx.compose.ui.semantics.SemanticsNode? = rule.onNodeWithTag("main_scroll").fetchSemanticsNode()
-            while (n != null) {
-                if (androidx.compose.ui.semantics.SemanticsProperties.HideFromAccessibility in n.config) return true
-                n = n.parent
-            }
-            return false
-        }
-        assertFalse(hidden())
         rule.onAllNodesWithTag("day")[2].performScrollTo().performClick()
         rule.waitForIdle()
-        assertTrue(hidden())
         assertEquals(
             "Detalle del día",
             rule.onNodeWithTag("day_window").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.PaneTitle],
         )
-        clickScrim(rule)
-        rule.waitForIdle()
-        assertFalse(hidden())
     }
 
-    @Test fun `con una hoja de horas o de dias abierta lo de detras tambien se oculta a TalkBack (011, P2 pendiente)`() {
-        fun hiddenWith(content: @androidx.compose.runtime.Composable () -> Unit): Boolean {
-            rule.setContent(content)
-            rule.waitForIdle()
-            var n: androidx.compose.ui.semantics.SemanticsNode? = rule.onNodeWithTag("main_scroll").fetchSemanticsNode()
-            while (n != null) {
-                if (androidx.compose.ui.semantics.SemanticsProperties.HideFromAccessibility in n.config) return true
-                n = n.parent
-            }
-            return false
+    // ---------- 029 · C1 y C4: el widget lleva a «donde estoy» y el día es de su sitio ----------
+
+    /** Abre [open], avisa como el widget y comprueba que [tag] ya no está y se ve la principal. */
+    private fun assertWidgetCloses(tag: String, open: @androidx.compose.runtime.Composable (kotlinx.coroutines.flow.Flow<Unit>) -> Unit) {
+        val taps = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        val flow = taps.receiveAsFlow()
+        rule.setContent { open(flow) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(tag).assertExists()
+        rule.runOnIdle { taps.trySend(Unit) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(tag).assertDoesNotExist()
+        rule.onNodeWithTag("main_scroll").assertIsDisplayed()
+    }
+
+    @Test fun `tocar el widget cierra Ajustes (029)`() =
+        assertWidgetCloses("settings_screen") { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialSettings = true, goHere = it) }
+
+    @Test fun `tocar el widget cierra Sitios (029)`() =
+        assertWidgetCloses("places_screen") { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialPlaces = true, goHere = it) }
+
+    @Test fun `tocar el widget cierra la ventana del dia (029)`() =
+        assertWidgetCloses("day_window") { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialDayDate = "2025-06-12", goHere = it) }
+
+    @Test fun `tocar el widget cierra la hoja de horas (029)`() =
+        assertWidgetCloses("hourly_sheet") { MainScreen(withHourlyData(), {}, {}, {}, phoneZone = TestData.zone, initialHourlySheet = HourlySheetKind.WIND, goHere = it) }
+
+    @Test fun `tocar el widget cierra la hoja del aire (029)`() =
+        assertWidgetCloses("air_sheet") { MainScreen(withAir(), {}, {}, {}, phoneZone = TestData.zone, initialDaysSheet = DaysSheetKind.AIR, goHere = it) }
+
+    @Test fun `tocar el widget cierra la pregunta y la cancela (029)`() {
+        var closed = 0
+        assertWidgetCloses("ask_sheet") {
+            MainScreen(withPill, {}, {}, {}, phoneZone = TestData.zone, initialAskOpen = true, onCloseAsk = { closed++ }, goHere = it)
         }
-        assertTrue(hiddenWith { MainScreen(withHourlyData(), {}, {}, {}, initialHourlySheet = HourlySheetKind.WIND) })
+        assertEquals(1, closed)
+    }
+
+    @Test fun `girar despues de tocar el widget no vuelve a cerrar lo que se abra (029)`() {
+        val taps = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        val flow = taps.receiveAsFlow()
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        tester.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, goHere = flow) }
+        rule.runOnIdle { taps.trySend(Unit) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Ajustes").performScrollTo().performClick()
+        rule.waitForIdle()
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        rule.onNodeWithTag("settings_screen").assertExists()
+    }
+
+    @Test fun `tras cerrar Android la app, el dia reaparece si es de donde estoy y no si era de otro sitio (029)`() {
+        var state by mutableStateOf<UiState>(content())
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        tester.setContent { MainScreen(state, {}, {}, {}, phoneZone = TestData.zone) }
+        rule.onAllNodesWithTag("day")[2].performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        // La app vuelve a nacer cargando y luego en «donde estoy»: el día era suyo.
+        state = UiState.Loading
+        tester.emulateSavedInstanceStateRestore()
+        state = content()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        // El mismo día abierto en un guardado: al renacer en «donde estoy», no.
+        clickScrim(rule)
+        rule.waitForIdle()
+        state = content().copy(place = PlaceRef.Saved("p1"), savedName = "Otro sitio")
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("day")[2].performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        state = UiState.Loading
+        tester.emulateSavedInstanceStateRestore()
+        state = content()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertDoesNotExist()
     }
 
     @Test fun `se ven 10 dias con icono, maxima, minima, probabilidad y cantidad (H4)`() {
@@ -1616,7 +1680,10 @@ class MainScreenTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             intro = rememberIntro(play = true)
-            MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, skyClock = SkyClock(), intro = intro)
+            MainScreen(
+                content(), {}, {}, {}, phoneZone = TestData.zone, skyClock = SkyClock(), intro = intro,
+                photoCache = rememberPhotos(kotlinx.coroutines.Dispatchers.Unconfined),
+            )
         }
         rule.mainClock.advanceTimeByFrame()
         fun top() = rule.onNodeWithTag("main_scroll").fetchSemanticsNode().positionInRoot.y
@@ -1668,10 +1735,64 @@ class MainScreenTest {
     // ---------- 007 · H15: la entrada al abrir ----------
 
     /** Como `MainActivity`: la entrada se decide con [gate] y el primer estado que no sea la carga. */
-    private fun showIntro(state: () -> UiState, gate: IntroGate, allowed: Boolean = true, onRefresh: () -> Unit = {}) = rule.setContent {
+    private fun showIntro(
+        state: () -> UiState, gate: IntroGate, allowed: Boolean = true,
+        loader: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Unconfined, onRefresh: () -> Unit = {},
+    ) = rule.setContent {
         val s = state()
         val intro = rememberMainIntro(s, gate, MotionSettings { allowed })
-        MainScreen(s, onRefresh, {}, {}, phoneZone = TestData.zone, intro = intro)
+        MainScreen(s, onRefresh, {}, {}, phoneZone = TestData.zone, intro = intro, photoCache = rememberPhotos(loader))
+    }
+
+    /** Las fotos con su propio [loader]: `Unconfined` no salta de hilo y el reloj del test manda. */
+    @androidx.compose.runtime.Composable
+    private fun rememberPhotos(loader: kotlinx.coroutines.CoroutineDispatcher): com.trastealabs.tiempo.ui.scene.PhotoCache {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        return androidx.compose.runtime.remember { com.trastealabs.tiempo.ui.scene.PhotoCache(context, loader = loader) }
+    }
+
+    @Test fun `el velo no se levanta hasta que el cielo de verdad esta, y no asoma el de nubes (029)`() {
+        // Un hilo que no trabaja hasta que se le dice.
+        val queue = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        val held = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queue += block }
+        }
+        var state by mutableStateOf<UiState>(UiState.Loading)
+        rule.mainClock.autoAdvance = false
+        showIntro({ state }, IntroGate(), loader = held)
+        rule.mainClock.advanceTimeByFrame()
+        val loading = "sky-photo-${LOADING_PHOTO.file}"
+        rule.onNodeWithTag(loading).assertDoesNotExist()
+        // Con niebla: una foto que no es la de la carga.
+        val data = content().let { it.copy(snapshot = it.snapshot.copy(current = it.snapshot.current.copy(weatherCode = 45))) }
+        val real = "sky-photo-${skyPhotoNow(data.snapshot, data.now).file}"
+        state = data
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(SCENE_WAIT_MS - 500)
+        // Con la foto a medias, el velo sigue entero aunque ya haya pasado lo que dura la entrada.
+        rule.onNodeWithTag("intro-veil").assertExists()
+        rule.onNodeWithTag(real).assertDoesNotExist()
+        while (true) (queue.poll() ?: break).run()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithTag("intro-veil").assertExists()
+        rule.onNodeWithTag(real).assertExists()
+        rule.onNodeWithTag(loading).assertDoesNotExist()
+        rule.mainClock.advanceTimeBy(INTRO_MS)
+        rule.onNodeWithTag("intro-veil").assertDoesNotExist()
+    }
+
+    @Test fun `si el cielo no llega a prepararse el velo se va igual, con la foto puesta (029)`() {
+        val stuck = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) = Unit
+        }
+        val data = content()
+        rule.mainClock.autoAdvance = false
+        showIntro({ data }, IntroGate(), loader = stuck)
+        rule.mainClock.advanceTimeBy(SCENE_WAIT_MS + 100)
+        rule.onNodeWithTag("sky-photo-${skyPhotoNow(data.snapshot, data.now).file}").assertExists()
+        rule.mainClock.advanceTimeBy(INTRO_MS + 100)
+        rule.onNodeWithTag("intro-veil").assertDoesNotExist()
     }
 
     @Test fun `al abrir en frio con datos sale el velo y a 1 s ya no esta (H15)`() {

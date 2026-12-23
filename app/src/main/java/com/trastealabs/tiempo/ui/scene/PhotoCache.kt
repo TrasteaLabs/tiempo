@@ -8,14 +8,23 @@ import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.trastealabs.tiempo.R
+import com.trastealabs.tiempo.domain.SkyEffects
 import com.trastealabs.tiempo.domain.SkyPhoto
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Las fotos del cielo (009), decodificadas al tamaño en que se pintan y guardadas en memoria: la que se ve, la del
- * fundido y alguna más ([capacity]). Una por actividad. Se decodifica con `inSampleSize` (las franjas de los días, a un
- * cuarto) en `ARGB_8888` y se sube a la GPU con `prepareToDraw()`.
+ * fundido y las de la ventana del día ([capacity]). Una por actividad. Se decodifica con `inSampleSize` en `ARGB_8888` y
+ * se sube a la GPU con `prepareToDraw()`. También guarda las últimas capas de luz ([light]), que cuestan más que una foto.
+ *
+ * [loader] es donde se preparan las escenas antes de enseñarlas (029); los tests ponen uno que no salta de hilo.
  */
-class PhotoCache(context: Context, private val capacity: Int = 3) {
+class PhotoCache(
+    context: Context,
+    private val capacity: Int = 6,
+    val loader: CoroutineDispatcher = Dispatchers.Default,
+) {
     private val resources: Resources = context.applicationContext.resources
 
     private data class Key(val res: Int, val sample: Int)
@@ -28,6 +37,27 @@ class PhotoCache(context: Context, private val capacity: Int = 3) {
     fun get(photo: SkyPhoto, widthPx: Int, heightPx: Int): ImageBitmap {
         val sample = sampleFor(PHOTO_WIDTH, PHOTO_HEIGHT, widthPx, heightPx)
         return load(resOf(photo), sample)
+    }
+
+    /**
+     * [photo] para la escena de [widthPx] × [heightPx], a la mitad de sus píxeles como mucho (029): son degradados muy
+     * suaves y, ampliada, no cambia más de 4 niveles sobre 255. Así ocupa 2,6 MB y no 10,4, también en pantallas grandes.
+     */
+    fun scene(photo: SkyPhoto, widthPx: Int, heightPx: Int): ImageBitmap =
+        get(photo, minOf(widthPx, PHOTO_WIDTH) / 2, minOf(heightPx, PHOTO_HEIGHT) / 2)
+
+    private data class LightKey(val effects: SkyEffects, val widthPx: Int, val heightPx: Int, val density: Float)
+
+    private val lights = object : LinkedHashMap<LightKey, LightLayer>(LIGHTS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LightKey, LightLayer>?) = size > LIGHTS
+    }
+
+    /** La capa de luz de [effects] para una pantalla de [widthPx] × [heightPx]. Si otro hilo la está haciendo, la espera. */
+    fun light(effects: SkyEffects, widthPx: Int, heightPx: Int, density: Float): LightLayer = synchronized(lights) {
+        lights.getOrPut(LightKey(effects, widthPx, heightPx, density)) {
+            val clouds = if (LightLayer.needsClouds(effects)) cloudLayer(heightPx) else null
+            LightLayer(effects, widthPx.toFloat(), heightPx.toFloat(), density, clouds)
+        }
     }
 
     /**
@@ -56,6 +86,9 @@ class PhotoCache(context: Context, private val capacity: Int = 3) {
     }
 
     companion object {
+        /** Capas de luz guardadas: la que se ve y la del fundido. */
+        private const val LIGHTS = 2
+
         /** El tamaño de las fotos que escribe `tools/build_skies.py`. */
         const val PHOTO_WIDTH = 1080
         const val PHOTO_HEIGHT = 2400

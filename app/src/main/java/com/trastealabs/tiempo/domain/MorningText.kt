@@ -3,7 +3,6 @@ package com.trastealabs.tiempo.domain
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 // 018 P2: cuándo toca la notificación de la mañana y qué dice. Todo con `now` y la zona, nunca con el reloj del móvil,
 // para poder probar medianoche, cambio de hora y cambio de huso.
@@ -16,8 +15,6 @@ const val MORNING_GRACE_S = 7200L
 
 /** Con un dato de más de 3 h, la notificación dice de qué hora es. */
 const val MORNING_STALE_S = 3 * 3600L
-
-private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 
 /** El instante de [minuteOfDay] en [day] y [zone]. En el salto de la primavera, la primera hora que existe después. */
 fun morningAt(day: LocalDate, zone: ZoneId, minuteOfDay: Int): Long =
@@ -36,13 +33,13 @@ fun nextMorning(now: Long, zone: ZoneId, minuteOfDay: Int): Long {
 }
 
 /**
- * ¿Toca avisar ahora? Encendida, sin aviso hoy ([lastDay] es la fecha local `YYYY-MM-DD` del último aviso o del día que
- * se salta) y con [now] entre la hora elegida y esa hora más [MORNING_GRACE_S].
+ * ¿Toca avisar ahora? Encendida, hoy sin avisar ([sentDay]) ni saltado ([skipDay]), las dos fechas locales `YYYY-MM-DD`, y
+ * con [now] entre la hora elegida y esa hora más [MORNING_GRACE_S].
  */
-fun morningDue(now: Long, zone: ZoneId, enabled: Boolean, minuteOfDay: Int, lastDay: String): Boolean {
+fun morningDue(now: Long, zone: ZoneId, enabled: Boolean, minuteOfDay: Int, sentDay: String, skipDay: String): Boolean {
     if (!enabled) return false
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    if (lastDay == today.toString()) return false
+    if (today.toString() == sentDay || today.toString() == skipDay) return false
     val at = morningAt(today, zone, minuteOfDay)
     return now >= at && now <= at + MORNING_GRACE_S
 }
@@ -91,7 +88,7 @@ fun morningText(
         title += " · " + words(levelName(w.level), w.phenomenon)
     }
     val body = if (now - snapshot.fetchedAt > MORNING_STALE_S) {
-        val time = CLOCK.format(Instant.ofEpochSecond(snapshot.fetchedAt).atZone(zone))
+        val time = clockAt(snapshot.fetchedAt, zone)
         val day = dayWord(snapshot.fetchedAt, now, zone)
         text + "\n" + if (day == null) strings.dataAt(time) else strings.dataFrom(day, time)
     } else {

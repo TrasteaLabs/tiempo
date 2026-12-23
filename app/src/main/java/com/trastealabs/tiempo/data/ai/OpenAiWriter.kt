@@ -7,14 +7,14 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import okhttp3.OkHttpClient
+import okhttp3.Call
 
 /**
  * 016 P2. ChatGPT por la Responses API (documentación leída el 2026-11-12, ver [AiModels]): `instructions`, `input`,
  * `text.format` con esquema estricto y `store: false` (no se guarda nada en su servidor). Una sola petición.
  */
 class OpenAiWriter(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     private val key: String,
     private val baseUrl: String = "https://api.openai.com/v1/responses",
     private val model: String = AiModels.OPENAI,

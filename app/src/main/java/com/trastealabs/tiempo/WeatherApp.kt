@@ -7,7 +7,8 @@ import com.trastealabs.tiempo.data.AemetClient
 import com.trastealabs.tiempo.data.AssetPlaceLookup
 import com.trastealabs.tiempo.data.CallCounter
 import com.trastealabs.tiempo.data.CallCountingInterceptor
-import com.trastealabs.tiempo.data.FusedLocationSource
+import com.trastealabs.tiempo.data.DeviceLocationSource
+import com.trastealabs.tiempo.data.LazyCalls
 import com.trastealabs.tiempo.data.MorningSettings
 import com.trastealabs.tiempo.data.OpenMeteoAirClient
 import com.trastealabs.tiempo.data.OpenMeteoClient
@@ -97,7 +98,18 @@ class WeatherApp : Application(), Configuration.Provider {
     /** Lo que debe seguir aunque se gire la pantalla o se cierre la actividad (la bajada de una versión nueva). */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private lateinit var http: OkHttpClient
+    /** El cliente de red, sin crear hasta la primera petición (029): quien descarga lo recibe dentro de [LazyCalls]. */
+    private val http: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            // 021: identificable en todas las llamadas (Open-Meteo, AEMET, la IA y GitHub), sin nada del aparato.
+            .addInterceptor(UserAgentInterceptor(UpdateConfig.userAgent))
+            // Toda petición a Open-Meteo suma su peso, también las de segundo plano (H12). De red: cuenta cada
+            // intento que llega al servidor, también los reintentos y redirecciones de OkHttp.
+            .addNetworkInterceptor(CallCountingInterceptor(calls))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
 
     /** La lista de lugares en memoria (006): una sola carga para el nombre de «donde estoy» y para la búsqueda. */
     lateinit var placeIndex: PlaceIndex
@@ -115,15 +127,7 @@ class WeatherApp : Application(), Configuration.Provider {
         super.onCreate()
         // El fichero `prefs` de siempre (el del consejo de batería).
         calls = CallCounter(getSharedPreferences("prefs", MODE_PRIVATE))
-        http = OkHttpClient.Builder()
-            // 021: identificable en todas las llamadas (Open-Meteo, AEMET, la IA y GitHub), sin nada del aparato.
-            .addInterceptor(UserAgentInterceptor(UpdateConfig.userAgent))
-            // Toda petición a Open-Meteo suma su peso, también las de segundo plano (H12). De red: cuenta cada
-            // intento que llega al servidor, también los reintentos y redirecciones de OkHttp.
-            .addNetworkInterceptor(CallCountingInterceptor(calls))
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
+        val lazyHttp = LazyCalls { http }
         // Uno solo para los dos repositorios: SnapshotStore guarda en memoria lo último que leyó o escribió.
         val snapshots = SnapshotStore(File(filesDir, "snapshot.json"))
         // Los guardados (006), aparte: «donde estoy» sigue en snapshot.json y reliability.json (H13, H14).
@@ -136,26 +140,26 @@ class WeatherApp : Application(), Configuration.Provider {
         placeSearch = PlaceSearch(placeIndex)
         refreshLog = RefreshLog(File(filesDir, "refresh_log.jsonl"))
         repository = WeatherRepository(
-            weather = OpenMeteoClient(http),
+            weather = OpenMeteoClient(lazyHttp),
             // Solo AEMET lleva caché en disco (015): Open-Meteo, aire y fiabilidad van con `http`, sin ella.
-            warnings = AemetClient(aemetHttp(http, cacheDir)),
-            air = OpenMeteoAirClient(http),
+            warnings = AemetClient(LazyCalls { aemetHttp(http, cacheDir) }),
+            air = OpenMeteoAirClient(lazyHttp),
             places = AssetPlaceLookup(placeIndex),
-            location = FusedLocationSource(this),
+            location = DeviceLocationSource(this),
             store = snapshots,
             onUpdated = { WeatherWidget().updateAll(this) },
             saved = saved,
             log = refreshLog,
         )
         reliability = ReliabilityRepository(
-            source = OpenMeteoReliabilityClient(http),
+            source = OpenMeteoReliabilityClient(lazyHttp),
             store = ReliabilityStore(File(filesDir, "reliability.json")),
             snapshots = snapshots,
             saved = saved,
         )
         // IA (016 P3): su propio cliente, con tope de 40 s por llamada. Va aparte del contador de Open-Meteo, que solo
         // cuenta sus peticiones por la dirección.
-        val aiHttp = http.newBuilder().callTimeout(40, TimeUnit.SECONDS).build()
+        val aiHttp = LazyCalls { http.newBuilder().callTimeout(40, TimeUnit.SECONDS).build() }
         val aiPrefs = getSharedPreferences("ai", MODE_PRIVATE)
         keyVault = KeystoreKeyVault(aiPrefs)
         aiSettings = AiSettings(aiPrefs)
@@ -192,7 +196,7 @@ class WeatherApp : Application(), Configuration.Provider {
 
     private fun createUpdater(): Updater {
         // La bajada del APK (~9 MB) puede tardar: sin tope por llamada, con el de lectura de siempre entre trozos.
-        val updateHttp = http.newBuilder().build()
+        val updateHttp = LazyCalls { http }
         return Updater(
             source = GithubReleaseSource(updateHttp),
             settings = UpdateSettings.of(this),

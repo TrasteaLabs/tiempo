@@ -23,6 +23,7 @@ import com.trastealabs.tiempo.domain.AskResult
 import com.trastealabs.tiempo.domain.reportFacts
 import com.trastealabs.tiempo.domain.visibleReport
 import com.trastealabs.tiempo.domain.ApiUsage
+import com.trastealabs.tiempo.domain.LocationIssue
 import com.trastealabs.tiempo.domain.MAX_SAVED
 import com.trastealabs.tiempo.domain.normalizeQuery
 import com.trastealabs.tiempo.domain.PlaceCardModel
@@ -50,6 +51,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+import java.io.IOException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -103,6 +107,8 @@ sealed interface UiState {
         val report: AiReport? = null,
         /** «Parte de la mañana» de Ajustes (018 P2). */
         val morning: MorningPanel = MorningPanel(),
+        /** 029: por qué se enseña el último sitio en vez del de ahora; null si la ubicación va bien o es un guardado. */
+        val locationIssue: LocationIssue? = null,
         /** La píldora de la pregunta (018 P4): oculta sin clave o sin horas por delante; apagada con el tope del día. */
         val ask: AskEntry = AskEntry.Hidden,
     ) : UiState
@@ -152,6 +158,12 @@ data class SearchUi(
     /** Claves ([key]) de los guardados, para marcar «✓ Guardado». */
     val savedKeys: Set<String> = emptySet(),
 )
+
+/** Lo que no se ha podido hacer con los sitios guardados (029). */
+sealed interface PlaceFailure {
+    data class Save(val name: String) : PlaceFailure
+    data object Delete : PlaceFailure
+}
 
 class MainViewModel(
     private val repository: WeatherRepository,
@@ -217,17 +229,22 @@ class MainViewModel(
     private fun Flow<UiState>.withTicks(states: Flow<StoredState>): Flow<UiState> =
         combine(ticks(states)) { state, _ -> if (state is UiState.Content) state.copy(now = nowSeconds()) else state }
 
+    /** Sin permiso manda eso; con él, lo que dijo el último refresco de la app (029). */
+    private val locationIssue: Flow<LocationIssue?> =
+        combine(permission, repository.locationIssue) { allowed, issue -> if (allowed) issue else LocationIssue.NO_PERMISSION }
+
     private val hereState: Flow<UiState> =
-        combine(repository.state, refreshing, lastResult, permission, reliability.state) { stored, busy, result, allowed, rel ->
+        combine(repository.state, refreshing, lastResult, locationIssue, reliability.state) { stored, busy, result, issue, rel ->
             val snapshot = stored.snapshot
             when {
                 snapshot != null -> nowSeconds().let { now ->
                     UiState.Content(
                         snapshot, now, stored.lastAttemptFailed, busy,
                         reliability = validReliability(rel.reliability, snapshot, now),
+                        locationIssue = issue,
                     )
                 }
-                !allowed -> UiState.NeedsPermission
+                issue == LocationIssue.NO_PERMISSION -> UiState.NeedsPermission
                 busy || result == null -> UiState.Searching
                 result == RefreshResult.NoLocation -> UiState.NoLocation
                 result == RefreshResult.Offline || stored.lastAttemptFailed -> UiState.NoConnection
@@ -337,7 +354,8 @@ class MainViewModel(
             // sigue valiendo con la previsión y la hora de ahora (H8). Leer lo guardado no llama a ningún proveedor (H5).
             if (state is UiState.Content && shown.first == state.place) {
                 val zone = ZoneId.of(state.snapshot.zoneId)
-                state.copy(report = visibleReport(shown.second, reportFacts(state.snapshot, state.now, zone)?.basis))
+                // Sin parte guardado (nadie ha puesto clave) no se calcula nada (029).
+                state.copy(report = shown.second?.let { visibleReport(it, reportFacts(state.snapshot, state.now, zone)?.basis) })
             } else state
         }.map { state ->
             if (state is UiState.Content) state.copy(ask = askEntryOf(state)) else state
@@ -482,16 +500,41 @@ class MainViewModel(
         query.value = q
     }
 
+    private val _placeFailures = Channel<PlaceFailure>(Channel.BUFFERED)
+
+    /** 029: no se ha podido guardar o borrar un sitio (sin espacio, casi siempre). Cada aviso se enseña una vez. */
+    val placeFailures: Flow<PlaceFailure> = _placeFailures.receiveAsFlow()
+
     /** Guarda un resultado y lo abre; si ya estaba, solo lo abre; con 10 guardados, nada (H6). */
     fun saveAndOpen(hit: PlaceHit) {
         val repo = saved ?: return
         viewModelScope.launch {
-            when (val r = repo.save(hit.name, hit.region, hit.countryCode, hit.position)) {
-                is SavedPlacesRepository.SaveResult.Saved -> select(PlaceRef.Saved(r.place.id))
-                is SavedPlacesRepository.SaveResult.AlreadySaved -> select(PlaceRef.Saved(r.place.id))
-                SavedPlacesRepository.SaveResult.Full, SavedPlacesRepository.SaveResult.Unavailable -> Unit
+            val result = try {
+                repo.save(hit.name, hit.region, hit.countryCode, hit.position)
+            } catch (e: IOException) {
+                SavedPlacesRepository.SaveResult.Unavailable
+            }
+            when (result) {
+                is SavedPlacesRepository.SaveResult.Saved -> select(PlaceRef.Saved(result.place.id))
+                is SavedPlacesRepository.SaveResult.AlreadySaved -> select(PlaceRef.Saved(result.place.id))
+                SavedPlacesRepository.SaveResult.Full -> Unit
+                SavedPlacesRepository.SaveResult.Unavailable -> _placeFailures.send(PlaceFailure.Save(hit.name))
             }
         }
+    }
+
+    private val _goHere = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * 029: abrir en «donde estoy» cerrando lo que haya encima. Es un aviso de un solo uso y no un estado: el ViewModel
+     * sobrevive a girar, y un estado volvería a cerrar Ajustes o el día en cada giro.
+     */
+    val goHere: Flow<Unit> = _goHere.receiveAsFlow()
+
+    /** Lo pide el widget (o la notificación de la mañana) al tocarlo. */
+    fun openHere() {
+        select(PlaceRef.Here)
+        _goHere.trySend(Unit)
     }
 
     /** Cambia el sitio que se ve. Un guardado se vuelve a pedir si lo suyo tiene más de 30 min (H11). */
@@ -501,14 +544,15 @@ class MainViewModel(
         if (ref is PlaceRef.Saved) refreshSavedIfStale(ref.id)
     }
 
-    /** Al abrir o volver a la app: «donde estoy» como siempre; un guardado, solo si lo suyo tiene más de 30 min. */
+    /**
+     * Al abrir o volver a la app: «donde estoy», salvo que sea el mismo sitio y el dato de hace nada (029); un guardado, solo
+     * si lo suyo tiene más de 30 min.
+     */
     fun onStart() {
+        permission.value = hasLocationPermission()
         when (val ref = _selected.value) {
-            PlaceRef.Here -> refresh()
-            is PlaceRef.Saved -> {
-                permission.value = hasLocationPermission()
-                refreshSavedIfStale(ref.id)
-            }
+            PlaceRef.Here -> refreshHere(Trigger.OPEN)
+            is PlaceRef.Saved -> refreshSavedIfStale(ref.id)
         }
     }
 
@@ -518,10 +562,9 @@ class MainViewModel(
      * espera (H9).
      */
     fun refresh() {
-        val allowed = hasLocationPermission()
-        permission.value = allowed
+        permission.value = hasLocationPermission()
         when (val ref = _selected.value) {
-            PlaceRef.Here -> refreshHere(allowed)
+            PlaceRef.Here -> refreshHere(Trigger.APP)
             is PlaceRef.Saved -> refreshSaved(ref.id)
         }
     }
@@ -533,25 +576,54 @@ class MainViewModel(
             closeAsk()
             _selected.value = PlaceRef.Here
         }
-        viewModelScope.launch { repo.delete(id) }
+        viewModelScope.launch {
+            val done = try {
+                repo.delete(id)
+            } catch (e: IOException) {
+                false
+            }
+            if (!done) _placeFailures.send(PlaceFailure.Delete)
+        }
     }
 
-    private fun refreshHere(allowed: Boolean) {
-        if (!allowed || refreshing.value) return
+    private var hereJob: Job? = null
+
+    /** El refresco en marcha de «donde estoy» empezó con permiso de ubicación. */
+    private var hereAllowed = false
+
+    /** Cuenta los refrescos, para que uno cortado no apague la ruedita del que lo sustituye. */
+    private var hereTurn = 0
+
+    /**
+     * Sin permiso (029) se refresca el último sitio, si lo hay; el repositorio ya lo sabe hacer y la pantalla lo dice. Si el
+     * permiso llega a mitad de ese refresco (el diálogo sale al abrir), se corta y se empieza otro con la posición de ahora.
+     */
+    private fun refreshHere(trigger: Trigger) {
+        if (refreshing.value && (hereAllowed || !permission.value)) return
+        val previous = hereJob.takeIf { refreshing.value }
+        previous?.cancel()
         refreshing.value = true
-        viewModelScope.launch {
+        hereAllowed = permission.value
+        val turn = ++hereTurn
+        hereJob = viewModelScope.launch {
+            previous?.join()
             // El resultado se apunta antes de quitar la ruedita, para no enseñar un instante el estado anterior.
             val result = try {
-                repository.refresh(Trigger.APP).also { lastResult.value = it }
+                // Sin permiso y sin nada guardado no hay sitio que pedir.
+                if (!permission.value && repository.state.first().snapshot == null) {
+                    RefreshResult.NoLocation.also { lastResult.value = it }
+                } else {
+                    repository.refresh(trigger).also { lastResult.value = it }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Disco lleno o similar: la app sigue con lo que tenía.
                 RefreshResult.Offline.also { lastResult.value = it }
             } finally {
-                refreshing.value = false
+                if (turn == hereTurn) refreshing.value = false
             }
-            if (result is RefreshResult.Ok) {
+            if (result.upToDate) {
                 reliability.refreshIfDue(nowSeconds())
                 requestReport(PlaceRef.Here)
             }
@@ -583,21 +655,24 @@ class MainViewModel(
             } finally {
                 savedBusy.update { it - id }
             }
-            if (result is RefreshResult.Ok) {
+            if (result.upToDate) {
                 reliability.refreshSavedIfDue(place, nowSeconds())
                 requestReport(PlaceRef.Saved(id))
             }
         }
     }
 
-    /** El parte de [ref] tras un refresco bueno, si toca. Nunca lanza ni cambia el resultado del refresco (H12). */
-    private suspend fun requestReport(ref: PlaceRef) {
+    /**
+     * El parte de [ref] tras un refresco bueno, si toca, o recién pegada una clave ([newKey], 029). Nunca lanza ni cambia el
+     * resultado del refresco (H12).
+     */
+    private suspend fun requestReport(ref: PlaceRef, newKey: Boolean = false) {
         val repo = reports ?: return
         val store = reportStoreOf(ref) ?: return
         val snapshot = storedOf(ref).first().snapshot ?: return
         val scope = if (ref is PlaceRef.Saved) ReportScope.SAVED else ReportScope.HERE
         // Fuera del hilo principal: mirar la clave descifra con el Keystore.
-        withContext(ioDispatcher) { repo.refreshIfDue(snapshot, store, scope) }
+        withContext(ioDispatcher) { repo.refreshIfDue(snapshot, store, scope, newKey) }
         // Si el guardado se borró mientras la IA contestaba, no se deja su carpeta con un parte suelto.
         if (ref is PlaceRef.Saved && saved?.find(ref.id) == null) saved?.stores?.delete(ref.id)
     }
@@ -619,29 +694,39 @@ class MainViewModel(
         when (action) {
             is AiAction.Choose -> aiSettings?.setProvider(action.provider)
             // Pegar la clave de un proveedor lo deja elegido: elegir uno sin clave no cambia nada (024).
-            is AiAction.SaveKey -> changeKey {
+            // 029: se olvida el último intento, que era con la clave de antes, y se pide el parte en el momento.
+            is AiAction.SaveKey -> changeKey(after = { requestReport(_selected.value, newKey = true) }) {
                 it.put(action.provider, action.key)
                 aiSettings?.setProvider(action.provider)
+                aiSettings?.clearStatus()
             }
-            is AiAction.ClearKey -> changeKey { it.clear(action.provider) }
+            is AiAction.ClearKey -> changeKey {
+                it.clear(action.provider)
+                if (aiSettings?.provider?.value == action.provider) aiSettings.clearStatus()
+            }
             AiAction.Test -> testReport()
         }
     }
 
     /** Cambia una clave y vuelve a leer las pistas. Si el Keystore falla, no se cierra la app: queda dicho en el último intento. */
-    private fun changeKey(change: (KeyVault) -> Unit) {
+    private fun changeKey(after: suspend () -> Unit = {}, change: (KeyVault) -> Unit) {
         val vault = keyVault ?: return
         viewModelScope.launch(ioDispatcher) {
-            vaultLock.withLock {
-                try {
+            val done = vaultLock.withLock {
+                val ok = try {
                     change(vault)
+                    true
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    aiSettings?.setStatus(nowSeconds(), AiFailure.NO_KEY)
+                    // Del proveedor elegido, que es el que enseña Ajustes, para que el fallo se vea.
+                    aiSettings?.let { it.setStatus(nowSeconds(), AiFailure.NO_KEY, it.provider.value) }
+                    false
                 }
                 reloadHints()
+                ok
             }
+            if (done) after()
         }
     }
 

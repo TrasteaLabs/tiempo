@@ -1,9 +1,7 @@
 package com.trastealabs.tiempo.domain
 
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -75,7 +73,6 @@ private fun distance(metres: Double): String {
 data class SunInfo(val range: String, val daylight: String, val sunFraction: Float?)
 
 private const val DAY_SECONDS = 86_400.0
-private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
  * El día de [now] (a medianoche pasa al nuevo) comparado con el anterior, que puede venir en `daily` o
@@ -91,7 +88,7 @@ fun sunInfo(snapshot: WeatherSnapshot, now: Long): SunInfo? {
     if (light <= 0.0 || light >= DAY_SECONDS) return null
 
     val zone = ZoneId.of(snapshot.zoneId)
-    val range = "${clock(sunrise, zone)} – ${clock(sunset, zone)}"
+    val range = "${clockAt(sunrise, zone)} – ${clockAt(sunset, zone)}"
     val minutes = (light / 60).roundToInt()
     val hours = daylightText(minutes)
     val previousDate = LocalDate.parse(day.date).minusDays(1).toString()
@@ -112,5 +109,3 @@ fun sunInfo(snapshot: WeatherSnapshot, now: Long): SunInfo? {
 
 private fun daylightOf(day: DayPoint): Double? =
     day.daylightSeconds ?: if (day.sunrise != null && day.sunset != null) (day.sunset - day.sunrise).toDouble() else null
-
-private fun clock(epochSeconds: Long, zone: ZoneId): String = hhmm.format(Instant.ofEpochSecond(epochSeconds).atZone(zone))

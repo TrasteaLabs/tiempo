@@ -606,7 +606,6 @@ private fun About() {
     }
 }
 
-private const val OPEN_METEO_URL = "https://open-meteo.com/"
 private const val AEMET_URL = "https://www.aemet.es/"
 
 /** «Licencias de terceros»: se despliega dentro de la tarjeta con la lista de lo que va dentro de la app. */

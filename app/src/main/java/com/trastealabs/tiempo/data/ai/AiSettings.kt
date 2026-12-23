@@ -103,7 +103,9 @@ class AiSettings(
     val status: StateFlow<AiStatus?> = statusState.asStateFlow()
     val statusProvider: StateFlow<AiProvider?> = statusProviderState.asStateFlow()
 
+    /** Elegir otro proveedor olvida el último intento (029): era del anterior, y su fallo no hace esperar al nuevo. */
     fun setProvider(p: AiProvider) {
+        if (p != providerState.value) clearStatus()
         prefs.edit { putString(PROVIDER, p.name) }
         providerState.value = p
     }
@@ -141,10 +143,12 @@ class AiSettings(
         usageState.value = next
     }
 
-    /** El resultado del último intento: `failure == null` es que salió bien. */
+    /**
+     * El resultado del último intento: `failure == null` es que salió bien. [by] es el proveedor al que se llamó, que puede
+     * no ser ya el elegido cuando contesta (029).
+     */
     @Synchronized
-    fun setStatus(at: Long, failure: AiFailure?) {
-        val by = providerState.value
+    fun setStatus(at: Long, failure: AiFailure?, by: AiProvider) {
         prefs.edit {
             putLong(STATUS_AT, at)
             if (failure == null) remove(STATUS_FAILURE) else putString(STATUS_FAILURE, failure.name)
@@ -152,6 +156,18 @@ class AiSettings(
         }
         statusState.value = AiStatus(at, failure)
         statusProviderState.value = by
+    }
+
+    /** Olvida el último intento (029), como si no se hubiera probado: ni «funciona» ni «no funciona», y sin espera. */
+    @Synchronized
+    fun clearStatus() {
+        prefs.edit {
+            remove(STATUS_AT)
+            remove(STATUS_FAILURE)
+            remove(STATUS_PROVIDER)
+        }
+        statusState.value = null
+        statusProviderState.value = null
     }
 
     private companion object {

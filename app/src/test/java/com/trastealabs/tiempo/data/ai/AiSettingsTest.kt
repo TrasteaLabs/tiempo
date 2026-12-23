@@ -100,10 +100,10 @@ class AiSettingsTest {
     @Test fun statusKeepsTheLastAttempt() {
         val s = settings()
         assertNull(s.status.value)
-        s.setStatus(1000, AiFailure.BAD_KEY)
+        s.setStatus(1000, AiFailure.BAD_KEY, s.provider.value)
         assertEquals(AiStatus(1000, AiFailure.BAD_KEY), s.status.value)
         assertEquals(AiStatus(1000, AiFailure.BAD_KEY), settings().status.value)
-        s.setStatus(2000, null)
+        s.setStatus(2000, null, s.provider.value)
         assertEquals(AiStatus(2000, null), settings().status.value)
     }
 
@@ -112,19 +112,26 @@ class AiSettingsTest {
         val s = settings()
         assertNull(s.statusProvider.value)
         s.setProvider(AiProvider.GEMINI)
-        s.setStatus(1000, AiFailure.BAD_KEY)
+        s.setStatus(1000, AiFailure.BAD_KEY, s.provider.value)
         assertEquals(AiProvider.GEMINI, s.statusProvider.value)
-        s.setProvider(AiProvider.CLAUDE)
         assertEquals(AiProvider.GEMINI, settings().statusProvider.value)
-        s.setStatus(2000, null)
+        // 029: se apunta al llamado aunque no sea el elegido.
+        s.setStatus(2000, null, AiProvider.CLAUDE)
         assertEquals(AiProvider.CLAUDE, settings().statusProvider.value)
+        // Elegir el mismo no olvida nada; elegir otro, todo, también en el fichero.
+        s.setProvider(AiProvider.GEMINI)
+        assertEquals(AiStatus(2000, null), s.status.value)
+        s.setProvider(AiProvider.OPENAI)
+        assertNull(s.status.value)
+        assertNull(settings().status.value)
+        assertNull(settings().statusProvider.value)
     }
 
     @Test fun fileNeverHoldsAKey() {
         val s = settings()
         s.setProvider(AiProvider.OPENAI)
         s.record(ReportScope.HERE, reply, at(2026, 11, 12, 10))
-        s.setStatus(5, AiFailure.OFFLINE)
+        s.setStatus(5, AiFailure.OFFLINE, s.provider.value)
         val keys = prefs.all.keys
         assertTrue(keys.none { it.startsWith("key_") })
         assertFalse(prefs.all.values.joinToString("|").contains("clave"))
@@ -139,7 +146,7 @@ class AiSettingsTest {
         vault.put(AiProvider.CLAUDE, "clave-de-prueba-1234")
         s.setProvider(AiProvider.GEMINI)
         s.record(ReportScope.HERE, reply, at(2026, 11, 12, 10))
-        s.setStatus(5, null)
+        s.setStatus(5, null, s.provider.value)
         assertEquals("clave-de-prueba-1234", vault.get(AiProvider.CLAUDE))
         assertEquals(AiProvider.GEMINI, settings().provider.value)
         assertEquals(1, settings().usage.value.monthCalls)

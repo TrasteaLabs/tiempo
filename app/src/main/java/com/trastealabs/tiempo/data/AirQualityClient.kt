@@ -19,7 +19,6 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -38,7 +37,7 @@ interface AirSource {
  * hora sin ningún valor no se guarda (la cola del polen llega vacía).
  */
 class OpenMeteoAirClient(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     baseUrl: String = "https://air-quality-api.open-meteo.com/v1/air-quality",
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : AirSource {

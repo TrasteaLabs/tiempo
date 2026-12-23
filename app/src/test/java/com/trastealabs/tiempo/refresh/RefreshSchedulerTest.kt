@@ -63,6 +63,16 @@ class RefreshSchedulerTest {
         )
     }
 
+    @Test fun `saltado un refresco por reciente, la alarma cuenta desde ese dato y no desde ahora (029)`() {
+        fun minutesLeft() = (shadowOf(alarmManager).scheduledAlarms
+            .single { shadowOf(it.operation).savedIntent.action == RefreshAlarmReceiver.ACTION_REFRESH }
+            .triggerAtMs - android.os.SystemClock.elapsedRealtime()) / 60_000
+        RefreshScheduler.scheduleBackupAlarm(context)
+        assertEquals(30L, minutesLeft())
+        RefreshScheduler.scheduleBackupAlarm(context, freshSince = 100_000, now = 100_000 + 9 * 60)
+        assertEquals(21L, minutesLeft())
+    }
+
     @Test fun `cada alarma de respaldo vuelve a armar tambien la de medianoche`() {
         // ColorOS deja a la alarma no exacta un margen proporcional a lo que falta: rearmarla cada
         // media hora acorta el retraso del cambio de día de hasta 1 h a unos 20 min.

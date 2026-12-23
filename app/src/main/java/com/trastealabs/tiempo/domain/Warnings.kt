@@ -4,7 +4,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 
@@ -72,7 +71,6 @@ fun warningSourceText(w: Warning, now: Long, zone: ZoneId): String {
 // Nombres fijos y no los del Locale: así salen igual en el móvil y en los tests.
 private val WEEKDAYS = listOf("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic")
-private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 
 private fun local(epochSeconds: Long, zone: ZoneId): ZonedDateTime = Instant.ofEpochSecond(epochSeconds).atZone(zone)
 

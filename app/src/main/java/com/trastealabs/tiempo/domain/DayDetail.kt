@@ -3,13 +3,10 @@ package com.trastealabs.tiempo.domain
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
 // Página del día (H5 de la 004): lo que se puede calcular sin pantalla.
-
-private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
 
 private fun localHour(epoch: Long, zone: ZoneId): String = "%02d".format(Instant.ofEpochSecond(epoch).atZone(zone).hour)
 
@@ -71,7 +68,7 @@ fun dayWind(hours: List<HourPoint>, zone: ZoneId): DayWind? {
     val strongest = hours.filter { it.windKmh != null }.maxByOrNull { it.windKmh!! } ?: return null
     val kmh = strongest.windKmh!!.roundToInt()
     if (kmh < CALM_KMH) return DayWind(true, "Calma", null, "No llega a 5 km/h en todo el día", null)
-    val at = hhmm.format(Instant.ofEpochSecond(strongest.time).atZone(zone))
+    val at = clockAt(strongest.time, zone)
     val from = strongest.windDirectionDeg
     val gust = hours.mapNotNull { it.windGustsKmh }.maxOrNull()?.roundToInt()
     return DayWind(
@@ -131,7 +128,7 @@ fun daySun(day: DayPoint, zone: ZoneId): DaySun? {
     if (light <= 0.0 || light >= DAY_SECONDS) return null
     val minutes = (light / 60).roundToInt()
     return DaySun(
-        range = "${clock(rise, zone)} – ${clock(set, zone)}",
+        range = "${clockAt(rise, zone)} – ${clockAt(set, zone)}",
         daylight = daylightText(minutes),
         rise = clockFraction(rise, zone),
         set = clockFraction(set, zone),
@@ -150,10 +147,10 @@ fun dayMoon(day: DayPoint, zone: ZoneId): DayMoon? {
     val rise = day.moonrise
     val set = day.moonset
     val events = when {
-        rise != null && set != null && rise <= set -> "Sale a las ${clock(rise, zone)} · se pone a las ${clock(set, zone)}"
-        rise != null && set != null -> "Se pone a las ${clock(set, zone)} · sale a las ${clock(rise, zone)}"
-        set != null -> "No sale este día · se pone a las ${clock(set, zone)}"
-        rise != null -> "Sale a las ${clock(rise, zone)} · no se pone este día"
+        rise != null && set != null && rise <= set -> "Sale a las ${clockAt(rise, zone)} · se pone a las ${clockAt(set, zone)}"
+        rise != null && set != null -> "Se pone a las ${clockAt(set, zone)} · sale a las ${clockAt(rise, zone)}"
+        set != null -> "No sale este día · se pone a las ${clockAt(set, zone)}"
+        rise != null -> "Sale a las ${clockAt(rise, zone)} · no se pone este día"
         else -> "No sale ni se pone este día"
     }
     val r = rise?.let { clockFraction(it, zone) }
@@ -167,5 +164,3 @@ fun dayMoon(day: DayPoint, zone: ZoneId): DayMoon? {
     }
     return DayMoon(phase, moonPhaseLabel(phase), events, bands)
 }
-
-private fun clock(epoch: Long, zone: ZoneId): String = hhmm.format(Instant.ofEpochSecond(epoch).atZone(zone))

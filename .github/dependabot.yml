@@ -1,0 +1,20 @@
+# Una vez al mes, un pull request con las versiones nuevas de las librerías y otro con las de las acciones (029). Solo
+# propone: nada se fusiona solo. Las acciones van fijadas por hash; Dependabot cambia el hash y el comentario de versión.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      librerias:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      acciones:
+        patterns: ["*"]

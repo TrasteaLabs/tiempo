@@ -10,6 +10,7 @@ import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.w3c.dom.Document
@@ -22,14 +23,24 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
-/** Lo que el móvil ya sabe de un sitio: de qué tar.gz salieron sus avisos, para qué posición (redondeada) y cuáles son. */
-data class KnownWarnings(val source: String, val position: LatLon, val warnings: List<Warning>)
+/**
+ * Lo que el móvil ya sabe de un sitio: de qué tar.gz salieron sus avisos, para qué posición (redondeada) y cuáles son.
+ * [byExact] (029): se miró la zona con la posición exacta, y no con la redondeada, que en la costa puede caer en el mar.
+ */
+data class KnownWarnings(val source: String, val position: LatLon, val warnings: List<Warning>, val byExact: Boolean = false)
 
 /**
  * [source] = enlace absoluto del tar.gz de donde salen [warnings]; [news] = ese tar.gz no es el de [KnownWarnings]
- * (o no había); [bytes] = bytes de cuerpo que llegaron por la red en esta consulta (0 si todo salió de la caché o fue 304).
+ * (o no había); [bytes] = bytes de cuerpo que llegaron por la red en esta consulta (0 si todo salió de la caché o fue 304);
+ * [byExact] = el de [KnownWarnings], para guardarlo con ellos.
  */
-data class WarningFetch(val warnings: List<Warning>, val source: String?, val news: Boolean, val bytes: Long)
+data class WarningFetch(
+    val warnings: List<Warning>,
+    val source: String?,
+    val news: Boolean,
+    val bytes: Long,
+    val byExact: Boolean = false,
+)
 
 interface WarningSource {
     /** Avisos cuyo polígono contiene [position]. Lanza si AEMET no responde: lo trata quien llama (H16). */
@@ -38,9 +49,12 @@ interface WarningSource {
     /**
      * Lo mismo, sabiendo lo que ya hay guardado del sitio (015). Punto de enganche con implementación por defecto: los
      * falsos de los tests de antes no lo implementan y siguen valiendo.
+     *
+     * [position] es la redondeada, la que se compara con lo guardado. [exact] (029), la que da el móvil, solo para saber en
+     * qué zona cae: redondeada, en la costa puede caer en el mar y perder el aviso. No se guarda, no se apunta y no sale de aquí.
      */
-    suspend fun fetch(position: LatLon, known: KnownWarnings?): WarningFetch =
-        WarningFetch(fetchFor(position), source = null, news = true, bytes = 0)
+    suspend fun fetch(position: LatLon, known: KnownWarnings?, exact: LatLon = position): WarningFetch =
+        WarningFetch(fetchFor(exact), source = null, news = true, bytes = 0)
 }
 
 const val AEMET_CACHE_BYTES = 1L shl 20
@@ -61,30 +75,32 @@ fun aemetHttp(base: OkHttpClient, cacheDir: File): OkHttpClient =
  * tar.gz salieron los avisos del sitio y no se ha movido, ni se pide ni se analiza.
  */
 class AemetClient(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     private val rssUrl: String = "https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/rss/CAP_AFAE_RSS.xml",
 ) : WarningSource {
 
     override suspend fun fetchFor(position: LatLon): List<Warning> = fetch(position, null).warnings
 
-    override suspend fun fetch(position: LatLon, known: KnownWarnings?): WarningFetch = withContext(Dispatchers.IO) {
+    override suspend fun fetch(position: LatLon, known: KnownWarnings?, exact: LatLon): WarningFetch = withContext(Dispatchers.IO) {
         val base = rssUrl.toHttpUrl()
         val rss = get(base, REVALIDATE)
         val link = tarLink(rss.body) ?: throw IOException("El RSS de AEMET no enlaza el fichero de avisos")
         val url = base.resolve(link)?.forceHttps() ?: throw IOException("Enlace de AEMET no válido: $link")
         val source = url.toString()
         val news = known?.source != source
-        // El mismo tar.gz para el mismo sitio: lo guardado sigue valiendo, sin pedir ni analizar nada.
-        if (!news && known != null && known.position == position) {
-            return@withContext WarningFetch(known.warnings, source, news = false, bytes = rss.networkBytes)
+        // El mismo tar.gz para el mismo sitio: lo guardado sigue valiendo, sin pedir ni analizar nada. Salvo que se mirase con
+        // la redondeada (el segundo plano) y ahora se sepa la exacta (029): se vuelve a mirar, casi siempre desde la caché.
+        val hasExact = exact != position
+        if (!news && known.position == position && (known.byExact || !hasExact)) {
+            return@withContext WarningFetch(known.warnings, source, news = false, bytes = rss.networkBytes, byExact = known.byExact)
         }
         // El tar.gz no cambia mientras se llame igual: vale el de la caché aunque haya caducado (o el de la red si no estaba).
         val tar = get(url, SAME_NAME_SAME_FILE)
         val warnings = TarReader.xmlFiles(tar.body)
             .mapNotNull { (_, xml) -> CapParser.parse(xml) }
-            .mapNotNull { alert -> alert.areaContaining(position)?.let { alert.warning.copy(areaName = it.name) } }
+            .mapNotNull { alert -> alert.areaContaining(exact)?.let { alert.warning.copy(areaName = it.name) } }
             .distinctBy { it.id }
-        WarningFetch(warnings, source, news, rss.networkBytes + tar.networkBytes)
+        WarningFetch(warnings, source, news, rss.networkBytes + tar.networkBytes, byExact = hasExact)
     }
 
     /** [networkBytes]: lo que de verdad llegó por la red (0 si salió de la caché o fue un 304; las cabeceras no cuentan). */

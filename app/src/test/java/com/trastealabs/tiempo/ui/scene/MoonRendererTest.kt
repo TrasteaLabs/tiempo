@@ -117,6 +117,12 @@ class MoonRendererTest {
         assertEquals(0, f.argb[0])
     }
 
+    @Test fun `el salto del relieve se escala con el tamano (029)`() {
+        assertEquals("con el que se ajustó la luna", 3, reliefStep(512))
+        assertEquals(2, reliefStep(MOON_PX))
+        assertEquals(1, reliefStep(64))
+    }
+
     @Test fun `repartida entre los nucleos sale igual`() {
         val map = IntArray(64 * 32) { i -> if ((i * 7) % 5 < 2) 0xFF505050.toInt() else 0xFFE0E0E0.toInt() }
         val one = moonFace(map, 64, 32, size)

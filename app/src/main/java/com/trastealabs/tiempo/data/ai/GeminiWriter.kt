@@ -8,7 +8,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import okhttp3.OkHttpClient
+import okhttp3.Call
 
 /**
  * 016 P2. Gemini por `generateContent` (documentación leída el 2026-11-12, ver [AiModels]). La clave va en la
@@ -16,7 +16,7 @@ import okhttp3.OkHttpClient
  * Una sola petición, sin reintentos.
  */
 class GeminiWriter(
-    private val http: OkHttpClient,
+    private val http: Call.Factory,
     private val key: String,
     private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta/models",
     private val model: String = AiModels.GEMINI,

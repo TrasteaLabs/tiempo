@@ -73,15 +73,22 @@ class ReportStoreTest {
         assertNull(ReportStore(file).read())
     }
 
-    @Test fun `clear borra el parte y el fichero`() = runTest {
+    @Test fun `sin parte tambien se recuerda y no se vuelve a leer el disco (029)`() = runTest {
         val file = tmp.newFolder().resolve("ai_report.json")
         val store = ReportStore(file)
-        store.write(report)
-        store.clear()
         assertNull(store.read())
-        assertFalse(file.exists())
-        assertNull(ReportStore(file).read())
-        store.clear() // sin nada que borrar tampoco lanza
+        ReportStore(file).write(report)
+        assertNull(store.read())
+    }
+
+    @Test fun `si el disco no deja leer, no se recuerda como vacio (029)`() = runTest {
+        // Una carpeta en su sitio: está, pero no se puede leer.
+        val file = tmp.newFolder().resolve("ai_report.json").also { it.mkdirs() }
+        val store = ReportStore(file)
+        assertNull(store.read())
+        file.delete()
+        ReportStore(file).write(report)
+        assertEquals(report, store.read())
     }
 
     @Test fun `un campo de mas se lee, por versiones futuras`() = runTest {
@@ -102,8 +109,6 @@ class ReportStoreTest {
         assertNull(store.state.first())
         store.write(report)
         assertEquals(report, store.state.first())
-        store.clear()
-        assertNull(store.state.first())
     }
 
     @Test fun `PlaceStores da un almacen por sitio, que se borra con su carpeta`() = runTest {

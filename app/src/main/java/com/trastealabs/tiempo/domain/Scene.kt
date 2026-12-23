@@ -33,13 +33,3 @@ fun sceneOf(sky: Sky, isDay: Boolean, shownC: Double): Scene {
         Sky.SNOW -> Scene.SNOW
     }
 }
-
-/**
- * Escena de la página de un día (H5 de la 004). Hoy, la de ahora (también de noche). Los demás días, la que saldría
- * con su cielo ([dayIconSky]) y su máxima, siempre de día.
- */
-fun dayScene(snapshot: WeatherSnapshot, date: String, now: Long): Scene {
-    if (today(snapshot, now)?.date == date) return sceneOf(snapshot.current)
-    val day = snapshot.daily.firstOrNull { it.date == date } ?: return sceneOf(snapshot.current)
-    return sceneOf(dayIconSky(date, snapshot.hourly, java.time.ZoneId.of(snapshot.zoneId)), isDay = true, shownC = day.maxC)
-}

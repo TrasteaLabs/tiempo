@@ -5,9 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 // 016: comprobar lo que contesta el modelo (H7), decidir cuándo toca un parte nuevo (H10) y cuándo el guardado ya no
@@ -142,7 +140,7 @@ internal fun allowedOf(w: WarningFacts): Allowed {
 
 /** Sin parte, de más de [REPORT_MAX_AGE_S] o con la previsión cambiada de verdad. */
 fun reportDue(current: AiReport?, basis: ReportBasis, now: Long): Boolean =
-    current == null || now - current.generatedAt > REPORT_MAX_AGE_S || changedForReal(current.basis, basis)
+    current == null || now - current.generatedAt !in 0..REPORT_MAX_AGE_S || changedForReal(current.basis, basis)
 
 /** Otro día; máxima o mínima 2° o más; lluvia que aparece o desaparece o se mueve 2 h o más; avisos distintos. */
 fun changedForReal(old: ReportBasis, new: ReportBasis): Boolean {
@@ -165,8 +163,6 @@ fun visibleReport(report: AiReport?, basis: ReportBasis?): AiReport? {
     return report.takeUnless { changedForReal(it.basis, basis) }
 }
 
-private val LABEL_TIME = DateTimeFormatter.ofPattern("HH:mm")
-
 /** La marca discreta de la tarjeta (H9): «IA · 08:15», con la hora del parte en la zona del sitio. */
 fun reportLabel(report: AiReport, zone: ZoneId): String =
-    "IA · " + LABEL_TIME.format(Instant.ofEpochSecond(report.generatedAt).atZone(zone))
+    "IA · " + clockAt(report.generatedAt, zone)
