@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  029: qué viaja al cambiar de móvil. `allowBackup="false"` apaga la copia en la nube, pero en móviles de algunos fabricantes
+  no el traspaso directo de uno a otro, y sin reglas se llevaría todo. Pasan solo los sitios guardados y la hora del parte de
+  la mañana; al haber algo en la lista de incluidos, lo demás se queda (claves de IA, último sitio, registro, contadores).
+  Si cambia, cambian también PRIVACY.md y la lista de datos de CLAUDE.md (`DataExtractionRulesTest` vigila este fichero).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="saved_places.json" />
+        <include domain="sharedpref" path="morning.xml" />
+    </device-transfer>
+</data-extraction-rules>
