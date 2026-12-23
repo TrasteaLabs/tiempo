@@ -135,9 +135,6 @@ fun litMoon(face: MoonFace, phase: Double, south: Boolean, rows: RowRunner = Seq
     return out
 }
 
-/** Parte iluminada del disco (0–1). */
-fun litFraction(phase: Double): Double = (1 - cos(2 * PI * phase)) / 2
-
 private fun redOf(p: Int) = (p ushr 16) and 0xFF
 
 @Suppress("NOTHING_TO_INLINE")

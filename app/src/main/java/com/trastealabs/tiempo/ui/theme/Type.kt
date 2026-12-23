@@ -34,12 +34,8 @@ object OnSky {
     val Line = Color.White.copy(alpha = 0.25f)
     val Card = Color.White.copy(alpha = 0.15f)
     val CardBorder = Color.White.copy(alpha = 0.18f)
-    val Shade = Color.Black.copy(alpha = 0.18f)
     val Temperature = Color(0xFFFFD27A)
     val Rain = Color(0xFFA8D4FF)
-    val RainText = Color(0xFFD4E8FF)
-    val Cold = Color(0xFF5AA0FF)
-    val Warm = Color(0xFFFFB347)
 }
 
 /**

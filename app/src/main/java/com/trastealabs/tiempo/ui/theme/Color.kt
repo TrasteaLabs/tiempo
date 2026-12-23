@@ -13,7 +13,7 @@ object CristalColors {
     /** La onda sobre blanco (botón blanco, chip elegido): la tinta de los botones. */
     val RippleInk: Color = Color(0xFF1D2433)
 
-    /** Hojas y ventana del día (012 P4): los tonos de `GlassTone.DARK` sin alfa, opacos. Nada de desenfoque detrás. */
+    /** Hojas y ventana del día (012 P4): azul casi negro y opaco. Nada de desenfoque detrás. */
     val SheetSurface: Color = Color(20, 26, 50)
 
     /** El diálogo de la batería: la misma superficie, un punto más clara para separarse del velo. */

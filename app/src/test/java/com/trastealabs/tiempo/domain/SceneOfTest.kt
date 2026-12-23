@@ -90,21 +90,6 @@ class SceneOfTest {
         base.copy(current = base.current.copy(weatherCode = 0, isDay = false), hourly = hourly, daily = daily)
     }
 
-    @Test fun `hoy lleva la escena de ahora, tambien de noche`() {
-        assertEquals(Scene.NIGHT_CLEAR, dayScene(snapshot, "2025-06-10", now))
-    }
-
-    @Test fun `los demas dias salen de su cielo y su maxima, siempre de dia`() {
-        assertEquals(Scene.RAIN, dayScene(snapshot, "2025-06-12", now))
-        assertEquals(Scene.SUN_HOT, dayScene(snapshot, "2025-06-13", now))
-        assertEquals(Scene.CLOUDS, dayScene(snapshot, "2025-06-11", now))
-    }
-
-    @Test fun `pasada la medianoche hoy es el dia nuevo`() {
-        val later = TestData.at(2025, 6, 11, 0, 30)
-        assertEquals(Scene.NIGHT_CLEAR, dayScene(snapshot, "2025-06-11", later))
-    }
-
     @Test fun `la columna de ahora ensena la temperatura y el cielo actuales, los de la cabecera`() {
         val hours = next24Hours(snapshot.hourly, now)
         val shown = withCurrentAt(hours, 0, snapshot.copy(fetchedAt = now))

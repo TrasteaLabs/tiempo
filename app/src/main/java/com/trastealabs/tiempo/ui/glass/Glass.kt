@@ -43,18 +43,12 @@ import com.trastealabs.tiempo.ui.scene.screenTone
 /**
  * Tonos del cristal (diseño, «Componentes»): relleno de arriba abajo y difuminado (desviación típica,
  * como el `blur()` de CSS de la maqueta). [shadow]: el texto encima lleva sombra (cristal oscuro sobre cielo claro).
- * Desde el 009 es una clase: además de los tres fijos, cada foto del cielo tiene el suyo ([forPhoto]).
+ * Desde el 009 es una clase: además del fijo ([CLEAR]), cada foto del cielo tiene el suyo ([forPhoto]).
  */
 class GlassTone(val top: Color, val bottom: Color, val blur: Dp, val shadow: Boolean = false) {
     companion object {
         /** Normal: blanco del 30 % al 13 %. */
         val CLEAR = GlassTone(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.13f), 18.dp)
-
-        /** Escenas claras (H3): azul `rgb(40,50,90)` del 16 % al 30 %. */
-        val DEEP = GlassTone(Color(40, 50, 90).copy(alpha = 0.16f), Color(40, 50, 90).copy(alpha = 0.30f), 18.dp, shadow = true)
-
-        /** Hoja, diálogo y pantallas de mensaje (H8). */
-        val DARK = GlassTone(Color(24, 30, 56).copy(alpha = 0.70f), Color(14, 18, 36).copy(alpha = 0.86f), 28.dp)
 
         /** Uno por foto, hechos una vez: el mismo objeto cada vez (no recompone de más). */
         internal val byPhoto: Map<SkyPhoto, GlassTone> by lazy {
