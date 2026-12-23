@@ -401,6 +401,8 @@
     <string name="card_talkback_local">%1$s allí</string>
     <string name="card_open">Abre %1$s</string>
     <string name="delete_place">Borrar %1$s</string>
+    <string name="place_save_failed">No he podido guardar %1$s. Mira si queda espacio en el móvil.</string>
+    <string name="place_delete_failed">No he podido borrar el sitio. Mira si queda espacio en el móvil.</string>
     <string name="search_hint_title">Escribe al menos 2 letras.</string>
     <string name="search_hint_body">Busco en la lista de lugares que lleva la app: no sale nada a internet.</string>
     <string name="search_loading">Buscando…</string>

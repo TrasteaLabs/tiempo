@@ -69,6 +69,7 @@ import androidx.compose.ui.test.swipeUp
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.flow.receiveAsFlow
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -362,41 +363,94 @@ class MainScreenTest {
         rule.onNodeWithTag("main_scroll").assertExists()
     }
 
-    @Test fun `con la ventana del dia abierta lo de detras se oculta a TalkBack y la ventana lleva titulo de panel (011, P2 pendiente)`() {
+    @Test fun `la ventana del dia lleva titulo de panel (011)`() {
         show(content())
-        fun hidden(): Boolean {
-            var n: androidx.compose.ui.semantics.SemanticsNode? = rule.onNodeWithTag("main_scroll").fetchSemanticsNode()
-            while (n != null) {
-                if (androidx.compose.ui.semantics.SemanticsProperties.HideFromAccessibility in n.config) return true
-                n = n.parent
-            }
-            return false
-        }
-        assertFalse(hidden())
         rule.onAllNodesWithTag("day")[2].performScrollTo().performClick()
         rule.waitForIdle()
-        assertTrue(hidden())
         assertEquals(
             "Detalle del día",
             rule.onNodeWithTag("day_window").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.PaneTitle],
         )
-        clickScrim(rule)
-        rule.waitForIdle()
-        assertFalse(hidden())
     }
 
-    @Test fun `con una hoja de horas o de dias abierta lo de detras tambien se oculta a TalkBack (011, P2 pendiente)`() {
-        fun hiddenWith(content: @androidx.compose.runtime.Composable () -> Unit): Boolean {
-            rule.setContent(content)
-            rule.waitForIdle()
-            var n: androidx.compose.ui.semantics.SemanticsNode? = rule.onNodeWithTag("main_scroll").fetchSemanticsNode()
-            while (n != null) {
-                if (androidx.compose.ui.semantics.SemanticsProperties.HideFromAccessibility in n.config) return true
-                n = n.parent
-            }
-            return false
+    // ---------- 029 · C1 y C4: el widget lleva a «donde estoy» y el día es de su sitio ----------
+
+    /** Abre [open], avisa como el widget y comprueba que [tag] ya no está y se ve la principal. */
+    private fun assertWidgetCloses(tag: String, open: @androidx.compose.runtime.Composable (kotlinx.coroutines.flow.Flow<Unit>) -> Unit) {
+        val taps = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        val flow = taps.receiveAsFlow()
+        rule.setContent { open(flow) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(tag).assertExists()
+        rule.runOnIdle { taps.trySend(Unit) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(tag).assertDoesNotExist()
+        rule.onNodeWithTag("main_scroll").assertIsDisplayed()
+    }
+
+    @Test fun `tocar el widget cierra Ajustes (029)`() =
+        assertWidgetCloses("settings_screen") { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialSettings = true, goHere = it) }
+
+    @Test fun `tocar el widget cierra Sitios (029)`() =
+        assertWidgetCloses("places_screen") { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialPlaces = true, goHere = it) }
+
+    @Test fun `tocar el widget cierra la ventana del dia (029)`() =
+        assertWidgetCloses("day_window") { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialDayDate = "2025-06-12", goHere = it) }
+
+    @Test fun `tocar el widget cierra la hoja de horas (029)`() =
+        assertWidgetCloses("hourly_sheet") { MainScreen(withHourlyData(), {}, {}, {}, phoneZone = TestData.zone, initialHourlySheet = HourlySheetKind.WIND, goHere = it) }
+
+    @Test fun `tocar el widget cierra la hoja del aire (029)`() =
+        assertWidgetCloses("air_sheet") { MainScreen(withAir(), {}, {}, {}, phoneZone = TestData.zone, initialDaysSheet = DaysSheetKind.AIR, goHere = it) }
+
+    @Test fun `tocar el widget cierra la pregunta y la cancela (029)`() {
+        var closed = 0
+        assertWidgetCloses("ask_sheet") {
+            MainScreen(withPill, {}, {}, {}, phoneZone = TestData.zone, initialAskOpen = true, onCloseAsk = { closed++ }, goHere = it)
         }
-        assertTrue(hiddenWith { MainScreen(withHourlyData(), {}, {}, {}, initialHourlySheet = HourlySheetKind.WIND) })
+        assertEquals(1, closed)
+    }
+
+    @Test fun `girar despues de tocar el widget no vuelve a cerrar lo que se abra (029)`() {
+        val taps = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        val flow = taps.receiveAsFlow()
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        tester.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, goHere = flow) }
+        rule.runOnIdle { taps.trySend(Unit) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Ajustes").performScrollTo().performClick()
+        rule.waitForIdle()
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        rule.onNodeWithTag("settings_screen").assertExists()
+    }
+
+    @Test fun `tras cerrar Android la app, el dia reaparece si es de donde estoy y no si era de otro sitio (029)`() {
+        var state by mutableStateOf<UiState>(content())
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        tester.setContent { MainScreen(state, {}, {}, {}, phoneZone = TestData.zone) }
+        rule.onAllNodesWithTag("day")[2].performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        // La app vuelve a nacer cargando y luego en «donde estoy»: el día era suyo.
+        state = UiState.Loading
+        tester.emulateSavedInstanceStateRestore()
+        state = content()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        // El mismo día abierto en un guardado: al renacer en «donde estoy», no.
+        clickScrim(rule)
+        rule.waitForIdle()
+        state = content().copy(place = PlaceRef.Saved("p1"), savedName = "Otro sitio")
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("day")[2].performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertExists()
+        state = UiState.Loading
+        tester.emulateSavedInstanceStateRestore()
+        state = content()
+        rule.waitForIdle()
+        rule.onNodeWithTag("day_window").assertDoesNotExist()
     }
 
     @Test fun `se ven 10 dias con icono, maxima, minima, probabilidad y cantidad (H4)`() {

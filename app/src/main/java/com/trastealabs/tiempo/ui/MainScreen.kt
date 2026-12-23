@@ -3,7 +3,6 @@ package com.trastealabs.tiempo.ui
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.CristalType
@@ -86,6 +85,8 @@ import com.trastealabs.tiempo.ui.scene.SceneBackdrop
 import com.trastealabs.tiempo.ui.scene.SCREEN_LOOKS
 import com.trastealabs.tiempo.ui.scene.SecondaryBackdrop
 import com.trastealabs.tiempo.ui.scene.SecondaryScenes
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import com.trastealabs.tiempo.ui.theme.WeatherTheme
 import com.trastealabs.tiempo.ui.scene.PhotoBands
@@ -172,6 +173,8 @@ fun MainScreen(
     initialSettingsPage: Screen? = null,
     /** Las fotos del cielo; `null`: las suyas. Los tests ponen unas que cargan sin saltar de hilo. */
     photoCache: PhotoCache? = null,
+    /** 029: tocar el widget con la app abierta. Cada aviso cierra una vez lo que haya encima de la principal. */
+    goHere: Flow<Unit> = emptyFlow(),
 ) {
     val content = state as? UiState.Content
     // La foto del cielo (009): sin datos todavía, la de nubes, quieta (nunca un fondo liso).
@@ -249,8 +252,26 @@ fun MainScreen(
     }
     // La ventana del día (009, H13) va por fecha, no por posición (004, H4), encima de la principal, que sigue debajo:
     // al cerrarla, la principal sigue donde estaba. Sube desde abajo (P6, Cristal D22). Su «atrás» lo lleva ella.
+    // 029: con el sitio en que se abrió; si el que se ve es otro (tras cerrar Android la app, el widget), no reaparece.
     var dayDate by rememberSaveable { mutableStateOf(initialDayDate) }
-    val openDay = dayDate.takeIf { state is UiState.Content && target == Screen.MAIN }
+    var dayPlace by rememberSaveable(stateSaver = PlaceRefSaver) { mutableStateOf(shownPlace ?: PlaceRef.Here) }
+    val openDay = dayDate.takeIf { content != null && target == Screen.MAIN && dayPlace == content.place }
+    LaunchedEffect(shownPlace) { if (shownPlace != null && shownPlace != dayPlace) dayDate = null }
+    LaunchedEffect(goHere) {
+        goHere.collect {
+            settingsOpen = false
+            focusUpdate = false
+            placesOpen = false
+            dayDate = null
+            sheetWarningId = null
+            hourlySheet = null
+            daysSheet = null
+            if (askFor != null) {
+                askFor = null
+                onCloseAsk()
+            }
+        }
+    }
     // Se mueve la principal con datos; Ajustes y Sitios (también mientras entran y salen: la principal es entonces una
     // imagen que solo se mueve y se funde, 011), los mensajes y la carga, quietos (H7).
     val veil = colorResource(R.color.splash_background)
@@ -270,11 +291,8 @@ fun MainScreen(
         val rain = remember(effects) { GlassRain(effects) }
         CompositionLocalProvider(LocalGlassRain provides rain) {
         // Ajustes y Sitios van sobre la escena desenfocada (010) y entran de lado (011); el resto, sobre el cielo de siempre.
-        // Con una hoja o la ventana del día abiertas, TalkBack no recorre lo de detrás (ya no son ventanas modales).
-        val coverOpen = openDay != null ||
-            (content != null && target == Screen.MAIN && (sheetWarningId != null || hourlySheet != null || daysSheet != null || askOpen))
         CompositionLocalProvider(LocalWindowMotion provides (skyClock != null)) {
-        Box(Modifier.fillMaxSize().then(if (coverOpen) Modifier.semantics { hideFromAccessibility() } else Modifier)) {
+        Box(Modifier.fillMaxSize()) {
         ScreenHost(
             target = target,
             onBack = {
@@ -296,7 +314,10 @@ fun MainScreen(
                         bareHeader -> Box(Modifier.fillMaxSize().testTag("bare_header"))
                         bare -> BareGlass()
                         else -> MainState(state, onRefresh, onRetry, onRequestPermission, scroll,
-                            onOpenDay = { dayDate = it },
+                            onOpenDay = {
+                                dayPlace = shownPlace
+                                dayDate = it
+                            },
                             onOpenSettings = { settingsOpen = true },
                             onWarning = { sheetWarningId = it }, onHourly = { hourlySheet = it }, onDays = { daysSheet = it },
                             onOpenPlaces = { placesOpen = true }, phoneZone = phoneZone,

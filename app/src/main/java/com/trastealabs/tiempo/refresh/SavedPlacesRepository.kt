@@ -60,10 +60,11 @@ class SavedPlacesRepository(
         SaveResult.Saved(place)
     }
 
-    /** La quita de la lista y luego borra su carpeta (H7). Con la lista sin leer (024), nada: ni la lista ni la carpeta. */
-    suspend fun delete(id: String): Unit = lock.withLock {
-        val current = store.readOrNull()?.places ?: return@withLock
+    /** La quita de la lista y luego borra su carpeta (H7). Con la lista sin leer (024), nada: ni la lista ni la carpeta, y `false`. */
+    suspend fun delete(id: String): Boolean = lock.withLock {
+        val current = store.readOrNull()?.places ?: return@withLock false
         if (current.any { it.id == id }) store.write(SavedPlaces(current.filterNot { it.id == id }))
         stores.delete(id)
+        true
     }
 }

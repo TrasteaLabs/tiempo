@@ -1,17 +1,20 @@
 package com.trastealabs.tiempo.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +27,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.lifecycleScope
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.WeatherApp
-import com.trastealabs.tiempo.domain.PlaceRef
 import com.trastealabs.tiempo.refresh.RefreshScheduler
 import com.trastealabs.tiempo.ui.scene.AndroidMotionSettings
 import com.trastealabs.tiempo.ui.scene.rememberSkyClock
@@ -34,27 +36,30 @@ class MainActivity : ComponentActivity() {
     internal val viewModel: MainViewModel by viewModels {
         viewModelFactory {
             initializer {
+                // 029: solo la aplicación. El ViewModel sobrevive a girar y, con algo de esta actividad, no la soltaría.
+                val app = application as WeatherApp
                 MainViewModel(
-                    repository = (application as WeatherApp).repository,
-                    reliability = (application as WeatherApp).reliability,
-                    hasLocationPermission = ::hasLocationPermission,
-                    usage = (application as WeatherApp).calls.usage,
-                    refreshLog = (application as WeatherApp).refreshLog.entries,
-                    saved = (application as WeatherApp).saved,
-                    placeSearch = (application as WeatherApp).placeSearch,
-                    hereName = getString(R.string.place_here),
-                    reports = (application as WeatherApp).reports,
-                    reportStore = (application as WeatherApp).reportStore,
-                    aiSettings = (application as WeatherApp).aiSettings,
-                    keyVault = (application as WeatherApp).keyVault,
-                    morning = (application as WeatherApp).morningSettings,
-                    notificationsAllowed = ::hasNotificationPermission,
-                    onMorningChanged = { RefreshScheduler.scheduleMorningAlarm(applicationContext) },
+                    repository = app.repository,
+                    reliability = app.reliability,
+                    hasLocationPermission = { hasLocationPermission(app) },
+                    usage = app.calls.usage,
+                    refreshLog = app.refreshLog.entries,
+                    saved = app.saved,
+                    placeSearch = app.placeSearch,
+                    hereName = app.getString(R.string.place_here),
+                    reports = app.reports,
+                    reportStore = app.reportStore,
+                    aiSettings = app.aiSettings,
+                    keyVault = app.keyVault,
+                    morning = app.morningSettings,
+                    notificationsAllowed = { hasNotificationPermission(app) },
+                    onMorningChanged = { RefreshScheduler.scheduleMorningAlarm(app) },
                 )
             }
         }
     }
 
+    /** Ya se ha sacado el diálogo de la ubicación. Se guarda al girar (029): dos negativas y Android deja de preguntar. */
     private var askedForPermission = false
 
     /** El consejo de batería sale una vez en la vida de la app (C8: preferencia "diálogo visto"). */
@@ -67,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableSceneEdgeToEdge()
+        askedForPermission = savedInstanceState?.getBoolean(ASKED_FOR_PERMISSION) ?: false
         batteryTipPending = !prefs.getBoolean(BATTERY_TIP_SEEN, false)
         val lastSeenTemp = lastSeen.get()
         // Un ViewModel nuevo ya empieza en «donde estoy» (H9); el extra del widget lo dice también aquí. 025: solo al
@@ -114,9 +120,25 @@ class MainActivity : ComponentActivity() {
                 update = update,
                 onUpdate = ::onUpdate,
                 settings = settings,
+                goHere = viewModel.goHere,
             )
+            LaunchedEffect(Unit) { viewModel.placeFailures.collect(::showPlaceFailure) }
         }
-        if (!hasLocationPermission()) requestLocationPermission()
+        if (!hasLocationPermission(this) && !askedForPermission) requestLocationPermission()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(ASKED_FOR_PERMISSION, askedForPermission)
+    }
+
+    /** 029: antes, guardar o borrar un sitio con el almacenamiento lleno cerraba la app. */
+    private fun showPlaceFailure(failure: PlaceFailure) {
+        val text = when (failure) {
+            is PlaceFailure.Save -> getString(R.string.place_save_failed, failure.name)
+            PlaceFailure.Delete -> getString(R.string.place_delete_failed)
+        }
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
     /** Tocar el widget con la actividad ya abierta (en un guardado): vuelve a «donde estoy» (H9). */
@@ -127,7 +149,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openHereIfAsked(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_OPEN_HERE, false) == true) viewModel.select(PlaceRef.Here)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_HERE, false) == true) viewModel.openHere()
     }
 
     /** La pantalla Sitios carga la lista de lugares al abrirse (una sola vez por proceso), para que buscar no espere. */
@@ -178,17 +200,8 @@ class MainActivity : ComponentActivity() {
         if (requestCode == PERMISSION_REQUEST) viewModel.refresh()
     }
 
-    /** El permiso de notificaciones (018 P2): el interruptor de la mañana lo refleja al volver a la app. */
-    private fun hasNotificationPermission(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-    private fun hasLocationPermission(): Boolean = listOf(
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION,
-    ).any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
-
     /** Primera vez y mientras Android deje preguntar: el diálogo del sistema. Si ya no deja, los ajustes de la app. */
-    private fun requestLocationPermission() {
+    internal fun requestLocationPermission() {
         val canAsk = !askedForPermission ||
             shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) ||
             shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -218,10 +231,20 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_HERE = "com.trastealabs.tiempo.OPEN_HERE"
 
         private const val PERMISSION_REQUEST = 1
+        private const val ASKED_FOR_PERMISSION = "asked_for_permission"
         private const val PREFS = "prefs"
         private const val BATTERY_TIP_SEEN = "battery_tip_seen"
     }
 }
+
+/** El permiso de notificaciones (018 P2): el interruptor de la mañana lo refleja al volver a la app. */
+private fun hasNotificationPermission(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+private fun hasLocationPermission(context: Context): Boolean = listOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
+).any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
 /**
  * De borde a borde con los iconos del sistema siempre claros (024): todo lo de detrás es oscuro (la escena con su velo,

@@ -51,6 +51,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+import java.io.IOException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -155,6 +158,12 @@ data class SearchUi(
     /** Claves ([key]) de los guardados, para marcar «✓ Guardado». */
     val savedKeys: Set<String> = emptySet(),
 )
+
+/** Lo que no se ha podido hacer con los sitios guardados (029). */
+sealed interface PlaceFailure {
+    data class Save(val name: String) : PlaceFailure
+    data object Delete : PlaceFailure
+}
 
 class MainViewModel(
     private val repository: WeatherRepository,
@@ -491,16 +500,41 @@ class MainViewModel(
         query.value = q
     }
 
+    private val _placeFailures = Channel<PlaceFailure>(Channel.BUFFERED)
+
+    /** 029: no se ha podido guardar o borrar un sitio (sin espacio, casi siempre). Cada aviso se enseña una vez. */
+    val placeFailures: Flow<PlaceFailure> = _placeFailures.receiveAsFlow()
+
     /** Guarda un resultado y lo abre; si ya estaba, solo lo abre; con 10 guardados, nada (H6). */
     fun saveAndOpen(hit: PlaceHit) {
         val repo = saved ?: return
         viewModelScope.launch {
-            when (val r = repo.save(hit.name, hit.region, hit.countryCode, hit.position)) {
-                is SavedPlacesRepository.SaveResult.Saved -> select(PlaceRef.Saved(r.place.id))
-                is SavedPlacesRepository.SaveResult.AlreadySaved -> select(PlaceRef.Saved(r.place.id))
-                SavedPlacesRepository.SaveResult.Full, SavedPlacesRepository.SaveResult.Unavailable -> Unit
+            val result = try {
+                repo.save(hit.name, hit.region, hit.countryCode, hit.position)
+            } catch (e: IOException) {
+                SavedPlacesRepository.SaveResult.Unavailable
+            }
+            when (result) {
+                is SavedPlacesRepository.SaveResult.Saved -> select(PlaceRef.Saved(result.place.id))
+                is SavedPlacesRepository.SaveResult.AlreadySaved -> select(PlaceRef.Saved(result.place.id))
+                SavedPlacesRepository.SaveResult.Full -> Unit
+                SavedPlacesRepository.SaveResult.Unavailable -> _placeFailures.send(PlaceFailure.Save(hit.name))
             }
         }
+    }
+
+    private val _goHere = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * 029: abrir en «donde estoy» cerrando lo que haya encima. Es un aviso de un solo uso y no un estado: el ViewModel
+     * sobrevive a girar, y un estado volvería a cerrar Ajustes o el día en cada giro.
+     */
+    val goHere: Flow<Unit> = _goHere.receiveAsFlow()
+
+    /** Lo pide el widget (o la notificación de la mañana) al tocarlo. */
+    fun openHere() {
+        select(PlaceRef.Here)
+        _goHere.trySend(Unit)
     }
 
     /** Cambia el sitio que se ve. Un guardado se vuelve a pedir si lo suyo tiene más de 30 min (H11). */
@@ -542,7 +576,14 @@ class MainViewModel(
             closeAsk()
             _selected.value = PlaceRef.Here
         }
-        viewModelScope.launch { repo.delete(id) }
+        viewModelScope.launch {
+            val done = try {
+                repo.delete(id)
+            } catch (e: IOException) {
+                false
+            }
+            if (!done) _placeFailures.send(PlaceFailure.Delete)
+        }
     }
 
     /** Sin permiso (029) se refresca el último sitio, si lo hay; el repositorio ya lo sabe hacer y la pantalla lo dice. */

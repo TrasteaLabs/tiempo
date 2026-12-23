@@ -366,6 +366,48 @@ class MainViewModelTest {
 
     private fun content(vm: MainViewModel) = vm.uiState.value as UiState.Content
 
+    @Test fun `con el almacenamiento lleno, guardar o borrar avisa y la app sigue (029)`() = runTest(main) {
+        val start = at(2026, 11, 3, 12, 0)
+        lateinit var place: SavedPlace
+        val w = world(start) { place = addWithData("Ciudad Prueba", placeA, start, age = 60) }
+        val seen = mutableListOf<PlaceFailure>()
+        backgroundScope.launch { w.vm.placeFailures.collect { seen += it } }
+        settle()
+        // Una carpeta donde va el fichero temporal: escribir falla, como con el disco lleno.
+        val blocker = w.dir.resolve("saved_places.json.tmp").also { it.resolve("lleno").mkdirs() }
+        w.vm.saveAndOpen(com.trastealabs.tiempo.data.PlaceHit(name = "Villa Nueva", region = "Región", countryCode = "ES", country = "España", position = placeB, population = 100, bold = emptyList()))
+        settle()
+        assertEquals(listOf<PlaceFailure>(PlaceFailure.Save("Villa Nueva")), seen)
+        w.vm.delete(place.id)
+        settle()
+        assertEquals(listOf(PlaceFailure.Save("Villa Nueva"), PlaceFailure.Delete), seen)
+        assertEquals("el sitio sigue, con sus datos", listOf(place), w.saved.list())
+        assertTrue(w.dir.resolve("places/${place.id}").isDirectory)
+        // Con espacio otra vez, funciona.
+        blocker.deleteRecursively()
+        w.vm.delete(place.id)
+        settle()
+        assertEquals(emptyList<SavedPlace>(), w.saved.list())
+        assertEquals(2, seen.size)
+    }
+
+    @Test fun `el aviso del widget se entrega una vez (029)`() = runTest(main) {
+        val w = world(at(2026, 11, 3, 12, 0))
+        w.vm.select(PlaceRef.Saved("p1"))
+        w.vm.openHere()
+        assertEquals(PlaceRef.Here, w.vm.selected.value)
+        var first = 0
+        val job = backgroundScope.launch { w.vm.goHere.collect { first++ } }
+        testScheduler.runCurrent()
+        assertEquals("aunque se pidiera antes de haber pantalla", 1, first)
+        // Girar: la pantalla nueva vuelve a escuchar y ya no hay nada.
+        job.cancel()
+        var second = 0
+        backgroundScope.launch { w.vm.goHere.collect { second++ } }
+        testScheduler.runCurrent()
+        assertEquals(0, second)
+    }
+
     @Test fun `sin permiso y con datos, deslizar refresca el ultimo sitio y lo dice (029)`() = runTest(main) {
         val start = at(2026, 11, 3, 12, 0)
         var allowed = false

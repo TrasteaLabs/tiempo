@@ -4,13 +4,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.MorningStrings
 import com.trastealabs.tiempo.domain.MorningText
-import com.trastealabs.tiempo.ui.MainActivity
+import com.trastealabs.tiempo.widget.widgetOpenIntent
 
 /**
  * 018 P2: la notificación de la mañana. Un canal («Parte de la mañana», importancia por defecto) y un id fijo: si por lo
@@ -42,8 +41,8 @@ object MorningNotifier {
         val open = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_HERE, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            // El mismo que el del widget (029): con la app abierta la deja en «donde estoy» sin volver a crearla.
+            widgetOpenIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

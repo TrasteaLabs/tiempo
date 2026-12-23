@@ -54,6 +54,36 @@ class MainActivityTest {
         assertEquals(PlaceRef.Saved("p1"), activity.viewModel.selected.value)
     }
 
+    // ---------- 029 · C6 y C7 ----------
+
+    @Test fun `el ViewModel no se queda con ninguna actividad (029)`() {
+        val vm = Robolectric.buildActivity(MainActivity::class.java).setup().get().viewModel
+        for (field in MainViewModel::class.java.declaredFields) {
+            field.isAccessible = true
+            val value = field.get(vm) as? Function<*> ?: continue
+            var type: Class<*>? = value.javaClass
+            while (type != null && type != Any::class.java) {
+                for (captured in type.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }) {
+                    captured.isAccessible = true
+                    assertFalse("${field.name} guarda la actividad", captured.get(value) is android.app.Activity)
+                }
+                type = type.superclass
+            }
+        }
+    }
+
+    @Test fun `girar sin permiso no vuelve a preguntar, y el boton sigue sabiendo que ya se pregunto (029)`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(1, shadowOf(controller.get()).lastRequestedPermission.requestCode)
+        controller.recreate()
+        val turned = controller.get()
+        org.junit.Assert.assertNull("girar vuelve a preguntar", shadowOf(turned).lastRequestedPermission)
+        // Android ya no deja preguntar: a la primera, los ajustes de la app.
+        turned.requestLocationPermission()
+        org.junit.Assert.assertNull(shadowOf(turned).lastRequestedPermission)
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(turned).nextStartedActivity.action)
+    }
+
     // ---------- 007 · H15: la entrada, una por proceso ----------
 
     @Test fun `la actividad gasta la entrada con su primer estado y al recrearla no vuelve (H15)`() {
