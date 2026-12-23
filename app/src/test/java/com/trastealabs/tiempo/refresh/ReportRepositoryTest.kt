@@ -84,10 +84,12 @@ class ReportRepositoryTest {
     @Before fun setUp() {
         prefs.edit().clear().commit()
         settings = AiSettings(prefs, zone = { zone })
-        store = ReportStore(tmp.newFile("ai_report.json").also { it.delete() })
+        store = emptyStore()
         snapshot = TestData.snapshot(start)
         vault.keys[AiProvider.CLAUDE] = "clave-de-prueba-1234"
     }
+
+    private fun emptyStore() = ReportStore(tmp.newFolder().resolve("ai_report.json"))
 
     private fun repo(timeoutMs: Long = 45_000) =
         ReportRepository({ p, k -> FakeWriter(p, k) }, vault, settings, { now }, timeoutMs)
@@ -162,18 +164,18 @@ class ReportRepositoryTest {
 
     @Test fun `tope de 12 en HERE y aparte 12 en SAVED, y a medianoche vuelve a llamar (H11)`() = runTest {
         repeat(AI_DAILY_HERE + 3) {
-            store.clear()
+            store = emptyStore()
             repo().refreshIfDue(snapshot, store, ReportScope.HERE)
         }
         assertEquals(AI_DAILY_HERE, calls)
         repeat(AI_DAILY_SAVED + 3) {
-            store.clear()
+            store = emptyStore()
             repo().refreshIfDue(snapshot, store, ReportScope.SAVED)
         }
         assertEquals(AI_DAILY_HERE + AI_DAILY_SAVED, calls)
         // Otro día: el contador vuelve a cero sin que nadie lo reinicie.
         now += 24 * 3600
-        store.clear()
+        store = emptyStore()
         assertTrue(repo().refreshIfDue(snapshot, store, ReportScope.HERE))
         assertEquals(AI_DAILY_HERE + AI_DAILY_SAVED + 1, calls)
     }
@@ -388,11 +390,11 @@ class ReportRepositoryTest {
         fun withHook() = ReportRepository({ p, k -> FakeWriter(p, k) }, vault, settings, { now }, onSaved = { saved++ })
         assertTrue(withHook().refreshIfDue(snapshot, store, ReportScope.HERE))
         assertEquals(1, saved)
-        store.clear()
+        store = emptyStore()
         assertTrue(withHook().refreshIfDue(snapshot, store, ReportScope.SAVED))
         assertEquals(1, saved)
         // un fallo no avisa
-        store.clear()
+        store = emptyStore()
         now += 7 * 3600
         reply = { throw AiException(AiFailure.OFFLINE, "sin red") }
         assertFalse(withHook().refreshIfDue(snapshot, store, ReportScope.HERE))
