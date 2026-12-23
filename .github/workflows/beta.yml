@@ -116,6 +116,16 @@ jobs:
           echo "Firma correcta: $got"
           echo "path=$apk" >> "$GITHUB_OUTPUT"
 
+      # 029: R8 cambia los nombres del código; este fichero los traduce, y sin él un fallo de la versión publicada no se
+      # entiende. Va comprimido (pesa unos 52 MB) junto al APK: ni el actualizador ni la estable miran más que los .apk.
+      - name: Traducción de R8
+        id: mapping
+        run: |
+          out="$RUNNER_TEMP/mapping-${{ steps.version.outputs.name }}-${{ steps.version.outputs.code }}.txt.gz"
+          gzip -9 -c app/build/outputs/mapping/release/mapping.txt > "$out"
+          ls -la "$out"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+
       - name: Notas
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'v*-beta.*' HEAD^ 2>/dev/null || true)
@@ -134,7 +144,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.version.outputs.tag }}" "${{ steps.apk.outputs.path }}" \
+          gh release create "${{ steps.version.outputs.tag }}" "${{ steps.apk.outputs.path }}" "${{ steps.mapping.outputs.path }}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --prerelease \
