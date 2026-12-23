@@ -1,17 +1,21 @@
 # El check del proyecto en cada push y pull request (022). Sin secretos y con permisos de solo lectura: corre igual
 # para un pull request de un fork. Acciones fijadas por hash (el comentario dice la versión).
+# En main no salta solo (029): los cambios de la app los comprueba beta.yml, que llama a este mismo fichero, y lo demás
+# (docs) no cambia nada de lo que se comprueba. Las ramas de Dependabot ya se comprueban en su pull request.
 name: check
 
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!main", "!dependabot/**"]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
+# `github.workflow` es el nombre de quien llama: así el check de una beta nunca comparte grupo con otro y nadie lo cancela.
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
