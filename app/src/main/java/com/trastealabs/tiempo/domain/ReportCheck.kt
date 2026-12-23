@@ -142,7 +142,7 @@ internal fun allowedOf(w: WarningFacts): Allowed {
 
 /** Sin parte, de más de [REPORT_MAX_AGE_S] o con la previsión cambiada de verdad. */
 fun reportDue(current: AiReport?, basis: ReportBasis, now: Long): Boolean =
-    current == null || now - current.generatedAt > REPORT_MAX_AGE_S || changedForReal(current.basis, basis)
+    current == null || now - current.generatedAt !in 0..REPORT_MAX_AGE_S || changedForReal(current.basis, basis)
 
 /** Otro día; máxima o mínima 2° o más; lluvia que aparece o desaparece o se mueve 2 h o más; avisos distintos. */
 fun changedForReal(old: ReportBasis, new: ReportBasis): Boolean {

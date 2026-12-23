@@ -13,6 +13,7 @@ import com.trastealabs.tiempo.data.WeatherSource
 import com.trastealabs.tiempo.domain.AirHour
 import com.trastealabs.tiempo.domain.AirQuality
 import com.trastealabs.tiempo.domain.LatLon
+import com.trastealabs.tiempo.domain.LocationIssue
 import com.trastealabs.tiempo.domain.PollenLevel
 import com.trastealabs.tiempo.domain.airNow
 import com.trastealabs.tiempo.domain.pollenToday
@@ -86,7 +87,7 @@ class MainViewModelTest {
     }
 
     private class FakeLocation(private val at: LatLon? = null) : LocationSource {
-        override suspend fun current(): LatLon? = at
+        override suspend fun current(maxAgeMs: Long): LatLon? = at
         override suspend fun lastKnown(): LatLon? = null
         override fun hasBackgroundPermission() = false
     }
@@ -321,6 +322,7 @@ class MainViewModelTest {
         search: com.trastealabs.tiempo.data.PlaceSearch? = null,
         ai: ((() -> Long) -> AiKit)? = null,
         hereAt: LatLon? = null,
+        allowed: () -> Boolean = { true },
         setup: suspend World.() -> Unit = {},
     ): World {
         val dir = tmp.newFolder()
@@ -340,7 +342,7 @@ class MainViewModelTest {
         )
         val kit = ai?.invoke(clock)
         val vm = MainViewModel(
-            repository, reliability, hasLocationPermission = { true },
+            repository, reliability, hasLocationPermission = allowed,
             nowSeconds = clock, zone = { phoneZone }, saved = saved, placeSearch = search,
             reports = kit?.reports, reportStore = kit?.store, aiSettings = kit?.settings, keyVault = kit?.vault,
             ioDispatcher = main,
@@ -363,6 +365,48 @@ class MainViewModelTest {
     }
 
     private fun content(vm: MainViewModel) = vm.uiState.value as UiState.Content
+
+    @Test fun `sin permiso y con datos, deslizar refresca el ultimo sitio y lo dice (029)`() = runTest(main) {
+        val start = at(2026, 11, 3, 12, 0)
+        var allowed = false
+        val w = world(start, TestData.snapshot(start, fetchedAt = start - 7200), allowed = { allowed })
+        settle()
+        w.vm.refresh()
+        settle()
+        assertEquals(listOf(here), w.weather.requested)
+        assertEquals(start, content(w.vm).snapshot.fetchedAt)
+        assertEquals(LocationIssue.NO_PERMISSION, content(w.vm).locationIssue)
+
+        // Con permiso, lo que diga la ubicación (aquí, encendida y sin posición).
+        allowed = true
+        w.vm.refresh()
+        settle()
+        assertEquals(LocationIssue.NOT_FOUND, content(w.vm).locationIssue)
+    }
+
+    @Test fun `sin permiso y sin nada guardado no se pide nada (029)`() = runTest(main) {
+        val w = world(at(2026, 11, 3, 12, 0), hereSnapshot = null, allowed = { false })
+        w.vm.onStart()
+        settle()
+        assertEquals(UiState.NeedsPermission, w.vm.uiState.value)
+        assertTrue(w.weather.requested.isEmpty())
+    }
+
+    @Test fun `volver a la app con un dato de hace 2 min no descarga, y deslizar si (029)`() = runTest(main) {
+        val start = at(2026, 11, 3, 12, 0)
+        val fresh = TestData.snapshot(start, fetchedAt = start - 120).copy(warningsFetchedAt = start - 120)
+        val w = world(start, fresh, hereAt = here)
+        w.vm.onStart()
+        settle()
+        assertTrue(w.weather.requested.isEmpty())
+        // Lo que va detrás de la previsión se pide igual, con su propia regla.
+        assertEquals(listOf(here), w.rel.requested)
+        assertNull(content(w.vm).locationIssue)
+
+        w.vm.refresh()
+        settle()
+        assertEquals(listOf(here), w.weather.requested)
+    }
 
     @Test fun `empieza siempre en donde estoy (H9)`() = runTest(main) {
         val start = at(2026, 11, 4, 10, 0)

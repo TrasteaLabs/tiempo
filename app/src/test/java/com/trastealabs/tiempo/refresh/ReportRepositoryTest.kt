@@ -255,6 +255,15 @@ class ReportRepositoryTest {
         assertEquals(2, calls)
     }
 
+    @Test fun `un fallo o un parte con fecha futura (reloj corregido) no paran las peticiones (029)`() = runTest {
+        settings.setStatus(now + 86_400, AiFailure.OFFLINE)
+        assertTrue(runDue())
+        // El parte recién guardado queda en el futuro al retrasar el reloj un día.
+        now -= 3_600
+        assertTrue(runDue())
+        assertEquals(2, calls)
+    }
+
     @Test fun `con today malo pero dias buenos se guarda sin today`() = runTest {
         val f = facts()
         val next = f.days[1]

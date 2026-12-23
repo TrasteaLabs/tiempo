@@ -23,6 +23,7 @@ import com.trastealabs.tiempo.domain.AskResult
 import com.trastealabs.tiempo.domain.reportFacts
 import com.trastealabs.tiempo.domain.visibleReport
 import com.trastealabs.tiempo.domain.ApiUsage
+import com.trastealabs.tiempo.domain.LocationIssue
 import com.trastealabs.tiempo.domain.MAX_SAVED
 import com.trastealabs.tiempo.domain.normalizeQuery
 import com.trastealabs.tiempo.domain.PlaceCardModel
@@ -103,6 +104,8 @@ sealed interface UiState {
         val report: AiReport? = null,
         /** «Parte de la mañana» de Ajustes (018 P2). */
         val morning: MorningPanel = MorningPanel(),
+        /** 029: por qué se enseña el último sitio en vez del de ahora; null si la ubicación va bien o es un guardado. */
+        val locationIssue: LocationIssue? = null,
         /** La píldora de la pregunta (018 P4): oculta sin clave o sin horas por delante; apagada con el tope del día. */
         val ask: AskEntry = AskEntry.Hidden,
     ) : UiState
@@ -217,17 +220,22 @@ class MainViewModel(
     private fun Flow<UiState>.withTicks(states: Flow<StoredState>): Flow<UiState> =
         combine(ticks(states)) { state, _ -> if (state is UiState.Content) state.copy(now = nowSeconds()) else state }
 
+    /** Sin permiso manda eso; con él, lo que dijo el último refresco de la app (029). */
+    private val locationIssue: Flow<LocationIssue?> =
+        combine(permission, repository.locationIssue) { allowed, issue -> if (allowed) issue else LocationIssue.NO_PERMISSION }
+
     private val hereState: Flow<UiState> =
-        combine(repository.state, refreshing, lastResult, permission, reliability.state) { stored, busy, result, allowed, rel ->
+        combine(repository.state, refreshing, lastResult, locationIssue, reliability.state) { stored, busy, result, issue, rel ->
             val snapshot = stored.snapshot
             when {
                 snapshot != null -> nowSeconds().let { now ->
                     UiState.Content(
                         snapshot, now, stored.lastAttemptFailed, busy,
                         reliability = validReliability(rel.reliability, snapshot, now),
+                        locationIssue = issue,
                     )
                 }
-                !allowed -> UiState.NeedsPermission
+                issue == LocationIssue.NO_PERMISSION -> UiState.NeedsPermission
                 busy || result == null -> UiState.Searching
                 result == RefreshResult.NoLocation -> UiState.NoLocation
                 result == RefreshResult.Offline || stored.lastAttemptFailed -> UiState.NoConnection
@@ -501,14 +509,15 @@ class MainViewModel(
         if (ref is PlaceRef.Saved) refreshSavedIfStale(ref.id)
     }
 
-    /** Al abrir o volver a la app: «donde estoy» como siempre; un guardado, solo si lo suyo tiene más de 30 min. */
+    /**
+     * Al abrir o volver a la app: «donde estoy», salvo que sea el mismo sitio y el dato de hace nada (029); un guardado, solo
+     * si lo suyo tiene más de 30 min.
+     */
     fun onStart() {
+        permission.value = hasLocationPermission()
         when (val ref = _selected.value) {
-            PlaceRef.Here -> refresh()
-            is PlaceRef.Saved -> {
-                permission.value = hasLocationPermission()
-                refreshSavedIfStale(ref.id)
-            }
+            PlaceRef.Here -> refreshHere(Trigger.OPEN)
+            is PlaceRef.Saved -> refreshSavedIfStale(ref.id)
         }
     }
 
@@ -518,10 +527,9 @@ class MainViewModel(
      * espera (H9).
      */
     fun refresh() {
-        val allowed = hasLocationPermission()
-        permission.value = allowed
+        permission.value = hasLocationPermission()
         when (val ref = _selected.value) {
-            PlaceRef.Here -> refreshHere(allowed)
+            PlaceRef.Here -> refreshHere(Trigger.APP)
             is PlaceRef.Saved -> refreshSaved(ref.id)
         }
     }
@@ -536,13 +544,19 @@ class MainViewModel(
         viewModelScope.launch { repo.delete(id) }
     }
 
-    private fun refreshHere(allowed: Boolean) {
-        if (!allowed || refreshing.value) return
+    /** Sin permiso (029) se refresca el último sitio, si lo hay; el repositorio ya lo sabe hacer y la pantalla lo dice. */
+    private fun refreshHere(trigger: Trigger) {
+        if (refreshing.value) return
         refreshing.value = true
         viewModelScope.launch {
             // El resultado se apunta antes de quitar la ruedita, para no enseñar un instante el estado anterior.
             val result = try {
-                repository.refresh(Trigger.APP).also { lastResult.value = it }
+                // Sin permiso y sin nada guardado no hay sitio que pedir.
+                if (!permission.value && repository.state.first().snapshot == null) {
+                    RefreshResult.NoLocation.also { lastResult.value = it }
+                } else {
+                    repository.refresh(trigger).also { lastResult.value = it }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -551,7 +565,7 @@ class MainViewModel(
             } finally {
                 refreshing.value = false
             }
-            if (result is RefreshResult.Ok) {
+            if (result.upToDate) {
                 reliability.refreshIfDue(nowSeconds())
                 requestReport(PlaceRef.Here)
             }
@@ -583,7 +597,7 @@ class MainViewModel(
             } finally {
                 savedBusy.update { it - id }
             }
-            if (result is RefreshResult.Ok) {
+            if (result.upToDate) {
                 reliability.refreshSavedIfDue(place, nowSeconds())
                 requestReport(PlaceRef.Saved(id))
             }

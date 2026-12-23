@@ -180,7 +180,8 @@ class ReportRepository(
             ReportScope.ASK -> used.dayAsk < AI_DAILY_ASK
         }
         val status = settings.status.value
-        val waiting = status?.failure != null && now - status.at < RETRY_AFTER_S
+        // 029: un fallo con fecha futura (reloj adelantado y corregido) no hace esperar.
+        val waiting = status?.failure != null && now - status.at in 0 until RETRY_AFTER_S
         return underCap && !waiting
     }
 

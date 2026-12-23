@@ -63,6 +63,30 @@ class AemetClientTest {
         )
     }
 
+    @Test fun `en la costa cuenta la posicion exacta, aunque la redondeada caiga fuera de la zona (029)`() = runTest {
+        server.enqueue(MockResponse().setBody(rss()))
+        server.enqueue(MockResponse().setBody(tarGz()))
+        server.enqueue(MockResponse().setBody(rss()))
+        // La zona inventada acaba en 43,5 de latitud: 43,4951 está dentro y, redondeada, 43,50 cae ya fuera.
+        val exact = LatLon(43.4951, -8.0)
+        val rounded = exact.rounded()
+        assertEquals(LatLon(43.5, -8.0), rounded)
+
+        val fetch = client.fetch(rounded, null, exact)
+        assertEquals(listOf("lluvias"), fetch.warnings.map { it.phenomenon })
+
+        // Lo guardado se sigue comparando con la redondeada: mismo sitio y mismo tar.gz, no se vuelve a bajar.
+        val again = client.fetch(rounded, KnownWarnings(fetch.source!!, rounded, fetch.warnings), LatLon(43.4969, -8.0))
+        assertEquals(fetch.warnings, again.warnings)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun `con la redondeada sola, ese mismo punto se quedaria sin aviso (029)`() = runTest {
+        server.enqueue(MockResponse().setBody(rss()))
+        server.enqueue(MockResponse().setBody(tarGz()))
+        assertEquals(emptyList<Any>(), client.fetchFor(LatLon(43.5, -8.0)))
+    }
+
     @Test fun `en la otra zona salen los suyos`() = runTest {
         server.enqueue(MockResponse().setBody(rss()))
         server.enqueue(MockResponse().setBody(tarGz()))

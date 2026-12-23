@@ -65,7 +65,9 @@ fun widgetWarning(state: StoredState, now: Long): WidgetWarning? {
 fun widgetAge(state: StoredState, now: Long): WidgetAge? {
     val snapshot = state.snapshot ?: return null
     val time = dataTime(snapshot.fetchedAt, now, ZoneId.of(snapshot.zoneId))
-    return WidgetAge(time, state.lastAttemptFailed || now - snapshot.fetchedAt > WIDGET_STALE_S)
+    val age = now - snapshot.fetchedAt
+    // 029: un dato «del futuro» (reloj adelantado y corregido) tampoco es de fiar; un minuto de margen por el redondeo.
+    return WidgetAge(time, state.lastAttemptFailed || age > WIDGET_STALE_S || age < -60)
 }
 
 /** La hora del dato y, si no es de hoy en [zone], el día: con las formas de la app (`shortWhen` y `dayWord`). */

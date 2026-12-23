@@ -25,13 +25,21 @@ class SnapshotStore(private val file: File, private val io: CoroutineDispatcher 
     private val cache = MutableStateFlow<StoredState?>(null)
 
     val state: Flow<StoredState> = flow {
-        read()
+        // 029: si el disco no dejó leer, se enseña vacío pero no se recuerda: la siguiente lectura lo vuelve a intentar.
+        if (readOrNull() == null) emit(EMPTY)
         emitAll(cache.filterNotNull())
     }
 
-    suspend fun read(): StoredState {
+    /** Lo que se enseña: lo guardado o, si no se pudo leer, sin datos (que no se guarda en ningún sitio). */
+    suspend fun read(): StoredState = readOrNull() ?: EMPTY
+
+    /**
+     * Lo guardado; `null` si el fichero está y el disco no dejó leerlo (029). Entonces no se sabe qué hay: quien solo quiere
+     * apuntar un intento fallido no debe escribir, o pisaría una previsión buena con una vacía.
+     */
+    suspend fun readOrNull(): StoredState? {
         cache.value?.let { return it }
-        val fromDisk = readFromDisk()
+        val fromDisk = readFromDisk() ?: return cache.value
         cache.compareAndSet(null, fromDisk)
         return cache.value ?: fromDisk
     }
@@ -44,7 +52,8 @@ class SnapshotStore(private val file: File, private val io: CoroutineDispatcher 
         }
     }
 
-    private suspend fun readFromDisk(): StoredState = withContext(io) {
+    /** Sin fichero o ilegible por su formato, vacío; `null` si falló el disco. */
+    private suspend fun readFromDisk(): StoredState? = withContext(io) {
         try {
             if (!file.exists()) EMPTY else json.decodeFromString(StoredState.serializer(), file.readText())
         } catch (e: SerializationException) {
@@ -52,7 +61,7 @@ class SnapshotStore(private val file: File, private val io: CoroutineDispatcher 
         } catch (e: IllegalArgumentException) {
             EMPTY
         } catch (e: IOException) {
-            EMPTY
+            null
         }
     }
 

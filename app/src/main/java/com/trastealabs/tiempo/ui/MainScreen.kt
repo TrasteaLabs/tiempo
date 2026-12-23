@@ -57,6 +57,7 @@ import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.data.PlaceHit
 import com.trastealabs.tiempo.domain.PlaceCardModel
 import com.trastealabs.tiempo.domain.PlaceRef
+import com.trastealabs.tiempo.domain.LocationIssue
 import com.trastealabs.tiempo.domain.activeWarnings
 import com.trastealabs.tiempo.domain.savedWarningsLabel
 import com.trastealabs.tiempo.domain.reportLabel
@@ -536,6 +537,15 @@ private fun ContentScreen(
                 status = when {
                     state.refreshing -> stringResource(R.string.updating)
                     state.offline -> offlineLabel(snapshot.fetchedAt, zone, state.now)
+                    // 029: el tiempo es de verdad y de ahora, pero del último sitio.
+                    state.locationIssue != null -> stringResource(
+                        when (state.locationIssue) {
+                            LocationIssue.NO_PERMISSION -> R.string.location_no_permission
+                            LocationIssue.OFF -> R.string.location_off
+                            LocationIssue.NOT_FOUND -> R.string.location_not_found
+                        },
+                        snapshot.place.name,
+                    )
                     else -> null
                 },
                 offline = state.offline && !state.refreshing,

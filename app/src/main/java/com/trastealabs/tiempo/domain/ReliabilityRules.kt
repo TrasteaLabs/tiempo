@@ -31,14 +31,16 @@ private const val EARTH_RADIUS_KM = 6371.0
  * H8. Toca pedir si nunca hay, es de otro sitio (> 5 km) o su edad es de 3 h o más entre las 07:00 y las 23:59
  * (hora local de [now] en [zone]), o de 6 h o más entre las 00:00 y las 06:59. La edad va en segundos reales,
  * así que el cambio de hora no la descuadra. Tras un fallo, nada hasta pasada [RETRY_AFTER_FAILURE_S].
+ * 029: una fecha guardada en el futuro (el reloj del móvil estuvo adelantado) no vale ni como fallo ni como dato.
  */
 fun reliabilityDue(stored: StoredReliability, position: LatLon, now: Long, zone: ZoneId): Boolean {
-    stored.lastFailedAt?.let { if (now - it < RETRY_AFTER_FAILURE_S) return false }
+    stored.lastFailedAt?.let { if (now - it in 0 until RETRY_AFTER_FAILURE_S) return false }
     val last = stored.reliability ?: return true
     if (distanceKm(last.position, position) > SAME_PLACE_KM) return true
     val hour = Instant.ofEpochSecond(now).atZone(zone).hour
     val every = if (hour >= 7) 3 * 3600L else 6 * 3600L
-    return now - last.fetchedAt >= every
+    val age = now - last.fetchedAt
+    return age < 0 || age >= every
 }
 
 /** H6. La guardada si tiene 12 h o menos y es del sitio de la previsión (<= 5 km); si no, null. */

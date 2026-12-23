@@ -14,7 +14,10 @@ import com.trastealabs.tiempo.data.WarningSource
 import com.trastealabs.tiempo.data.WeatherSource
 import com.trastealabs.tiempo.domain.AirHour
 import com.trastealabs.tiempo.domain.AirQuality
+import com.trastealabs.tiempo.domain.BACKGROUND_FRESH_S
 import com.trastealabs.tiempo.domain.LatLon
+import com.trastealabs.tiempo.domain.LocationIssue
+import com.trastealabs.tiempo.domain.backupDelay
 import com.trastealabs.tiempo.domain.Place
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.Warning
@@ -57,11 +60,14 @@ class WeatherRepositoryTest {
         var current: LatLon?,
         var lastKnown: LatLon?,
         var background: Boolean = false,
+        var enabled: Boolean = true,
     ) : LocationSource {
         var asked = 0
-        override suspend fun current(): LatLon? { asked++; return current }
+        val ages = mutableListOf<Long>()
+        override suspend fun current(maxAgeMs: Long): LatLon? { asked++; ages += maxAgeMs; return current }
         override suspend fun lastKnown(): LatLon? { asked++; return lastKnown }
         override fun hasBackgroundPermission() = background
+        override fun isEnabled() = enabled
     }
 
     private class FakeWarnings(var result: List<Warning> = emptyList(), var failing: Boolean = false) : WarningSource {
@@ -87,9 +93,11 @@ class WeatherRepositoryTest {
     ) : WarningSource {
         val received = mutableListOf<KnownWarnings?>()
         val requested = mutableListOf<LatLon>()
+        val exact = mutableListOf<LatLon>()
         override suspend fun fetchFor(position: LatLon): List<Warning> = fetch(position, null).warnings
-        override suspend fun fetch(position: LatLon, known: KnownWarnings?): WarningFetch {
+        override suspend fun fetch(position: LatLon, known: KnownWarnings?, exact: LatLon): WarningFetch {
             requested += position
+            this.exact += exact
             received += known
             if (hanging) awaitCancellation()
             if (failing) throw IOException("AEMET no responde")
@@ -108,11 +116,15 @@ class WeatherRepositoryTest {
         }
     }
 
+    private var lookups = 0
+
     private val places = object : PlaceLookup {
-        override fun nearest(position: LatLon) = when {
-            position.lon > 5 -> Place("Ville Exemple", "FR", position)
-            position.lat > 41 -> Place("Otra Villa", "ES", position)
-            else -> Place("Villa Ejemplo", "ES", position)
+        override fun nearest(position: LatLon) = lookups++.let {
+            when {
+                position.lon > 5 -> Place("Ville Exemple", "FR", position)
+                position.lat > 41 -> Place("Otra Villa", "ES", position)
+                else -> Place("Villa Ejemplo", "ES", position)
+            }
         }
     }
 
@@ -131,6 +143,10 @@ class WeatherRepositoryTest {
     ) = WeatherRepository(weather, warnings, air, places, location, store, nowSeconds = { now }, onUpdated = onUpdated)
 
     private fun store() = SnapshotStore(tmp.newFolder().resolve("snapshot.json"))
+
+    /** Con el disco en el reloj de la prueba: mientras se espera a otro hilo, el reloj virtual correría solo. */
+    private fun kotlinx.coroutines.test.TestScope.timedStore() =
+        SnapshotStore(tmp.newFolder().resolve("snapshot.json"), kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
 
     @Test fun `un refresco correcto guarda el snapshot con el sitio y la posicion redondeada`() = runTest {
         val store = store()
@@ -254,7 +270,7 @@ class WeatherRepositoryTest {
         assertEquals(1, updates)
 
         weather.failing = true
-        repo.refresh(Trigger.BACKGROUND)
+        repo.refresh(Trigger.APP)
         assertEquals(2, updates)
         assertTrue(store.read().lastAttemptFailed)
     }
@@ -325,15 +341,229 @@ class WeatherRepositoryTest {
         assertNull(saved.warningsFetchedAt)
     }
 
-    @Test fun `si Open-Meteo falla los avisos guardados no cambian`() = runTest {
+    @Test fun `si Open-Meteo falla y AEMET contesta se guardan sus avisos con su hora y la prevision es la de antes (029)`() = runTest {
         val store = store()
-        val before = TestData.snapshot(now).copy(warnings = listOf(warning("viejo")))
+        val before = withTar()
         store.write(StoredState(before, false))
+        val aemet = KnownAwareWarnings(result = listOf(warning("nuevo")), source = "tar-2")
 
-        repo(FakeWeather(failing = true, now = now), FakeLocation(LatLon(40.0, -3.0), null), store,
-            warnings = FakeWarnings(listOf(warning("nuevo")))).refresh(Trigger.APP)
+        val r = repo(FakeWeather(failing = true, now = now), FakeLocation(here, null), store, warnings = aemet).refresh(Trigger.APP)
 
-        assertEquals(StoredState(before, true), store.read())
+        assertEquals(RefreshResult.Offline, r)
+        val expected = before.copy(warnings = listOf(warning("nuevo")), warningsFetchedAt = now, warningsSource = "tar-2")
+        assertEquals(now - 1800, before.fetchedAt)
+        assertEquals(StoredState(expected, true), store.read())
+    }
+
+    @Test fun `si Open-Meteo falla en otro sitio, los avisos nuevos no se mezclan con lo guardado (029)`() = runTest {
+        // Otro pueblo, y también el mismo pueblo a 1 km: los avisos son de otra posición.
+        for (at in listOf(LatLon(41.5, -3.0), LatLon(40.01, -3.0))) {
+            val store = store()
+            store.write(StoredState(withTar(), false))
+            val aemet = KnownAwareWarnings(result = listOf(warning("nuevo")), source = "tar-2")
+
+            repo(FakeWeather(failing = true, now = now), FakeLocation(at, null), store, warnings = aemet).refresh(Trigger.APP)
+
+            assertEquals(StoredState(withTar(), true), store.read())
+        }
+    }
+
+    @Test fun `con Open-Meteo caida y AEMET colgada el fallo se apunta sin esperar (029)`() = runTest {
+        val store = timedStore()
+        store.write(StoredState(withTar(), false))
+        val refresh = async {
+            repo(FakeWeather(failing = true, now = now), FakeLocation(here, null), store, warnings = KnownAwareWarnings(hanging = true))
+                .refresh(Trigger.APP)
+        }
+        testScheduler.advanceTimeBy(100)
+        assertEquals(StoredState(withTar(), true), store.read())
+        assertEquals(RefreshResult.Offline, refresh.await())
+        assertEquals(StoredState(withTar(), true), store.read())
+    }
+
+    // ---------- 029: que nunca se quede a medias ----------
+
+    @Test fun `la prevision se guarda antes de que conteste AEMET, con los avisos de antes, y luego los nuevos (029)`() = runTest {
+        val store = timedStore()
+        store.write(StoredState(withTar(), false))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val aemet = object : WarningSource {
+            override suspend fun fetchFor(position: LatLon): List<Warning> = error("no se usa")
+            override suspend fun fetch(position: LatLon, known: KnownWarnings?, exact: LatLon): WarningFetch {
+                gate.await()
+                return WarningFetch(listOf(warning("nuevo")), "tar-2", news = true, bytes = 10)
+            }
+        }
+        var painted = 0
+        val refresh = async { repo(FakeWeather(now = now), FakeLocation(here, null), store, { painted++ }, warnings = aemet).refresh(Trigger.APP) }
+        testScheduler.advanceTimeBy(100)
+
+        val first = store.read()
+        assertEquals(now, first.snapshot!!.fetchedAt)
+        assertFalse(first.lastAttemptFailed)
+        assertEquals(listOf(warning("viejo")), first.snapshot!!.warnings)
+        assertEquals(0, painted)
+        // Si AEMET tarda, el widget se repinta ya con la previsión nueva.
+        testScheduler.advanceTimeBy(3_000)
+        assertEquals(1, painted)
+
+        gate.complete(Unit)
+        assertEquals(RefreshResult.Ok, refresh.await())
+        assertEquals(listOf(warning("nuevo")), store.read().snapshot!!.warnings)
+        assertEquals(now, store.read().snapshot!!.warningsFetchedAt)
+        assertEquals(2, painted)
+    }
+
+    @Test fun `un refresco cortado con AEMET colgada deja guardada la prevision nueva y su linea en el registro (029)`() = runTest {
+        val store = timedStore()
+        store.write(StoredState(withTar(), false))
+        val s = logged(warnings = KnownAwareWarnings(hanging = true), store = store)
+        assertNull(kotlinx.coroutines.withTimeoutOrNull(25_000) { s.repo.refresh(Trigger.BACKGROUND, RefreshOrigin.MORNING) })
+        assertEquals(now, s.repo.state.first().snapshot!!.fetchedAt)
+        assertEquals(
+            listOf(RefreshLogEntry(now, RefreshOrigin.MORNING, RefreshOutcome.OK, AemetOutcome.FAILED, 0)),
+            s.lines(),
+        )
+    }
+
+    @Test fun `con la misma posicion no se busca el nombre del sitio y con otra si (029)`() = runTest {
+        val store = store()
+        store.write(StoredState(TestData.snapshot(now, place = Place("Nombre Guardado", "ES", here)), false))
+        val location = FakeLocation(LatLon(40.0012, -3.0031), null)
+        val repo = repo(FakeWeather(now = now), location, store)
+
+        repo.refresh(Trigger.APP)
+        assertEquals(0, lookups)
+        assertEquals("Nombre Guardado", store.read().snapshot!!.place.name)
+
+        location.current = LatLon(41.5, 2.1)
+        repo.refresh(Trigger.APP)
+        assertEquals(1, lookups)
+        assertEquals("Otra Villa", store.read().snapshot!!.place.name)
+    }
+
+    @Test fun `AEMET filtra con la posicion exacta y todo lo demas va redondeado (029)`() = runTest {
+        val store = store()
+        val weather = FakeWeather(now = now)
+        val aemet = KnownAwareWarnings()
+        val exact = LatLon(40.41678, -3.70379)
+        val file = tmp.newFolder().resolve("log.jsonl")
+        val log = RefreshLog(file) { now }
+        WeatherRepository(weather, aemet, FakeAir(now), places, FakeLocation(exact, null), store, nowSeconds = { now }, log = log)
+            .refresh(Trigger.APP)
+
+        assertEquals(listOf(exact), aemet.exact)
+        assertEquals(listOf(LatLon(40.42, -3.70)), aemet.requested)
+        assertEquals(listOf(LatLon(40.42, -3.70)), weather.requested)
+        assertEquals(LatLon(40.42, -3.70), store.read().snapshot!!.place.position)
+        assertFalse("40.41" in file.readText())
+    }
+
+    @Test fun `sin ubicacion y con datos, deslizar refresca el ultimo sitio y dice por que (029)`() = runTest {
+        val store = store()
+        store.write(StoredState(TestData.snapshot(now - 7200), true))
+        val weather = FakeWeather(now = now)
+        val location = FakeLocation(null, null, enabled = false)
+        val repo = repo(weather, location, store)
+
+        assertEquals(RefreshResult.Ok, repo.refresh(Trigger.APP))
+        assertEquals(listOf(here), weather.requested)
+        assertEquals(StoredState(store.read().snapshot, false), store.read())
+        assertEquals(now, store.read().snapshot!!.fetchedAt)
+        assertEquals(LocationIssue.OFF, repo.locationIssue.value)
+
+        location.enabled = true
+        repo.refresh(Trigger.APP)
+        assertEquals(LocationIssue.NOT_FOUND, repo.locationIssue.value)
+
+        location.lastKnown = here
+        repo.refresh(Trigger.APP)
+        assertNull(repo.locationIssue.value)
+    }
+
+    @Test fun `el segundo plano no cambia lo que se dice de la ubicacion (029)`() = runTest {
+        val store = store()
+        store.write(StoredState(TestData.snapshot(now - 7200), false))
+        val repo = repo(FakeWeather(now = now), FakeLocation(null, null), store)
+        repo.refresh(Trigger.BACKGROUND)
+        assertNull(repo.locationIssue.value)
+    }
+
+    @Test fun `a la posicion se le admite 1 min de edad en la app y 15 en segundo plano (029)`() = runTest {
+        val location = FakeLocation(here, null, background = true)
+        val repo = repo(FakeWeather(now = now), location, store(), warnings = FakeWarnings(failing = true))
+        repo.refresh(Trigger.APP)
+        repo.refresh(Trigger.OPEN)
+        repo.refresh(Trigger.BACKGROUND)
+        assertEquals(listOf(60_000L, 60_000L, 900_000L), location.ages)
+    }
+
+    @Test fun `el trabajo y la alarma seguidos descargan una vez, y el saltado repinta pero no se apunta (029)`() = runTest {
+        var clock = now
+        val weather = object : WeatherSource {
+            var fetches = 0
+            override suspend fun fetch(position: LatLon): WeatherSnapshot { fetches++; return TestData.snapshot(clock, place = Place("", "", position)) }
+        }
+        var painted = 0
+        val log = RefreshLog(tmp.newFolder().resolve("refresh_log.jsonl")) { clock }
+        val repo = WeatherRepository(
+            weather, FakeWarnings(), FakeAir(now), places, FakeLocation(here, null, background = true), store(),
+            nowSeconds = { clock }, onUpdated = { painted++ }, log = log,
+        )
+        assertEquals(RefreshResult.Ok, repo.refresh(Trigger.BACKGROUND, RefreshOrigin.WORKER))
+        clock += 9 * 60
+        assertEquals(RefreshResult.Fresh, repo.refresh(Trigger.BACKGROUND, RefreshOrigin.ALARM))
+        assertEquals(1, weather.fetches)
+        assertEquals(2, painted)
+        assertEquals(listOf(RefreshOrigin.WORKER), log.entries.first().map { it.origin })
+
+        // Deslizar descarga siempre; y a los 10 min, el segundo plano también.
+        assertEquals(RefreshResult.Ok, repo.refresh(Trigger.APP))
+        clock += 10 * 60
+        assertEquals(RefreshResult.Ok, repo.refresh(Trigger.BACKGROUND, RefreshOrigin.ALARM))
+        assertEquals(3, weather.fetches)
+    }
+
+    @Test fun `volver a la app a los 2 min no descarga en el mismo sitio, y en otro si (029)`() = runTest {
+        val store = store()
+        store.write(StoredState(TestData.snapshot(now - 120).copy(warningsFetchedAt = now - 120), false))
+        val weather = FakeWeather(now = now)
+        val location = FakeLocation(here, null)
+        val repo = repo(weather, location, store)
+
+        assertEquals(RefreshResult.Fresh, repo.refresh(Trigger.OPEN))
+        assertTrue(weather.requested.isEmpty())
+
+        // El segundo plano sin permiso «todo el tiempo» acaba de refrescar el sitio de antes, y ya se está en otro.
+        location.current = LatLon(41.5, 2.1)
+        assertEquals(RefreshResult.Ok, repo.refresh(Trigger.OPEN))
+        assertEquals(listOf(LatLon(41.5, 2.1)), weather.requested)
+    }
+
+    @Test fun `el dato nunca pasa de una hora con los retrasos de ColorOS (029)`() {
+        // Un trabajo periódico que descarga en 0 y no vuelve a correr, y una alarma que cae en cualquier minuto de la media
+        // hora siguiente y desde ahí llega siempre 22 min tarde. Saltada o no, la siguiente descarga es antes de la hora.
+        val late = 22 * 60L
+        for (firstAlarm in 0..52 * 60L step 30) {
+            var at = firstAlarm
+            if (at < BACKGROUND_FRESH_S) at += backupDelay(fetchedAt = 0, now = at) + late
+            assertTrue("con la alarma en $firstAlarm s, el dato llega a $at s", at <= 3600)
+        }
+    }
+
+    @Test fun `si el disco no deja leer lo guardado, un fallo no escribe encima (029)`() = runTest {
+        // Una carpeta con el nombre del fichero: está, pero leerla lanza IOException.
+        val file = tmp.newFolder().resolve("snapshot.json").also { it.mkdirs() }
+        val store = SnapshotStore(file)
+        val r = repo(FakeWeather(failing = true, now = now), FakeLocation(here, null), store).refresh(Trigger.APP)
+        assertEquals(RefreshResult.Offline, r)
+        assertTrue(file.isDirectory)
+
+        // En cuanto se puede leer, ahí sigue la previsión buena, sin reiniciar la app.
+        file.delete()
+        val good = StoredState(TestData.snapshot(now - 7200), false)
+        SnapshotStore(file).write(good)
+        assertEquals(good, store.read())
     }
 
     // ---------- AEMET ligero (015 P1) ----------
@@ -622,7 +852,7 @@ class WeatherRepositoryTest {
     }
 
     @Test fun `sin conexion se queda lo guardado y se marca el fallo`() = runTest {
-        val s = savedSetup(weather = FakeWeather(failing = true, now = now))
+        val s = savedSetup(weather = FakeWeather(failing = true, now = now), warnings = FakeWarnings(failing = true))
         val place = s.saved.add("Ciudad Guardada", "ES", LatLon(37.39, -5.98))
         val good = TestData.snapshot(now - 7200, place = place.toPlace())
         s.saved.stores.snapshot(place.id).write(StoredState(good, false))
@@ -720,10 +950,11 @@ class WeatherRepositoryTest {
         file: java.io.File = tmp.newFolder().resolve("refresh_log.jsonl"),
         onUpdated: suspend () -> Unit = {},
         saved: SavedPlacesRepository? = null,
+        store: SnapshotStore = store(),
     ): LoggedSetup {
         val log = RefreshLog(file) { now }
         val repo = WeatherRepository(
-            weather, warnings, FakeAir(now), places, location, store(),
+            weather, warnings, FakeAir(now), places, location, store,
             nowSeconds = { now }, onUpdated = onUpdated, saved = saved, log = log,
         )
         return LoggedSetup(repo, log, file)
@@ -742,7 +973,8 @@ class WeatherRepositoryTest {
     }
 
     @Test fun `el segundo plano sin origen es WORKER y con ALARM es ALARM`() = runTest {
-        val s = logged()
+        // Con AEMET fallando no se salta ninguno por reciente (029).
+        val s = logged(warnings = KnownAwareWarnings(failing = true))
         s.repo.refresh(Trigger.BACKGROUND)
         s.repo.refresh(Trigger.BACKGROUND, RefreshOrigin.ALARM)
         s.repo.refresh(Trigger.BACKGROUND, RefreshOrigin.WORKER)
@@ -806,7 +1038,16 @@ class WeatherRepositoryTest {
         )
     }
 
-    @Test fun `si Open-Meteo falla se apunta OFFLINE y AEMET no aplica, aunque contestara`() = runTest {
+    @Test fun `si Open-Meteo falla con lo mismo guardado se apunta OFFLINE con lo que dijo AEMET, que se guarda (029)`() = runTest {
+        val weather = FakeWeather(now = now)
+        val s = logged(weather = weather, warnings = KnownAwareWarnings(news = true, bytes = 352_000))
+        s.repo.refresh(Trigger.APP)
+        weather.failing = true
+        assertEquals(RefreshResult.Offline, s.repo.refresh(Trigger.APP, RefreshOrigin.ALARM))
+        assertEquals(RefreshLogEntry(now, RefreshOrigin.ALARM, RefreshOutcome.OFFLINE, AemetOutcome.NEW, 352_000), s.lines().last())
+    }
+
+    @Test fun `si Open-Meteo falla sin nada guardado se apunta OFFLINE y AEMET no aplica, aunque contestara`() = runTest {
         val s = logged(
             weather = FakeWeather(failing = true, now = now),
             warnings = KnownAwareWarnings(news = true, bytes = 352_000),
@@ -843,7 +1084,7 @@ class WeatherRepositoryTest {
 
         assertEquals(listOf("widget"), events)
         // Y el siguiente refresco tampoco se rompe.
-        assertEquals(RefreshResult.Ok, s.repo.refresh(Trigger.BACKGROUND))
+        assertEquals(RefreshResult.Ok, s.repo.refresh(Trigger.APP))
         assertEquals(listOf("widget", "widget"), events)
     }
 

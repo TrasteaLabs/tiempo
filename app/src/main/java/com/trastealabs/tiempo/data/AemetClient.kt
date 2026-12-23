@@ -38,9 +38,12 @@ interface WarningSource {
     /**
      * Lo mismo, sabiendo lo que ya hay guardado del sitio (015). Punto de enganche con implementación por defecto: los
      * falsos de los tests de antes no lo implementan y siguen valiendo.
+     *
+     * [position] es la redondeada, la que se compara con lo guardado. [exact] (029), la que da el móvil, solo para saber en
+     * qué zona cae: redondeada, en la costa puede caer en el mar y perder el aviso. No se guarda, no se apunta y no sale de aquí.
      */
-    suspend fun fetch(position: LatLon, known: KnownWarnings?): WarningFetch =
-        WarningFetch(fetchFor(position), source = null, news = true, bytes = 0)
+    suspend fun fetch(position: LatLon, known: KnownWarnings?, exact: LatLon = position): WarningFetch =
+        WarningFetch(fetchFor(exact), source = null, news = true, bytes = 0)
 }
 
 const val AEMET_CACHE_BYTES = 1L shl 20
@@ -67,7 +70,7 @@ class AemetClient(
 
     override suspend fun fetchFor(position: LatLon): List<Warning> = fetch(position, null).warnings
 
-    override suspend fun fetch(position: LatLon, known: KnownWarnings?): WarningFetch = withContext(Dispatchers.IO) {
+    override suspend fun fetch(position: LatLon, known: KnownWarnings?, exact: LatLon): WarningFetch = withContext(Dispatchers.IO) {
         val base = rssUrl.toHttpUrl()
         val rss = get(base, REVALIDATE)
         val link = tarLink(rss.body) ?: throw IOException("El RSS de AEMET no enlaza el fichero de avisos")
@@ -82,7 +85,7 @@ class AemetClient(
         val tar = get(url, SAME_NAME_SAME_FILE)
         val warnings = TarReader.xmlFiles(tar.body)
             .mapNotNull { (_, xml) -> CapParser.parse(xml) }
-            .mapNotNull { alert -> alert.areaContaining(position)?.let { alert.warning.copy(areaName = it.name) } }
+            .mapNotNull { alert -> alert.areaContaining(exact)?.let { alert.warning.copy(areaName = it.name) } }
             .distinctBy { it.id }
         WarningFetch(warnings, source, news, rss.networkBytes + tar.networkBytes)
     }

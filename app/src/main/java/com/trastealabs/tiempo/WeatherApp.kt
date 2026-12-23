@@ -7,7 +7,7 @@ import com.trastealabs.tiempo.data.AemetClient
 import com.trastealabs.tiempo.data.AssetPlaceLookup
 import com.trastealabs.tiempo.data.CallCounter
 import com.trastealabs.tiempo.data.CallCountingInterceptor
-import com.trastealabs.tiempo.data.FusedLocationSource
+import com.trastealabs.tiempo.data.DeviceLocationSource
 import com.trastealabs.tiempo.data.MorningSettings
 import com.trastealabs.tiempo.data.OpenMeteoAirClient
 import com.trastealabs.tiempo.data.OpenMeteoClient
@@ -141,7 +141,7 @@ class WeatherApp : Application(), Configuration.Provider {
             warnings = AemetClient(aemetHttp(http, cacheDir)),
             air = OpenMeteoAirClient(http),
             places = AssetPlaceLookup(placeIndex),
-            location = FusedLocationSource(this),
+            location = DeviceLocationSource(this),
             store = snapshots,
             onUpdated = { WeatherWidget().updateAll(this) },
             saved = saved,

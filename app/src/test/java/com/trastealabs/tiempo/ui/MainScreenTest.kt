@@ -136,6 +136,16 @@ class MainScreenTest {
         rule.onNodeWithText("Buscando dónde estás…").assertDoesNotExist()
     }
 
+    @Test fun `con el ultimo sitio por falta de ubicacion la cabecera lo dice, y sin conexion manda eso (029)`() {
+        var state by mutableStateOf(content().copy(locationIssue = com.trastealabs.tiempo.domain.LocationIssue.OFF))
+        rule.setContent { MainScreen(state, {}, {}, {}, phoneZone = TestData.zone) }
+        rule.onNodeWithText("Ubicación apagada · tiempo de Villa Ejemplo").assertIsDisplayed()
+        state = state.copy(locationIssue = com.trastealabs.tiempo.domain.LocationIssue.NO_PERMISSION)
+        rule.onNodeWithText("Sin permiso de ubicación · tiempo de Villa Ejemplo").assertIsDisplayed()
+        state = state.copy(offline = true)
+        rule.onNodeWithText("Sin conexión · datos de las 10:20").assertIsDisplayed()
+    }
+
     // ---------- 012 P9 · H12: la cifra que viaja ----------
 
     private val tempNode = SemanticsMatcher("la temperatura de la cabecera") { node ->

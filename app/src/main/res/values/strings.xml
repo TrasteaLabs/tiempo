@@ -17,6 +17,10 @@
     <string name="grant_permission">Dar permiso</string>
     <string name="no_location_title">No encuentro tu ubicación</string>
     <string name="no_location_body">El móvil no me da tu posición ahora mismo. Comprueba que la ubicación está activada e inténtalo de nuevo.</string>
+    <!-- 029: se enseña el último sitio porque no se sabe el de ahora. %1$s es el nombre del sitio. -->
+    <string name="location_off">Ubicación apagada · tiempo de %1$s</string>
+    <string name="location_no_permission">Sin permiso de ubicación · tiempo de %1$s</string>
+    <string name="location_not_found">Sin ubicación · tiempo de %1$s</string>
     <string name="next_24_hours">Próximas 24 horas</string>
     <plurals name="next_days">
         <item quantity="one">Próximo día</item>

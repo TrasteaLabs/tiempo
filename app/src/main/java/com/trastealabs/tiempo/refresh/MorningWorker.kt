@@ -81,9 +81,12 @@ class MorningNotice(
         if (!canPost()) return false
 
         if (refreshFirst) {
+            val before = snapshot()?.fetchedAt
             val result = withTimeoutOrNull(refreshTimeoutMs) { refresh() }
-            if (result is RefreshResult.Ok) {
-                snapshot()?.let { fresh -> withTimeoutOrNull(reportTimeoutMs) { requestReport(fresh) } }
+            val fresh = snapshot()
+            // 029: cortado por el tope con AEMET colgada, la previsión nueva ya está guardada: cuenta como refresco bueno.
+            if (fresh != null && (result?.upToDate ?: (fresh.fetchedAt != before))) {
+                withTimeoutOrNull(reportTimeoutMs) { requestReport(fresh) }
             }
         }
         // Dentro del Mutex se vuelve a mirar: mientras esperaba al refresco, el reloj ha corrido.
