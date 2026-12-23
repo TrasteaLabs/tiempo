@@ -28,8 +28,15 @@ object MorningNotifier {
         dataFrom = { day, time -> context.getString(R.string.morning_data_from, day, time) },
     )
 
-    /** ¿Se puede publicar? Falso sin el permiso (o con las notificaciones de la app apagadas en el sistema). */
-    fun canPost(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    /**
+     * ¿Se puede publicar? Falso sin el permiso, con las notificaciones de la app apagadas en el sistema o con solo este
+     * canal apagado (029). El canal se crea al publicar la primera vez: si aún no existe, vale. Lo miran el aviso y Ajustes.
+     */
+    fun canPost(context: Context): Boolean {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_ID)
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     /** Publica [text]. Falso, sin publicar nada, si no se puede ([canPost]). Tocarla abre la app en «donde estoy». */
     fun post(context: Context, text: MorningText): Boolean {

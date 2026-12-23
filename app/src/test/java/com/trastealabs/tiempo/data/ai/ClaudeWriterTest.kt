@@ -92,6 +92,15 @@ abstract class WriterContractTest {
         assertEquals(AiFailure.RATE_LIMIT, failureOf { call() })
     }
 
+    // 029: la respuesta llega gota a gota (unos 10 s); vencido el tope, no se sigue leyendo.
+    @Test fun cancellingAlsoCutsTheBody() {
+        server.enqueue(MockResponse().setBody(resource(okFile)).throttleBody(100, 1, java.util.concurrent.TimeUnit.SECONDS))
+        val start = System.nanoTime()
+        val reply = runBlocking { kotlinx.coroutines.withTimeoutOrNull(500) { writer().write(request) } }
+        assertEquals(null, reply)
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 3_000)
+    }
+
     @Test fun status500And529ArePROVIDER() {
         enqueue(500, """{"error":{"message":"caído"}}""")
         assertEquals(AiFailure.PROVIDER, failureOf { call() })
@@ -143,6 +152,20 @@ abstract class WriterContractTest {
 class ClaudeWriterTest : WriterContractTest() {
     override val okFile = "ai_claude_ok.json"
     override fun writer() = ClaudeWriter(http, testKey, baseUrl = server.url("/v1/messages").toString())
+
+    // 029: los dos topes de gasto, con los mensajes de la documentación, no son ni un fallo del proveedor ni «demasiado».
+    @Test fun spendLimitsAreNoCredit() {
+        for (words in listOf("your specified API usage limits", "your specified workspace API usage limits")) {
+            enqueue(400, """{"type":"error","error":{"type":"invalid_request_error","message":"You have reached $words. You will regain access on 2026-12-01 at 00:00 UTC."}}""")
+            assertEquals(words, AiFailure.NO_CREDIT, failureOf { call() })
+        }
+        enqueue(429, """{"type":"error","error":{"type":"rate_limit_error","message":"You have reached your API usage limits: x","details":{"error_code":"enforced_spend_limit_reached"}}}""")
+        assertEquals(AiFailure.NO_CREDIT, failureOf { call() })
+        enqueue(429, """{"type":"error","error":{"type":"rate_limit_error","message":"x","details":{"error_code":"ramp_limit_exceeded"}}}""")
+        assertEquals(AiFailure.RATE_LIMIT, failureOf { call() })
+        enqueue(400, """{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large"}}""")
+        assertEquals(AiFailure.PROVIDER, failureOf { call() })
+    }
 
     @Test fun requestHasTheContractedShape() {
         enqueue(200, resource(okFile))

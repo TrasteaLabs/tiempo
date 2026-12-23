@@ -104,11 +104,20 @@ class MorningWorkerTest {
         assertEquals(1, reportCalls)
         assertEquals(1, posted.size)
         assertEquals("Hoy 9° a 18°", posted.single().title)
-        assertEquals("2026-11-16", settings.lastDay)
+        assertEquals("2026-11-16", settings.sentDay)
         val line = log.entries.first().single()
         assertEquals(RefreshOrigin.MORNING, line.origin)
         assertEquals(now, line.at)
         assertEquals(MorningMark(askedAt = askedAt, withAi = false), line.morning)
+    }
+
+    @Test fun `con el dia saltado por delante de hoy avisa una sola vez (029)`() = runTest {
+        // Se encendió con el reloj un día adelantado y luego se corrigió.
+        settings.setEnabled(true, now + 86_400, zone)
+        assertEquals("2026-11-17", settings.skipDay)
+        assertTrue(notice().runIfDue())
+        assertFalse(notice().runIfDue(refreshFirst = false))
+        assertEquals(1, posted.size)
     }
 
     @Test fun `con un parte valido de hoy avisa con el y la linea dice con IA`() = runTest {
@@ -212,7 +221,7 @@ class MorningWorkerTest {
         val n = notice()
         assertFalse(n.runIfDue())
         assertEquals(0, refreshCalls)
-        assertEquals("", settings.lastDay)
+        assertEquals("", settings.sentDay)
         assertTrue(log.entries.first().isEmpty())
 
         // El usuario da el permiso dentro de las 2 h: avisa.
@@ -224,7 +233,7 @@ class MorningWorkerTest {
     @Test fun `si el sistema no publica, tampoco se marca`() = runTest {
         postResult = false
         assertFalse(notice().runIfDue())
-        assertEquals("", settings.lastDay)
+        assertEquals("", settings.sentDay)
         assertTrue(log.entries.first().isEmpty())
     }
 
@@ -233,7 +242,7 @@ class MorningWorkerTest {
         snapshot = s.copy(daily = s.daily.filter { it.date != "2026-11-16" })
         assertFalse(notice().runIfDue())
         assertTrue(posted.isEmpty())
-        assertEquals("", settings.lastDay)
+        assertEquals("", settings.sentDay)
     }
 
     @Test fun `sin ninguna prevision guardada no se avisa`() = runTest {

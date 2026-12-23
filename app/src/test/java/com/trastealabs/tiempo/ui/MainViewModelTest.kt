@@ -1036,6 +1036,32 @@ class MainViewModelTest {
         assertFalse(content(w.vm).ai.toString().contains("otra-clave-secreta"))
     }
 
+    @Test fun `pegar la clave buena tras un fallo pide el parte en el momento (029)`() = runTest(main) {
+        val start = at(2026, 11, 4, 10, 0)
+        lateinit var kit: AiKit
+        val w = world(start, ai = { clock -> aiKit(tmp.newFolder(), clock).also { kit = it } })
+        val facts = checkNotNull(reportFacts(TestData.snapshot(start, currentC = 12.0), start, TestData.zone))
+        kit.writer.failure = AiFailure.BAD_KEY
+        settle()
+        w.vm.onAi(AiAction.Test)
+        settle()
+        assertEquals(AiFailure.BAD_KEY, content(w.vm).ai.status?.failure)
+        val before = kit.writer.calls
+        kit.writer.failure = null
+        kit.writer.reply = {
+            ReportReply("""{"today":"Hoy máxima de ${facts.today.maxC} grados.","days":[],"warnings":[]}""", 100, 50)
+        }
+        w.vm.onAi(AiAction.SaveKey(AiProvider.CLAUDE, "clave-buena-5678"))
+        settle()
+        assertEquals("sin esperar los 25 minutos", before + 1, kit.writer.calls)
+        assertEquals(null, content(w.vm).ai.status?.failure)
+        assertEquals("Hoy máxima de ${facts.today.maxC} grados.", kit.store.read()?.today)
+        // Quitar la clave lo deja como sin probar, no como que funciona.
+        w.vm.onAi(AiAction.ClearKey(AiProvider.CLAUDE))
+        settle()
+        assertEquals(null, content(w.vm).ai.status)
+    }
+
     @Test fun `si el Keystore falla al guardar no se cae y queda dicho`() = runTest(main) {
         val start = at(2026, 11, 4, 10, 0)
         lateinit var kit: AiKit
@@ -1081,12 +1107,12 @@ class MainViewModelTest {
         assertFalse(content(w.vm).ai.testing)
         assertEquals("Hoy máxima de ${facts.today.maxC} grados.", content(w.vm).ai.testText)
         assertEquals(null, content(w.vm).ai.status?.failure)
-        // 024: el parte de prueba es de ese proveedor; al elegir otro se quita, y el último intento recuerda de quién era.
+        // 024: el parte de prueba es de ese proveedor; al elegir otro se quita.
         assertEquals(AiProvider.CLAUDE, content(w.vm).ai.statusProvider)
         w.vm.onAi(AiAction.Choose(AiProvider.GEMINI))
         settle()
         assertEquals(null, content(w.vm).ai.testText)
-        assertEquals(AiProvider.CLAUDE, content(w.vm).ai.statusProvider)
+        assertEquals("029: elegir otro olvida el intento", null, content(w.vm).ai.status)
     }
 
     @Test fun `Probar ahora con un fallo deja el motivo en el estado y ningun texto`() = runTest(main) {
@@ -1238,14 +1264,14 @@ class MainViewModelTest {
         vm.setMorning(true)
         runCurrent()
         assertEquals(1, rearmed)
-        assertEquals("2026-11-16", settings.lastDay)
+        assertEquals("2026-11-16", settings.skipDay)
         assertEquals(MorningPanel(enabled = true, minuteOfDay = 450), (vm.uiState.value as UiState.Content).morning)
 
         // Una hora que aún no ha llegado hoy vuelve a contar hoy.
         vm.setMorningTime(10 * 60)
         runCurrent()
         assertEquals(2, rearmed)
-        assertEquals("", settings.lastDay)
+        assertEquals("", settings.skipDay)
         assertEquals(600, (vm.uiState.value as UiState.Content).morning.minuteOfDay)
 
         // El permiso quitado desde el sistema se nota al volver a la app.

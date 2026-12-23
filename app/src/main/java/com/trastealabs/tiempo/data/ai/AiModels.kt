@@ -1,6 +1,6 @@
 package com.trastealabs.tiempo.data.ai
 
-import kotlinx.coroutines.suspendCancellableCoroutine
+import com.trastealabs.tiempo.data.fetch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -10,15 +10,11 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * 016 P2. El modelo pequeño de cada proveedor, en un solo sitio: si uno se retira, se cambia aquí.
@@ -60,35 +56,21 @@ internal suspend fun Call.Factory.postJson(
     val request = Request.Builder().url(url).post(body.toString().toRequestBody(JSON_TYPE)).apply {
         headers.forEach { (name, value) -> header(name, value) }
     }.build()
-    val response = awaitResponse(newCall(request))
-    response.use {
-        val text = try {
-            it.body?.string().orEmpty()
-        } catch (e: IOException) {
-            throw ioFailure(e)
-        }
-        if (!it.isSuccessful) throw mapError(it.code, text)
-        return text
+    // 029: cancelar corta también la lectura del cuerpo. [mapError] va fuera del `try`: [AiException] es una IOException y
+    // aquí dentro un fallo de clave o de saldo se tomaría por falta de conexión.
+    val (status, text) = try {
+        fetch(request) { it.code to it.body?.string().orEmpty() }
+    } catch (e: IOException) {
+        throw ioFailure(e)
     }
+    if (status !in 200..299) throw mapError(status, text)
+    return text
 }
 
 private fun ioFailure(e: IOException) = if (e is InterruptedIOException) {
     AiException(AiFailure.TIMEOUT, "La llamada a la IA tardó demasiado")
 } else {
     AiException(AiFailure.OFFLINE, "Sin conexión con la IA")
-}
-
-private suspend fun awaitResponse(call: Call): Response = suspendCancellableCoroutine { cont ->
-    cont.invokeOnCancellation { call.cancel() }
-    call.enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) {
-            cont.resumeWithException(ioFailure(e))
-        }
-
-        override fun onResponse(call: Call, response: Response) {
-            cont.resume(response)
-        }
-    })
 }
 
 /** El mensaje de error del proveedor (`error.message`), recortado, o `null` si el cuerpo no lo trae. */

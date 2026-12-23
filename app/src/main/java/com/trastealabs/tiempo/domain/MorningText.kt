@@ -36,13 +36,13 @@ fun nextMorning(now: Long, zone: ZoneId, minuteOfDay: Int): Long {
 }
 
 /**
- * ¿Toca avisar ahora? Encendida, sin aviso hoy ([lastDay] es la fecha local `YYYY-MM-DD` del último aviso o del día que
- * se salta) y con [now] entre la hora elegida y esa hora más [MORNING_GRACE_S].
+ * ¿Toca avisar ahora? Encendida, hoy sin avisar ([sentDay]) ni saltado ([skipDay]), las dos fechas locales `YYYY-MM-DD`, y
+ * con [now] entre la hora elegida y esa hora más [MORNING_GRACE_S].
  */
-fun morningDue(now: Long, zone: ZoneId, enabled: Boolean, minuteOfDay: Int, lastDay: String): Boolean {
+fun morningDue(now: Long, zone: ZoneId, enabled: Boolean, minuteOfDay: Int, sentDay: String, skipDay: String): Boolean {
     if (!enabled) return false
     val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
-    if (lastDay == today.toString()) return false
+    if (today.toString() == sentDay || today.toString() == skipDay) return false
     val at = morningAt(today, zone, minuteOfDay)
     return now >= at && now <= at + MORNING_GRACE_S
 }

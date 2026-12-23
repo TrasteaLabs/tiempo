@@ -246,7 +246,7 @@
     <string name="ai_last_failed">Último intento %1$s: %2$s</string>
     <string name="ai_failure_no_key">No hay clave guardada para este proveedor, o el móvil no pudo guardarla.</string>
     <string name="ai_failure_bad_key">La clave no es válida. Revísala o pega otra.</string>
-    <string name="ai_failure_no_credit">La cuenta del proveedor se ha quedado sin saldo.</string>
+    <string name="ai_failure_no_credit">La cuenta del proveedor está sin saldo o con el tope de gasto alcanzado.</string>
     <string name="ai_failure_rate_limit">El proveedor dice que se ha pedido demasiado. Se reintentará más tarde.</string>
     <string name="ai_failure_offline">No hay conexión con el proveedor.</string>
     <string name="ai_failure_provider">El proveedor ha fallado o ha cambiado su servicio.</string>
@@ -274,7 +274,7 @@
     <string name="ask_fail_unsure">No he podido contestar con seguridad.</string>
     <string name="ask_fail_offline">No hay conexión, así que no he podido preguntar.</string>
     <string name="ask_fail_bad_key">%1$s no acepta la clave. Puedes cambiarla en Ajustes → IA.</string>
-    <string name="ask_fail_no_credit">La cuenta de %1$s se ha quedado sin saldo.</string>
+    <string name="ask_fail_no_credit">La cuenta de %1$s está sin saldo o con el tope de gasto alcanzado.</string>
     <string name="ask_fail_timeout">%1$s ha tardado más de 20 s en contestar.</string>
     <string name="ask_fail_cut">La respuesta ha llegado cortada.</string>
     <string name="ask_fail_other">%1$s no ha podido contestar ahora.</string>

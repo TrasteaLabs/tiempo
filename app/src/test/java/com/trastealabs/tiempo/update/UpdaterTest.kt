@@ -300,6 +300,38 @@ class UpdaterTest {
         assertTrue(installed.isEmpty())
     }
 
+    @Test fun `cuando GitHub pone la huella, el error de antes se quita (029)`() = runTest {
+        next = ReleasesResult.Ok(listOf(release(500, sha = null)))
+        val u = updater()
+        u.checkNow()
+        u.download()
+        assertEquals(DownloadState.Failed(ApkProblem.DIGEST), u.state.value.download)
+        u.checkNow()
+        assertEquals("sigue sin huella", DownloadState.Failed(ApkProblem.DIGEST), u.state.value.download)
+        next = ReleasesResult.Ok(listOf(release(500)))
+        u.checkNow()
+        assertEquals(DownloadState.Idle, u.state.value.download)
+        // Un fichero que no cuadra con la huella sí se sigue diciendo.
+        downloader = ApkDownloader { _, dest, _, _ -> dest.writeBytes(APK_BYTES); "0".repeat(64) }
+        u.download()
+        u.checkNow()
+        assertEquals(DownloadState.Failed(ApkProblem.DIGEST), u.state.value.download)
+    }
+
+    @Test fun `cancelar sin saber que APK era no es un error (029)`() = runTest {
+        next = ReleasesResult.Ok(listOf(release(500)))
+        val u = updater()
+        u.checkNow()
+        // La app se cerró con la ventana de Android abierta: al volver no hay nada en marcha.
+        u.installAborted()
+        assertEquals(DownloadState.Idle, u.state.value.download)
+        u.download()
+        u.install()
+        (u.state.value.download as DownloadState.Installing).apk.delete()
+        u.installAborted()
+        assertEquals(DownloadState.Idle, u.state.value.download)
+    }
+
     @Test fun `un APK de otro paquete se borra y no se instala`() = runTest {
         next = ReleasesResult.Ok(listOf(release(500)))
         facts = ApkFacts("com.otra.app", 500, ours)

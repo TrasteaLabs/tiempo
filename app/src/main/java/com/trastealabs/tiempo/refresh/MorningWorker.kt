@@ -38,7 +38,7 @@ const val MORNING_REPORT_TIMEOUT_MS = 20_000L
  * funciones para poder probarlo con el reloj fijado. Lo llaman [MorningWorker] (la alarma de la hora) y `RefreshWorker`
  * (la red de seguridad: si la alarma se perdió, el siguiente refresco avisa dentro de las 2 h de margen).
  *
- * Un [Mutex] y el día del último aviso ([MorningSettings.lastDay]) hacen que dos entradas a la vez, un reinicio o una
+ * Un [Mutex] y el día del último aviso ([MorningSettings.sentDay]) hacen que dos entradas a la vez, un reinicio o una
  * alarma repetida den una sola notificación al día.
  */
 class MorningNotice(
@@ -108,7 +108,7 @@ class MorningNotice(
     }
 
     private fun due(zone: ZoneId): Boolean =
-        morningDue(nowSeconds(), zone, settings.enabled.value, settings.minuteOfDay.value, settings.lastDay)
+        morningDue(nowSeconds(), zone, settings.enabled.value, settings.minuteOfDay.value, settings.sentDay, settings.skipDay)
 
     /** Una línea aparte por aviso enviado (H16): hora real, hora pedida y con qué texto. Un fallo del disco no deshace el aviso. */
     private suspend fun writeLog(at: Long, askedAt: Long, withAi: Boolean) {

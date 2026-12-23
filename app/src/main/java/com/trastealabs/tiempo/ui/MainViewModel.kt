@@ -646,14 +646,17 @@ class MainViewModel(
         }
     }
 
-    /** El parte de [ref] tras un refresco bueno, si toca. Nunca lanza ni cambia el resultado del refresco (H12). */
-    private suspend fun requestReport(ref: PlaceRef) {
+    /**
+     * El parte de [ref] tras un refresco bueno, si toca, o recién pegada una clave ([newKey], 029). Nunca lanza ni cambia el
+     * resultado del refresco (H12).
+     */
+    private suspend fun requestReport(ref: PlaceRef, newKey: Boolean = false) {
         val repo = reports ?: return
         val store = reportStoreOf(ref) ?: return
         val snapshot = storedOf(ref).first().snapshot ?: return
         val scope = if (ref is PlaceRef.Saved) ReportScope.SAVED else ReportScope.HERE
         // Fuera del hilo principal: mirar la clave descifra con el Keystore.
-        withContext(ioDispatcher) { repo.refreshIfDue(snapshot, store, scope) }
+        withContext(ioDispatcher) { repo.refreshIfDue(snapshot, store, scope, newKey) }
         // Si el guardado se borró mientras la IA contestaba, no se deja su carpeta con un parte suelto.
         if (ref is PlaceRef.Saved && saved?.find(ref.id) == null) saved?.stores?.delete(ref.id)
     }
@@ -675,29 +678,39 @@ class MainViewModel(
         when (action) {
             is AiAction.Choose -> aiSettings?.setProvider(action.provider)
             // Pegar la clave de un proveedor lo deja elegido: elegir uno sin clave no cambia nada (024).
-            is AiAction.SaveKey -> changeKey {
+            // 029: se olvida el último intento, que era con la clave de antes, y se pide el parte en el momento.
+            is AiAction.SaveKey -> changeKey(after = { requestReport(_selected.value, newKey = true) }) {
                 it.put(action.provider, action.key)
                 aiSettings?.setProvider(action.provider)
+                aiSettings?.clearStatus()
             }
-            is AiAction.ClearKey -> changeKey { it.clear(action.provider) }
+            is AiAction.ClearKey -> changeKey {
+                it.clear(action.provider)
+                if (aiSettings?.provider?.value == action.provider) aiSettings.clearStatus()
+            }
             AiAction.Test -> testReport()
         }
     }
 
     /** Cambia una clave y vuelve a leer las pistas. Si el Keystore falla, no se cierra la app: queda dicho en el último intento. */
-    private fun changeKey(change: (KeyVault) -> Unit) {
+    private fun changeKey(after: suspend () -> Unit = {}, change: (KeyVault) -> Unit) {
         val vault = keyVault ?: return
         viewModelScope.launch(ioDispatcher) {
-            vaultLock.withLock {
-                try {
+            val done = vaultLock.withLock {
+                val ok = try {
                     change(vault)
+                    true
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    aiSettings?.setStatus(nowSeconds(), AiFailure.NO_KEY)
+                    // Del proveedor elegido, que es el que enseña Ajustes, para que el fallo se vea.
+                    aiSettings?.let { it.setStatus(nowSeconds(), AiFailure.NO_KEY, it.provider.value) }
+                    false
                 }
                 reloadHints()
+                ok
             }
+            if (done) after()
         }
     }
 

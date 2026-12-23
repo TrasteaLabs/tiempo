@@ -228,10 +228,13 @@ class Updater(
         mutable.update { it.copy(download = DownloadState.InstallFailed) }
     }
 
-    /** Lo dice el receptor de la sesión de instalación: el usuario la canceló. El APK sigue para volver a intentarlo. */
+    /**
+     * Lo dice el receptor de la sesión de instalación: el usuario la canceló. El APK sigue para volver a intentarlo. Si la app
+     * se cerró con la ventana de Android abierta (029), ya no se sabe cuál era: se queda en el principio, que no es un error.
+     */
     fun installAborted() {
-        val apk = (mutable.value.download as? DownloadState.Installing)?.apk
-        mutable.update { it.copy(download = if (apk != null && apk.isFile) DownloadState.Ready(apk) else DownloadState.InstallFailed) }
+        val apk = (mutable.value.download as? DownloadState.Installing)?.apk ?: return
+        mutable.update { it.copy(download = if (apk.isFile) DownloadState.Ready(apk) else DownloadState.Idle) }
     }
 
     /** Tras un error: vuelve a bajar (si falló la bajada o el fichero) o a instalar (si falló Android). */
@@ -256,10 +259,14 @@ class Updater(
     /**
      * Si la versión ofrecida cambia (otra más nueva, o ninguna al apagar las betas), lo bajado o fallado de la anterior
      * deja de valer: «Instalar» no puede instalar una versión distinta de la que se enseña. Lo que está en marcha
-     * (bajando, comprobando, en la ventana de Android) sigue; la bajada lo descarta al acabar.
+     * (bajando, comprobando, en la ventana de Android) sigue; la bajada lo descarta al acabar. Con la misma versión se
+     * conserva, salvo el «no hay con qué comprobar» cuando GitHub ya ha puesto la huella (029).
      */
     private fun keptDownload(state: UpdateState, found: AppRelease?): DownloadState {
-        if (found?.versionCode == state.available?.versionCode) return state.download
+        if (found?.versionCode == state.available?.versionCode) {
+            val digestArrived = state.available?.sha256 == null && found?.sha256 != null
+            return if (digestArrived && state.download == DownloadState.Failed(ApkProblem.DIGEST)) DownloadState.Idle else state.download
+        }
         return when (state.download) {
             is DownloadState.Ready, is DownloadState.NeedsPermission, is DownloadState.Failed, DownloadState.InstallFailed -> DownloadState.Idle
             else -> state.download

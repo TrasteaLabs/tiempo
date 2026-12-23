@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -27,6 +26,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.lifecycleScope
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.WeatherApp
+import com.trastealabs.tiempo.refresh.MorningNotifier
 import com.trastealabs.tiempo.refresh.RefreshScheduler
 import com.trastealabs.tiempo.ui.scene.AndroidMotionSettings
 import com.trastealabs.tiempo.ui.scene.rememberSkyClock
@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     aiSettings = app.aiSettings,
                     keyVault = app.keyVault,
                     morning = app.morningSettings,
-                    notificationsAllowed = { hasNotificationPermission(app) },
+                    notificationsAllowed = { MorningNotifier.canPost(app) },
                     onMorningChanged = { RefreshScheduler.scheduleMorningAlarm(app) },
                 )
             }
@@ -236,10 +236,6 @@ class MainActivity : ComponentActivity() {
         private const val BATTERY_TIP_SEEN = "battery_tip_seen"
     }
 }
-
-/** El permiso de notificaciones (018 P2): el interruptor de la mañana lo refleja al volver a la app. */
-private fun hasNotificationPermission(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 private fun hasLocationPermission(context: Context): Boolean = listOf(
     Manifest.permission.ACCESS_FINE_LOCATION,

@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Call
@@ -53,8 +54,28 @@ class ClaudeWriter(
             url = baseUrl,
             headers = mapOf("x-api-key" to key, "anthropic-version" to VERSION),
             body = body,
-        ) { status, errorBody -> commonFailure(NAME, status, errorBody) }
+        ) { status, errorBody ->
+            if (spendLimitReached(status, errorBody)) {
+                AiException(AiFailure.NO_CREDIT, "$NAME: sin saldo o tope de gasto")
+            } else {
+                commonFailure(NAME, status, errorBody)
+            }
+        }
         return parse(text)
+    }
+
+    /**
+     * 029: los dos topes de gasto, que no llegan como 402. El que pone uno mismo es un 400 con un mensaje fijo (los demás 400
+     * son peticiones mal hechas) y el mensual del nivel de la cuenta, un 429 con su propio código. Leído el 2026-12-23 en
+     * https://platform.claude.com/docs/en/api/rate-limits#spend-limits.
+     */
+    private fun spendLimitReached(status: Int, body: String): Boolean = when (status) {
+        400 -> providerMessage(body).orEmpty().let { it.startsWith(OWN_LIMIT) && LIMIT_WORDS in it }
+        429 -> runCatching {
+            val error = aiJson.parseToJsonElement(body).jsonObject["error"]?.jsonObject
+            error?.get("details")?.jsonObject?.get("error_code")?.jsonPrimitive?.contentOrNull == TIER_LIMIT
+        }.getOrDefault(false)
+        else -> false
     }
 
     private fun parse(text: String): ReportReply {
@@ -72,6 +93,11 @@ class ClaudeWriter(
 
     private companion object {
         const val NAME = "Claude"
+
+        // «…your specified API usage limits» o, el de un espacio de trabajo, «…your specified workspace API usage limits».
+        const val OWN_LIMIT = "You have reached your specified"
+        const val LIMIT_WORDS = "API usage limits"
+        const val TIER_LIMIT = "enforced_spend_limit_reached"
         const val VERSION = "2026-10-21"
     }
 }

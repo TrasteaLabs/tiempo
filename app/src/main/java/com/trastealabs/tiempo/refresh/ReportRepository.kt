@@ -53,8 +53,11 @@ class ReportRepository(
     /** La pregunta libre va aparte del parte: no espera a un parte en curso ni lo frena (018). */
     private val askMutex = Mutex()
 
-    /** Pide un parte nuevo si toca y se puede. Devuelve true si guardó uno. */
-    suspend fun refreshIfDue(snapshot: WeatherSnapshot, store: ReportStore, scope: ReportScope): Boolean = try {
+    /**
+     * Pide un parte nuevo si toca y se puede. Devuelve true si guardó uno. Con [newKey] (029, recién pegada una clave) lo
+     * pide aunque el guardado aún valga: así se sabe en el momento si la clave funciona. El tope del día sigue contando.
+     */
+    suspend fun refreshIfDue(snapshot: WeatherSnapshot, store: ReportStore, scope: ReportScope, newKey: Boolean = false): Boolean = try {
         val now = nowSeconds()
         val provider = settings.provider.value
         val facts = factsOf(snapshot, now)
@@ -65,7 +68,7 @@ class ReportRepository(
                 // Dentro del Mutex se vuelve a mirar todo: la llamada que acaba de terminar puede haber guardado ya.
                 val at = nowSeconds()
                 val key = vault.get(provider)
-                if (key == null || !allowed(scope, at) || !reportDue(store.read(), facts.basis, at)) {
+                if (key == null || !allowed(scope, provider, at) || !(newKey || reportDue(store.read(), facts.basis, at))) {
                     false
                 } else {
                     call(provider, key, facts, store, scope, at).isSuccess
@@ -87,8 +90,8 @@ class ReportRepository(
             val key = vault.get(provider)
             val facts = factsOf(snapshot, now)
             when {
-                key == null -> fail(now, AiFailure.NO_KEY)
-                facts == null -> fail(now, AiFailure.BAD_REPLY)
+                key == null -> fail(provider, null, now, AiFailure.NO_KEY)
+                facts == null -> fail(provider, key, now, AiFailure.BAD_REPLY)
                 else -> call(provider, key, facts, store, ReportScope.HERE, now)
             }
         }
@@ -171,8 +174,8 @@ class ReportRepository(
     private fun factsOf(snapshot: WeatherSnapshot, now: Long): ReportFacts? =
         reportFacts(snapshot, now, ZoneId.of(snapshot.zoneId))
 
-    /** Tope del día para ese ámbito y espera de 25 min tras un fallo. */
-    private fun allowed(scope: ReportScope, now: Long): Boolean {
+    /** Tope del día para ese ámbito y espera de 25 min tras un fallo de [provider]. */
+    private fun allowed(scope: ReportScope, provider: AiProvider, now: Long): Boolean {
         val used = settings.usageAt(now)
         val underCap = when (scope) {
             ReportScope.HERE -> used.dayHere < AI_DAILY_HERE
@@ -180,8 +183,11 @@ class ReportRepository(
             ReportScope.ASK -> used.dayAsk < AI_DAILY_ASK
         }
         val status = settings.status.value
-        // 029: un fallo con fecha futura (reloj adelantado y corregido) no hace esperar.
-        val waiting = status?.failure != null && now - status.at in 0 until RETRY_AFTER_S
+        // 029: no hacen esperar un fallo de otro proveedor, no tener clave (no llegó a llamarse a nadie) ni un fallo con
+        // fecha futura (reloj adelantado y corregido).
+        val failed = status?.failure != null && status.failure != AiFailure.NO_KEY &&
+            settings.statusProvider.value.let { it == null || it == provider }
+        val waiting = failed && now - status.at in 0 until RETRY_AFTER_S
         return underCap && !waiting
     }
 
@@ -196,18 +202,19 @@ class ReportRepository(
     ): Result<AiReport> {
         val reply: ReportReply = try {
             withTimeoutOrNull(timeoutMs) { writerFor(provider, key).write(reportPrompt(facts)) }
-                ?: return failed(scope, now, AiFailure.TIMEOUT)
+                ?: return failed(provider, key, scope, now, AiFailure.TIMEOUT)
         } catch (e: CancellationException) {
+            settings.recordAttempt(scope, now) // 029: cortada desde fuera también cuenta; el proveedor puede cobrarla
             throw e
         } catch (e: AiException) {
-            return failed(scope, now, e.failure)
+            return failed(provider, key, scope, now, e.failure)
         } catch (e: Exception) {
-            return failed(scope, now, AiFailure.PROVIDER)
+            return failed(provider, key, scope, now, AiFailure.PROVIDER)
         }
         settings.record(scope, reply, now)
         val report = checkReply(reply.json, facts, provider, now)
         if (report == null || (report.today == null && report.days.isEmpty() && report.warnings.isEmpty())) {
-            return fail(now, AiFailure.BAD_REPLY)
+            return fail(provider, key, now, AiFailure.BAD_REPLY)
         }
         try {
             store.write(report)
@@ -215,9 +222,9 @@ class ReportRepository(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "No se pudo guardar el parte", e)
-            return fail(now, AiFailure.PROVIDER)
+            return fail(provider, key, now, AiFailure.PROVIDER)
         }
-        settings.setStatus(now, null)
+        setStatus(provider, key, now, null)
         // 018: el widget enseña la frase del parte de «donde estoy»; que se repinte con la nueva.
         if (scope == ReportScope.HERE) {
             try {
@@ -232,14 +239,19 @@ class ReportRepository(
     }
 
     /** Un intento sin respuesta: también cuenta para el tope del día (H11), sin tokens. */
-    private fun failed(scope: ReportScope, now: Long, failure: AiFailure): Result<AiReport> {
+    private fun failed(provider: AiProvider, key: String, scope: ReportScope, now: Long, failure: AiFailure): Result<AiReport> {
         settings.recordAttempt(scope, now)
-        return fail(now, failure)
+        return fail(provider, key, now, failure)
     }
 
-    private fun fail(now: Long, failure: AiFailure): Result<AiReport> {
-        settings.setStatus(now, failure)
+    private fun fail(provider: AiProvider, key: String?, now: Long, failure: AiFailure): Result<AiReport> {
+        setStatus(provider, key, now, failure)
         return Result.failure(AiException(failure, failure.name))
+    }
+
+    /** 029: si mientras contestaba se ha cambiado o quitado la clave, el resultado es de la vieja y no se apunta. */
+    private fun setStatus(provider: AiProvider, key: String?, now: Long, failure: AiFailure?) {
+        if (vault.get(provider) == key) settings.setStatus(now, failure, provider)
     }
 
     private companion object {

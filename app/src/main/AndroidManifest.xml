@@ -10,6 +10,8 @@
     <!-- 018: la notificación de la mañana. USE_EXACT_ALARM se concede al instalar (app personal, sin tienda). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- 029: en Android 12 y 12L no existe el de arriba; sin este, la alarma no es exacta y puede llegar una hora tarde. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- 021: el actualizador instala la versión nueva que el usuario pide bajar de GitHub. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

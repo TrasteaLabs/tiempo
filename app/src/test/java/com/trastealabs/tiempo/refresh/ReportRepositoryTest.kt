@@ -256,12 +256,63 @@ class ReportRepositoryTest {
     }
 
     @Test fun `un fallo o un parte con fecha futura (reloj corregido) no paran las peticiones (029)`() = runTest {
-        settings.setStatus(now + 86_400, AiFailure.OFFLINE)
+        settings.setStatus(now + 86_400, AiFailure.OFFLINE, AiProvider.CLAUDE)
         assertTrue(runDue())
         // El parte recién guardado queda en el futuro al retrasar el reloj un día.
         now -= 3_600
         assertTrue(runDue())
         assertEquals(2, calls)
+    }
+
+    @Test fun `el fallo de otro proveedor no hace esperar, y cambiar de proveedor lo olvida (029)`() = runTest {
+        vault.keys[AiProvider.GEMINI] = "clave-gemini-9999"
+        settings.setStatus(now - 60, AiFailure.PROVIDER, AiProvider.GEMINI)
+        assertTrue("el fallo era de Gemini", runDue())
+        settings.setStatus(now - 60, AiFailure.PROVIDER, AiProvider.CLAUDE)
+        settings.setProvider(AiProvider.GEMINI)
+        assertNull(settings.status.value)
+        settings.setProvider(AiProvider.CLAUDE)
+        assertNull(settings.status.value)
+    }
+
+    @Test fun `el resultado se apunta al proveedor llamado, no al elegido al acabar (029)`() = runTest {
+        onCall = { settings.setProvider(AiProvider.GEMINI) }
+        reply = { throw AiException(AiFailure.PROVIDER, "caido") }
+        assertFalse(runDue())
+        assertEquals(AiProvider.CLAUDE, settings.statusProvider.value)
+    }
+
+    @Test fun `el fallo de una clave que ya se ha cambiado no se apunta (029)`() = runTest {
+        onCall = { vault.keys[AiProvider.CLAUDE] = "clave-buena-5678" }
+        reply = { throw AiException(AiFailure.BAD_KEY, "mala") }
+        assertFalse(runDue())
+        assertNull(settings.status.value)
+        onCall = null
+        reply = { good() }
+        assertTrue(runDue())
+        assertEquals("clave-buena-5678", seen.last().second)
+    }
+
+    @Test fun `con la clave recien pegada se pide aunque el parte guardado aun valga, dentro del tope (029)`() = runTest {
+        assertTrue(runDue())
+        assertFalse("no toca", runDue())
+        assertTrue(repo().refreshIfDue(snapshot, store, ReportScope.HERE, newKey = true))
+        repeat(20) { repo().refreshIfDue(snapshot, store, ReportScope.HERE, newKey = true) }
+        assertEquals(12, calls)
+    }
+
+    @Test fun `una peticion cortada desde fuera cuenta para el tope (029)`() = runTest {
+        reply = { delay(60_000); good() }
+        // El almacén lee de un hilo de verdad: se espera a que la petición haya salido.
+        val sent = kotlinx.coroutines.CompletableDeferred<Unit>()
+        onCall = { sent.complete(Unit) }
+        val job = launch { runDue() }
+        sent.await()
+        assertEquals(1, calls)
+        job.cancel()
+        job.join()
+        assertEquals(1, settings.usage.value.dayHere)
+        assertNull(store.read())
     }
 
     @Test fun `con today malo pero dias buenos se guarda sin today`() = runTest {
@@ -517,7 +568,7 @@ class ReportRepositoryTest {
     }
 
     @Test fun `ask no cambia settings status, ni se frena por un fallo de parte reciente, ni escribe el parte`() = runTest {
-        settings.setStatus(now - 60, AiFailure.BAD_KEY)
+        settings.setStatus(now - 60, AiFailure.BAD_KEY, AiProvider.CLAUDE)
         reply = { okAnswer() }
         assertTrue(ask() is AskResult.Ok)
         assertEquals(AiStatus(now - 60, AiFailure.BAD_KEY), settings.status.value)
