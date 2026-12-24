@@ -156,7 +156,6 @@ fun PlaceCard(
     Box(
         modifier
             .testTag("place_card")
-            .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .heightIn(min = height)
             // Sin foto, translúcida; con foto, su franja y un borde fino: sin sombra (012 P4, D24).

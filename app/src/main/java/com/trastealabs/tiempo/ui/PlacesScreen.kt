@@ -1,5 +1,9 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
@@ -129,6 +133,9 @@ fun PlacesScreen(
     }
 }
 
+/** El hueco entre postales. */
+private val GridGap = 10.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CardsPane(
@@ -167,13 +174,15 @@ private fun CardsPane(
             )
         },
     ) { inner ->
-      Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
+      // 031 (TAB-01): en la tablet, las postales van en rejilla; lo demás, con el ancho de lectura y pegado a su canto.
+      Column(Modifier.padding(inner).verticalScroll(rememberScrollState()).contentWidth(GridMaxWidth)) {
         // El campo de búsqueda en cristal: tocarlo abre el buscador.
         val field = RoundedCornerShape(percent = 50)
         val fieldPress = remember { MutableInteractionSource() }
         Row(
             Modifier
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                .widthIn(max = ContentMaxWidth)
                 .fillMaxWidth()
                 .height(52.dp)
                 .translucent(field)
@@ -190,7 +199,7 @@ private fun CardsPane(
             PlaceCard(
                 here,
                 onClick = if (editing) null else ({ onSelect(here.ref) }),
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
                 onGrant = if (editing) null else onGrant,
                 bands = bands,
                 bare = bare,
@@ -228,6 +237,7 @@ private fun CardsPane(
             Row(
                 Modifier
                     .padding(start = 16.dp, end = 16.dp, top = 2.dp)
+                    .widthIn(max = ContentMaxWidth)
                     .fillMaxWidth()
                     .translucent(RoundedCornerShape(22.dp))
                     .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -241,16 +251,25 @@ private fun CardsPane(
                 )
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 2.dp)) {
-            saved.forEach { card ->
-                val id = (card.ref as PlaceRef.Saved).id
-                PlaceCard(
-                    card,
-                    onClick = { onSelect(card.ref) },
-                    onDelete = if (editing) ({ confirm = id }) else null,
-                    bands = bands,
-                    bare = bare,
-                )
+        BoxWithConstraints(Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp)) {
+            val columns = gridColumns(maxWidth, GridColumnMin * LocalDensity.current.fontScale.coerceAtLeast(1f), GridGap)
+            Column(verticalArrangement = Arrangement.spacedBy(GridGap)) {
+                saved.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(GridGap)) {
+                        row.forEach { card ->
+                            val id = (card.ref as PlaceRef.Saved).id
+                            PlaceCard(
+                                card,
+                                onClick = { onSelect(card.ref) },
+                                modifier = Modifier.weight(1f),
+                                onDelete = if (editing) ({ confirm = id }) else null,
+                                bands = bands,
+                                bare = bare,
+                            )
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(26.dp + navigationBar()))
@@ -278,7 +297,7 @@ private fun SearchPane(
     val focus = remember { FocusRequester() }
     // El teclado sube al entrar (la ventana es de borde a borde: el hueco del teclado lo pone quien la enseña).
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
+    Column(Modifier.contentWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
         SearchField(query, onQueryChange, onBack, focus, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
         // Una lista perezosa: con 60 resultados, cada letra solo compone las filas que se ven (H4).
         val strings = SearchStrings(

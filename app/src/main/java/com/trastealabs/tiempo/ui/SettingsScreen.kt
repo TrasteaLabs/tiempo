@@ -262,6 +262,7 @@ internal fun SubScreen(title: String, tag: String, onBack: () -> Unit, content: 
                 // El teclado empuja el contenido: el campo de la clave no queda tapado.
                 .imePadding()
                 .verticalScroll(rememberScrollState())
+                .contentWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = 26.dp + navigationBar()),
         ) { content() }
     }

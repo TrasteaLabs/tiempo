@@ -511,7 +511,7 @@ private fun MessageState(
     when (state) {
         UiState.Loading -> LoadingSkeleton()
         // El esqueleto llena la pantalla y no se desplaza: el sitio y «Ajustes» van encima.
-        is UiState.SavedDownloading -> Box(Modifier.fillMaxSize()) {
+        is UiState.SavedDownloading -> Box(Modifier.contentWidth().fillMaxSize()) {
             MainSkeleton(stringResource(R.string.saved_downloading, state.place.name), withPlace = false)
             PlaceButton(state.place.name, PlaceKind.SAVED, onOpenPlaces, Modifier.padding(start = 22.dp, end = 14.dp, top = 6.dp))
             SettingsPill(onOpenSettings, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).testTag("message_settings"))
@@ -566,7 +566,7 @@ private fun MessageState(
 private fun WithPlaceButton(name: String, kind: PlaceKind, onClick: () -> Unit, onOpenSettings: () -> Unit, content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().heightIn(min = maxHeight).padding(top = 6.dp, bottom = 18.dp),
+            Modifier.verticalScroll(rememberScrollState()).contentWidth().heightIn(min = maxHeight).padding(top = 6.dp, bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -651,6 +651,7 @@ private fun ContentScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .drawBehind { footVeil(foot, footerHeight + (24.dp + insets.calculateBottomPadding()).toPx()) }
+                .contentWidth()
                 .padding(
                     start = 16.dp + insets.calculateStartPadding(direction),
                     end = 16.dp + insets.calculateEndPadding(direction),
