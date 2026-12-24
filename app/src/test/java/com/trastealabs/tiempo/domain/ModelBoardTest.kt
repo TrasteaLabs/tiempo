@@ -77,6 +77,7 @@ class ModelBoardTest {
         assertEquals("Los 6 modelos coinciden en un día casi seco, de 20 a 22°", modelsPhrase(agree.map { if (it.model == GEM) it.copy(precipMm = 0.8) else it }))
         val oneDry = agree.map { if (it.model == METEO_FRANCE) it else it.copy(precipMm = 4.0) }
         assertEquals("5 de 6 ven lluvia; el francés no", modelsPhrase(oneDry))
+        assertEquals("5 de 6 ven lluvia; el francés apenas", modelsPhrase(oneDry.map { if (it.model == METEO_FRANCE) it.copy(precipMm = 0.8) else it }))
         val two = agree.map { if (it.model == METEO_FRANCE || it.model == GEM) it.copy(precipMm = 4.0) else it }
         assertEquals("4 de 6 no ven lluvia; el francés y el canadiense sí", modelsPhrase(two))
     }

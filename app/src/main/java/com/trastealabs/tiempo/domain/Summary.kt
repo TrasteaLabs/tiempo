@@ -159,7 +159,7 @@ private fun dryLine(snapshot: WeatherSnapshot, window: List<HourPoint>, now: Lon
         val first = snapshot.hourly.firstOrNull { it.wet && local(it.time, zone).toLocalDate() == date }?.takeIf { date == today.plusDays(1) }
         val at = first?.let { " a las ${clockAt(it.time, zone)}" }.orEmpty()
         val almost = before.any { it.showsRainMm() || (it.precipProbabilityMax ?: 0) >= LIKELY } ||
-            first != null && window.any { it.time < first.time && it.hints }
+            first != null && snapshot.hourly.any { it.time + HOUR > now && it.time < first.time && it.hints }
         val start = if (almost) "Casi sin" else "Sin ${more}".trimEnd()
         return "$start $noun hasta ${dayPhrase(date, today)}$at"
     }
@@ -431,9 +431,10 @@ fun dayPhrase(snapshot: WeatherSnapshot, day: DayPoint, sky: Sky, skyName: Strin
     }
     val body = ai ?: rules
     // Con el icono de lluvia y ya sin ella («Sin lluvia el resto del día»), «Lluvia. Sin lluvia…» se contradiría.
-    val over = sky in wetSkies && Regex("sin (más )?lluvia|ninguna el resto").containsMatchIn(body.lowercase())
-    val text = if (over || saysSky(body, sky)) body else "$skyName. $body"
+    // Y hoy, lo mismo si el icono es de una tormenta o una nevada que ya ha pasado.
     val rest = ai == null && left.isNotEmpty() && left.size < ofDay.size
+    val over = sky in wetSkies && (rest && left.none { skyOf(it.weatherCode) == sky } || Regex("sin (más )?lluvia|ninguna el resto").containsMatchIn(body.lowercase()))
+    val text = if (over || saysSky(body, sky)) body else "$skyName. $body"
     val rain = if (rest) day.copy(precipProbabilityMax = left.mapNotNull { it.precipProbability }.maxOrNull(), precipSumMm = left.sumOf { it.precipMm }) else day
     val data = listOfNotNull(
         rain.precipProbabilityMax?.takeIf { rain.showsRainProbability() && "%" !in text }?.let(::percentText),

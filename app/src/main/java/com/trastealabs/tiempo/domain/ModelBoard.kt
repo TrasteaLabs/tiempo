@@ -62,7 +62,7 @@ fun modelsPhrase(models: List<ModelDay>): String? {
         rainOff.isNotEmpty() -> {
             val offWet = rainOff[0].day.wet
             val mm = rainOff.singleOrNull()?.takeIf { offWet }?.let { ", ${mmText(it.day.precipMm)}" }.orEmpty()
-            "${n - rainOff.size} de $n ${if (offWet) (if (some) "apenas ven lluvia" else "no ven lluvia") else "ven lluvia"}; ${names(rainOff)} ${if (offWet) "sí" else "no"}$mm"
+            "${n - rainOff.size} de $n ${if (offWet) (if (some) "apenas ven lluvia" else "no ven lluvia") else "ven lluvia"}; ${names(rainOff)} ${if (offWet) "sí" else if (rainOff.any { it.day.almostDry }) "apenas" else "no"}$mm"
         }
         maxOff.size == 1 -> {
             val off = maxOff[0].day

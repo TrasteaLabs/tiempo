@@ -213,6 +213,11 @@ class SummaryTest {
         assertEquals("Casi sin lluvia hasta mañana a las 08:00", texts(s { it.copy(precipMm = 0.1) }).first())
         assertEquals("Casi sin lluvia hasta mañana a las 08:00", texts(s { it.copy(precipProbability = 60) }).first())
         assertEquals("Sin lluvia hasta mañana a las 08:00", texts(s { it.copy(precipProbability = 20) }).first())
+        // También con las dos pasadas las 24 h.
+        val far = snap(day = { i, d -> if (i == 1) d.copy(precipSumMm = 4.0) else d }) { t, h ->
+            if (t.isAt(tomorrow, 20..21)) h.copy(precipMm = 2.0, weatherCode = 61) else if (t.isAt(tomorrow, 14..19)) h.copy(precipProbability = 60) else h
+        }
+        assertEquals("Casi sin lluvia hasta mañana a las 20:00", texts(far).first())
     }
 
     @Test fun `030 con la maxima ya pasada no se promete, y la minima de la noche es la de la noche`() {
@@ -432,6 +437,10 @@ class SummaryTest {
         assertEquals(DayPhrase("Sin lluvia el resto del día", null), of(s { _, h -> h.copy(precipProbability = 0) }))
         val late = s { t, h -> if (t.isAt(today, 22..22)) h.copy(precipMm = 0.6, precipProbability = 40, weatherCode = 61) else h.copy(precipProbability = 0) }
         assertEquals(DayPhrase("Lluvia de 22:00 a 23:00 · 40 %, 0,6 mm", null), of(late))
+        // Una tormenta que ya ha pasado no se anuncia; la que queda, sí.
+        assertEquals("Lluvia de 22:00 a 23:00 · 40 %, 0,6 mm", phrase(late, today, Sky.STORM, "Tormenta", at = evening).text)
+        val storm = late.copy(hourly = late.hourly.map { if (it.weatherCode == 61 && it.time > evening) it.copy(weatherCode = 95) else it })
+        assertEquals("Tormenta. Lluvia de 22:00 a 23:00 · 40 %, 0,6 mm", phrase(storm, today, Sky.STORM, "Tormenta", at = evening).text)
         val maybe = s { t, h -> h.copy(precipProbability = if (t.isAt(today, 22..22)) 30 else 0) }
         assertEquals(DayPhrase("Poca lluvia o ninguna (30 %) el resto del día", null), of(maybe))
         // La de la IA habla del día: su línea, también.
