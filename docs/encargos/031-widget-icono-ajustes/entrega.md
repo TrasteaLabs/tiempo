@@ -1,6 +1,6 @@
 # 031 · Entrega
 
-2026-12-24 · en `main` (`HASH`) · vuelta atrás: etiqueta `antes-031`
+2026-12-24 · en `main` (`17a7ea2`) · vuelta atrás: etiqueta `antes-031`
 
 ## Qué hace ahora
 - **Widget.** La cifra, el cielo de ahora y la frase van juntos a la izquierda. La fila tiene seis horas, así que «Lluvia a las 16:00» casi siempre se ve también abajo. De noche el fondo es siempre oscuro, con la luna de verdad. Los avisos salen con nombre corto y nunca partidos.
