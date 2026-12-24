@@ -17,7 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trastealabs.tiempo.R
-import com.trastealabs.tiempo.ui.glass.GlassButton
+import com.trastealabs.tiempo.ui.glass.QuietButton
 import com.trastealabs.tiempo.ui.theme.CristalColors
 import androidx.compose.ui.Modifier
 import com.trastealabs.tiempo.ui.glass.WhiteButton
@@ -43,8 +43,8 @@ fun BatteryDialog(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
                 Step(2, stringResource(R.string.battery_step2_title), stringResource(R.string.battery_step2_body))
             }
         },
-        confirmButton = { WhiteButton(stringResource(R.string.battery_open_settings), onOpenSettings) },
-        dismissButton = { GlassButton(stringResource(R.string.battery_not_now), onDismiss) },
+        confirmButton = { WhiteButton(stringResource(R.string.battery_open_settings), onOpenSettings, wide = false) },
+        dismissButton = { QuietButton(stringResource(R.string.battery_not_now), onDismiss) },
     )
 }
 

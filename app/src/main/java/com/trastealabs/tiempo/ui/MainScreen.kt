@@ -410,6 +410,7 @@ fun MainScreen(
                                                 },
                                                 onDelete = onDeletePlace,
                                                 bands = bands,
+                                                onGrant = onRequestPermission,
                                                 initialQuery = initialQuery,
                                                 bare = bare,
                                             )

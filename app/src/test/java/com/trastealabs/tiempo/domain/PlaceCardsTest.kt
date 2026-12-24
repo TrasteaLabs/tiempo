@@ -25,7 +25,7 @@ class PlaceCardsTest {
         assertEquals(skyPhotoNow(st.snapshot!!, now), card.photo)
         assertEquals(skyOf(st.snapshot!!.current.weatherCode), card.sky)
         assertEquals(22, card.temp)
-        assertEquals(18, card.max)   // daily[0] de TestData: 18 / 9
+        assertEquals(22, card.max)   // daily[0] de TestData: 18 / 9; ahora hace 22 (031, SIT-03)
         assertEquals(9, card.min)
         assertNull(card.ageLabel)
         assertNull(card.localTime)
@@ -91,5 +91,25 @@ class PlaceCardsTest {
     @Test fun `la hora de alli solo con otro desfase`() {
         assertEquals("16:20", placeCard(ref, "X", stored(zoneId = "Atlantic/Canary"), now, madrid, false, false).localTime)
         assertNull(placeCard(ref, "X", stored(zoneId = "Europe/Paris"), now, madrid, false, false).localTime)
+    }
+
+    /** 031 (SIT-03): Open-Meteo da la mínima de otro cálculo; la postal no dice «−5°» con «Mín −3°». */
+    @Test fun `la minima nunca queda por encima de la temperatura de ahora, ni la maxima por debajo`() {
+        val noon = at(2026, 11, 4, 12, 0)
+        val cold = placeCard(ref, "X", StoredState(TestData.snapshot(noon, currentC = -5.0), false), noon, madrid, false, false)
+        assertEquals(-5 to -5, cold.temp to cold.min)
+        val hot = placeCard(ref, "X", StoredState(TestData.snapshot(noon, currentC = 30.0), false), noon, madrid, false, false)
+        assertEquals(30 to 30, hot.temp to hot.max)
+    }
+
+    @Test fun `de dia lleva el color de su tiempo, y de noche y al atardecer la foto (031, SIT-02)`() {
+        fun day(t: Long): PlaceCardModel {
+            val s = TestData.snapshot(t).let { s -> s.copy(daily = s.daily.map { it.copy(sunrise = at(2026, 11, 4, 7, 50), sunset = at(2026, 11, 4, 18, 5)) }) }
+            return placeCard(ref, "X", StoredState(s, false), t, madrid, false, false)
+        }
+        assertTrue(day(at(2026, 11, 4, 12, 0)).daylight)
+        assertFalse(day(at(2026, 11, 4, 17, 20)).daylight)
+        assertFalse(day(at(2026, 11, 4, 23, 30)).daylight)
+        assertTrue(day(at(2026, 11, 4, 23, 30)).night)
     }
 }

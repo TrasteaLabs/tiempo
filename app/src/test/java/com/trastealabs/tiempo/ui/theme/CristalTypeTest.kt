@@ -276,7 +276,7 @@ class CristalTypeTest {
 
     @Test fun `la hoja de borrar usa solo la escala`() {
         rule.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialPlaces = true, placeCards = cards) }
-        rule.onNodeWithText("Borrar sitios").performClick()
+        rule.onNodeWithTag("places_edit").performScrollTo().performClick()
         rule.onNode(hasContentDescription("Borrar Sevilla")).performClick()
         rule.waitForIdle()
         assertTrue(texts().any { it.first == "Borrar Sevilla" })

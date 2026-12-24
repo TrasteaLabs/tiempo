@@ -382,7 +382,8 @@
     <string name="place_button_plain">%1$s. Cambiar de sitio</string>
     <string name="local_time_suffix">%1$s, hora de allí</string>
     <string name="places">Sitios</string>
-    <string name="places_edit">Borrar sitios</string>
+    <string name="places_edit">Borrar</string>
+    <string name="places_edit_said">Borrar sitios</string>
     <string name="places_done">Terminar</string>
     <string name="places_edit_hint">Toca un sitio guardado para borrarlo.</string>
     <string name="search_place">Buscar un sitio</string>

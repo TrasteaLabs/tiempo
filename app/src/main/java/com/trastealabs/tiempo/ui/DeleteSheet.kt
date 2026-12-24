@@ -1,6 +1,7 @@
 package com.trastealabs.tiempo.ui
 
 import com.trastealabs.tiempo.domain.degreesText
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -111,7 +112,7 @@ fun DeleteSheet(card: PlaceCardModel, bands: PhotoBands, onDismiss: () -> Unit, 
                     GlassButton(
                         stringResource(R.string.keep_as_is),
                         { scope.launch { sheetState.hide() }.invokeOnCompletion { latestDismiss() } },
-                        Modifier.padding(top = 10.dp).testTag("delete_keep"),
+                        Modifier.padding(top = 12.dp).testTag("delete_keep"),
                     )
                 }
             }
@@ -160,7 +161,7 @@ fun ConfirmSheet(title: String, body: String, confirmText: String, onDismiss: ()
                 GlassButton(
                     stringResource(R.string.keep_as_is),
                     { scope.launch { sheetState.hide() }.invokeOnCompletion { latestDismiss() } },
-                    Modifier.padding(top = 10.dp).testTag("${tag}_keep"),
+                    Modifier.padding(top = 12.dp).testTag("${tag}_keep"),
                 )
             }
         }
@@ -171,13 +172,6 @@ fun ConfirmSheet(title: String, body: String, confirmText: String, onDismiss: ()
 @Composable
 private fun Mini(card: PlaceCardModel, bands: PhotoBands) {
     val photo = card.photo
-    var width by remember { mutableFloatStateOf(0f) }
-    val heightPx = with(LocalDensity.current) { 72.dp.toPx() }
-    val band by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
-        initialValue = null, photo, width,
-    ) {
-        value = if (photo != null && width > 0f) bands.getOrNull(photo, width.toInt(), heightPx.toInt()) else null
-    }
     Row(
         Modifier
             .testTag("delete_mini")
@@ -185,28 +179,7 @@ private fun Mini(card: PlaceCardModel, bands: PhotoBands) {
             .fillMaxWidth()
             .height(72.dp)
             .clip(MiniShape)
-            .onSizeChanged { width = it.width.toFloat() }
-            .drawBehind {
-                val image = band
-                if (image == null) {
-                    drawRect(Color.White.copy(alpha = 0.10f))
-                } else {
-                    drawIntoCanvas {
-                        drawImage(
-                            image,
-                            dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
-                            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                        )
-                    }
-                    // La tira de la maqueta: tinta de 45 % a 15 % de izquierda a derecha.
-                    drawRect(
-                        Brush.horizontalGradient(
-                            listOf(Color(10, 16, 40).copy(alpha = 0.45f), Color(10, 16, 40).copy(alpha = 0.15f)),
-                            startX = 0f, endX = size.width,
-                        ),
-                    )
-                }
-            }
+            .then(if (photo == null) Modifier.background(Color.White.copy(alpha = 0.10f)) else Modifier.postalFill(card, photo, here = false, bands))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

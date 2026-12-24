@@ -50,6 +50,15 @@ object OnCard {
 }
 
 /**
+ * Texto de las postales de Sitios (031), sobre el color de su tiempo o la foto con su velo. El peor punto (la nieve y el
+ * calor de 30 a 37°) pide 0,92 para llegar a 4,5: lo fija `PostalToneTest`.
+ */
+object OnPostal {
+    val Text = Color.White
+    val Secondary = Color.White.copy(alpha = 0.92f)
+}
+
+/**
  * Texto de Ajustes y Sitios (019): sobre la foto desenfocada con su velo (`ScreenLook.sceneVeil`), sobre las tarjetas y
  * campos de encima y sobre las postales. Medido: el peor punto pide 0,81 (postal), así que el secundario va al 85 %.
  */

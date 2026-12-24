@@ -81,8 +81,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
  * `Scaffold` con `nestedScroll(scrollBehavior.nestedScrollConnection)`.
  *
  * El cristal nace en el canto de arriba de la pantalla (030): la barra lleva dentro el hueco de la barra de estado y el
- * contenido pasa por detrás; las pantallas secundarias solo ponen los lados y el teclado. [actions] va a la derecha
- * («Editar» en Sitios). Con [opaque] (el ahorro de batería, Cristal 1.4 §5; 019) la franja es la superficie opaca de las
+ * contenido pasa por detrás; las pantallas secundarias solo ponen los lados y el teclado. [actions] va a la derecha. Con [opaque] (el ahorro de batería, Cristal 1.4 §5; 019) la franja es la superficie opaca de las
  * hojas, sin desenfoque en vivo.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -253,7 +252,7 @@ fun navigationBar(): Dp = WindowInsets.navigationBars.asPaddingValues().calculat
 private fun BackButton(onBack: () -> Unit) {
     Box(
         Modifier
-            .padding(start = 4.dp)
+            .padding(start = 9.dp) // con los 4 dp de la barra y los 3 de la zona táctil, el círculo cae a 16 (031)
             .minimumInteractiveComponentSize()
             .size(42.dp)
             .translucent(CircleShape)

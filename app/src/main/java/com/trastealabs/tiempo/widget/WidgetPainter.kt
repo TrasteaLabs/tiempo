@@ -750,7 +750,7 @@ private const val GLOW_STOPS = 16
  * 026: el fondo de [backdrop] en [w] × [h] px, lo mismo que [WidgetBackdrop.colorAt]: el degradado en diagonal (la recta
  * de `GRADIENT_X·x/w + GRADIENT_Y·y/h`) y encima el brillo, un degradado radial con la curva de [glowFade].
  */
-internal fun drawBackdrop(canvas: Canvas, backdrop: WidgetBackdrop, w: Float, h: Float) {
+internal fun drawBackdrop(canvas: Canvas, backdrop: SkyPaint, w: Float, h: Float) {
     val a = GRADIENT_X / w
     val b = GRADIENT_Y / h
     val n = a * a + b * b

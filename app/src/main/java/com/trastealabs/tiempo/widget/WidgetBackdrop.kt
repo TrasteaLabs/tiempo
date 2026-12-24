@@ -33,9 +33,9 @@ enum class WidgetInk(val color: Int, val primary: Float, val secondary: Float, v
  * en el peor punto lo fija `WidgetBackdropTest`; [colorAt] es lo que pinta el pintor.
  */
 enum class WidgetBackdrop(
-    val top: Int, val bottom: Int, val glow: Int, val glowAlpha: Float,
-    val glowX: Float, val glowY: Float, val glowRadius: Float, val ink: WidgetInk,
-) {
+    override val top: Int, override val bottom: Int, override val glow: Int, override val glowAlpha: Float,
+    override val glowX: Float, override val glowY: Float, override val glowRadius: Float, val ink: WidgetInk,
+) : SkyPaint {
     /** Despejado por debajo de 20°: azul frío, hacia el turquesa. */
     CLEAR_COOL(0xFF13709A.toInt(), 0xFF0B4A6E.toInt(), 0xFFA6E0F5.toInt(), 0.12f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
 
@@ -77,7 +77,17 @@ enum class WidgetBackdrop(
 
     /** 031: nieve de noche, azul frío. */
     NIGHT_SNOW(0xFF3B4F70.toInt(), 0xFF1A2740.toInt(), 0xFFB9CBE6.toInt(), 0.2f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
-    ;
+}
+
+/** 031: un fondo de color del tiempo, el mismo en el widget ([WidgetBackdrop]) y en las postales de Sitios (`PostalTone`). */
+interface SkyPaint {
+    val top: Int
+    val bottom: Int
+    val glow: Int
+    val glowAlpha: Float
+    val glowX: Float
+    val glowY: Float
+    val glowRadius: Float
 
     /** El color (opaco, ARGB) en (x, y) de un widget de [w] × [h], en las unidades que sean. */
     fun colorAt(x: Float, y: Float, w: Float, h: Float): Int {
