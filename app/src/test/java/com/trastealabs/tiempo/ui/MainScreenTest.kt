@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -150,7 +151,7 @@ class MainScreenTest {
     // ---------- 012 P9 · H12: la cifra que viaja ----------
 
     private val tempNode = SemanticsMatcher("la temperatura de la cabecera") { node ->
-        node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.firstOrNull()?.text?.matches(Regex("-?[0-9]+°")) == true
+        node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.firstOrNull()?.text?.matches(Regex("−?[0-9]+°")) == true
     } and hasAnyAncestor(hasTestTag("main_panel"))
 
     private fun headerTemp(): String = texts(rule.onNode(tempNode, useUnmergedTree = true).fetchSemanticsNode())
@@ -200,12 +201,40 @@ class MainScreenTest {
         assertEquals("12°", headerTemp())
     }
 
-    @Test fun `la cifra de la cabecera usa cifras tabulares (tnum)`() {
-        showTraveling(content(), last = null, intro = null)
+    private fun tempLayout(): androidx.compose.ui.text.TextLayoutResult {
         val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         rule.onNode(tempNode, useUnmergedTree = true).fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        assertEquals("tnum", layouts.single().layoutInput.style.fontFeatureSettings)
+        return layouts.single()
+    }
+
+    @Test fun `la cifra va en proporcional en reposo y en ancho fijo mientras viaja (030)`() {
+        val intro = IntroState()
+        showTraveling(content(), last = 5, intro = intro)
+        rule.runOnIdle { intro.advance(300) }
+        rule.waitForIdle()
+        assertEquals("tnum", tempLayout().layoutInput.style.fontFeatureSettings)
+        // El último paso entra ya como se queda.
+        rule.runOnIdle { intro.advance(TRAVEL_MS) }
+        rule.waitForIdle()
+        assertEquals("12°", headerTemp())
+        assertEquals(null, tempLayout().layoutInput.style.fontFeatureSettings)
+    }
+
+    @Test fun `las cifras quedan en el eje de la pantalla y el grado cuelga fuera (030)`() {
+        val state = mutableStateOf(content())
+        rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
+        for (temp in listOf(8.0, 24.0, 41.0, -12.0)) {
+            rule.runOnIdle { state.value = content().let { it.copy(snapshot = it.snapshot.copy(current = it.snapshot.current.copy(temperatureC = temp))) } }
+            rule.waitForIdle()
+            val node = rule.onNode(tempNode, useUnmergedTree = true).fetchSemanticsNode()
+            val layout = tempLayout()
+            val digits = layout.getHorizontalPosition(layout.layoutInput.text.length - 1, true)
+            val axis = rule.onNodeWithTag("main_scroll").fetchSemanticsNode().size.width / 2f
+            assertEquals("$temp", axis, node.positionInRoot.x + digits / 2, 2f)
+        }
+        // Bajo cero, con el signo menos de verdad.
+        assertEquals("−12°", headerTemp())
     }
 
     // ---------- 019 bloque 4: lector y zona táctil ----------
@@ -233,13 +262,18 @@ class MainScreenTest {
         assertSpokenOnce("12 grados", listOf("12°", "5°", headerTemp()))
     }
 
-    @Test fun `la pildora Ajustes es un boton que dice Ajustes y tiene 48 dp (019)`() {
+    @Test fun `el engranaje es un boton que dice Ajustes, tiene 48 dp y va arriba (019, 030)`() {
         show(content())
-        val pill = rule.onNodeWithText("Ajustes").performScrollTo()
-        val node = pill.fetchSemanticsNode()
+        val gear = rule.onNodeWithTag("settings_gear").assertIsDisplayed()
+        val node = gear.fetchSemanticsNode()
         assertEquals(androidx.compose.ui.semantics.Role.Button, node.config[SemanticsProperties.Role])
-        assertEquals(listOf("Ajustes"), node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text })
-        pill.assertTouchAtLeast48("pastilla Ajustes")
+        assertEquals(listOf("Ajustes"), node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() })
+        gear.assertTouchAtLeast48("engranaje")
+        // El dibujo, a 16 dp del canto: 24 dp dentro de una zona de 48.
+        val screen = rule.onNodeWithTag("main_scroll").fetchSemanticsNode().size.width
+        val end = (screen - node.positionInRoot.x - node.size.width) / rule.density.density
+        assertEquals(4f, end, 0.6f)
+        rule.onNodeWithTag("settings_dot", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun `las filas de dia tienen 48 dp de zona (019)`() {
@@ -316,31 +350,35 @@ class MainScreenTest {
         assertEquals(shown, hours.count { "% de lluvia" in texts(it) })
         assertTrue(shown < 24)
         rule.onAllNodesWithText("0 %", useUnmergedTree = true).assertCountEquals(0)
-        rule.onNodeWithTag("hours_dry").assertDoesNotExist()
+        // 030: la unidad, una vez y en el título; en cada hora, solo la cifra.
+        rule.onNodeWithTag("rain_note", useUnmergedTree = true).assertExists()
     }
 
-    @Test fun `sin ninguna hora al 20 por ciento las horas dicen Sin lluvia una vez y ningun 0 (019)`() {
+    @Test fun `sin ninguna hora al 20 por ciento el titulo dice sin lluvia una vez y ningun 0 (019, 030)`() {
         val base = content()
         val hourly = base.snapshot.hourly.map { it.copy(precipProbability = if (it.precipProbability == null) null else 10, precipMm = 0.0) }
         show(base.copy(snapshot = base.snapshot.copy(hourly = hourly)))
-        // 024: la tarjeta se toca entera y junta lo que no es una hora; la frase sigue en el árbol sin juntar.
-        rule.onNodeWithTag("hours_dry", useUnmergedTree = true).assertTextEquals("Sin lluvia en las próximas 24 h")
-        rule.onAllNodesWithText("Sin lluvia en las próximas 24 h").assertCountEquals(1)
+        // TalkBack lee la frase entera.
+        val note = rule.onNodeWithTag("rain_note", useUnmergedTree = true).assertTextEquals("sin lluvia").fetchSemanticsNode()
+        assertEquals(listOf("Sin lluvia en las próximas 24 h"), note.config[SemanticsProperties.ContentDescription])
         rule.onAllNodesWithText("10 %", useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag("hour").fetchSemanticsNodes().forEach { assertTrue(texts(it), "lluvia" !in texts(it)) }
     }
 
-    // 024: sin lluvia, la tarjeta de 24 h no guarda el sitio de las barras (antes, media tarjeta vacía bajo la línea).
-    @Test fun `sin lluvia en 24 h las horas son mas bajas`() {
+    // 024 y 030: la gráfica mide lo que enseña, sin guardar el sitio de barras que no hay.
+    @Test fun `las horas tienen tres alturas segun la lluvia que ensenan`() {
         val base = content()
         val state = androidx.compose.runtime.mutableStateOf<UiState>(base)
         rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
-        val wet = rule.onAllNodesWithTag("hour").fetchSemanticsNodes().first().size.height
-        val dryHours = base.snapshot.hourly.map { it.copy(precipProbability = 0, precipMm = 0.0) }
-        rule.runOnIdle { state.value = base.copy(snapshot = base.snapshot.copy(hourly = dryHours)) }
-        rule.onNodeWithTag("hours_dry", useUnmergedTree = true).assertExists()
-        val low = rule.onAllNodesWithTag("hour").fetchSemanticsNodes().first().size.height
-        assertTrue("$low < $wet", low < wet - 20)
+        fun height(probability: Int, mm: Double): Float {
+            val hours = base.snapshot.hourly.map { it.copy(precipProbability = probability, precipMm = mm) }
+            rule.runOnIdle { state.value = base.copy(snapshot = base.snapshot.copy(hourly = hours)) }
+            return rule.onAllNodesWithTag("hour").fetchSemanticsNodes().first().size.height / rule.density.density
+        }
+        assertEquals(194f, height(60, 1.2), 1f)
+        assertEquals(152f, height(30, 0.0), 1f)
+        rule.onNodeWithTag("rain_note", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(136f, height(0, 0.0), 1f)
     }
 
     // 024: «Ahora» dice siempre la cifra grande, también con datos de otra hora (antes, la previsión de esa hora).
@@ -418,7 +456,7 @@ class MainScreenTest {
         tester.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, goHere = flow) }
         rule.runOnIdle { taps.trySend(Unit) }
         rule.waitForIdle()
-        rule.onNodeWithText("Ajustes").performScrollTo().performClick()
+        rule.onNodeWithTag("settings_gear").performClick()
         rule.waitForIdle()
         tester.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
@@ -460,9 +498,9 @@ class MainScreenTest {
         assertTrue(texts(days.first()).startsWith("Hoy"))
         days.forEachIndexed { i, node ->
             val t = texts(node)
-            assertTrue(t, t.contains("${18 + i}°") && t.contains("${9 + i}°"))
-            assertTrue(t, t.contains("30 %") && t.contains("1,5 mm"))
-            assertTrue(t, t.contains("Nublado"))   // icono con su descripción (código 3)
+            assertTrue(t, t.contains("máxima de ${18 + i} grados y mínima de ${9 + i}"))
+            assertTrue(t, t.contains("30 % de lluvia, 1,5 mm"))
+            assertTrue(t, t.contains(": nublado"))   // el icono, dicho (código 3)
         }
     }
 
@@ -622,13 +660,11 @@ class MainScreenTest {
             sky,
             top("Máx 18° · Mín 9° · Sensación 10°"),
             top("3° menos que ayer"),
-            top("Resumen"),
             top("Aviso naranja · tormentas"),
             top("Lluvia mañana"),
             top("Próximas 24 horas"),
             top("Próximos 10 días"),
             top("Datos del tiempo de Open-Meteo.com", substring = true),
-            top("Ajustes"),
         )
         assertEquals(order.sorted(), order)
         rule.onNodeWithText("PRÓXIMAS 24 HORAS").assertDoesNotExist()
@@ -645,14 +681,15 @@ class MainScreenTest {
     private fun storm(id: String, level: WarningLevel, phenomenon: String, onsetH: Int) =
         storm.copy(id = id, level = level, phenomenon = phenomenon, onset = TestData.at(2025, 6, 10, onsetH), expires = TestData.at(2025, 6, 10, 23))
 
-    @Test fun `con tres avisos salen tres franjas, el mas grave arriba, y cada una abre la suya`() {
+    @Test fun `con tres avisos el mas grave va en franja y los demas en filas, y cada uno abre el suyo (030)`() {
         show(content(warnings = listOf(storm("y", WarningLevel.YELLOW, "viento", 9), storm("r", WarningLevel.RED, "lluvias", 18), storm("o", WarningLevel.ORANGE, "tormentas", 12))))
-        val banners = rule.onAllNodesWithTag("warning_banner").fetchSemanticsNodes()
-        assertEquals(3, banners.size)
-        assertEquals(listOf(WarningLevel.RED, WarningLevel.ORANGE, WarningLevel.YELLOW), banners.sortedBy { it.positionInRoot.y }.map { it.config[WarningLevelKey] })
-        // La segunda (naranja) abre la hoja de la naranja.
-        val second = banners.indexOf(banners.sortedBy { it.positionInRoot.y }[1])
-        rule.onAllNodesWithTag("warning_banner")[second].performScrollTo().performClick()
+        assertEquals(WarningLevel.RED, rule.onNodeWithTag("warning_banner").fetchSemanticsNode().config[WarningLevelKey])
+        val rows = rule.onAllNodesWithTag("warning_row").fetchSemanticsNodes().sortedBy { it.positionInRoot.y }
+        assertEquals(listOf(WarningLevel.ORANGE, WarningLevel.YELLOW), rows.map { it.config[WarningLevelKey] })
+        rule.onAllNodesWithTag("warning_row")[0].assertTouchAtLeast48("fila de aviso")
+        // La zona, la misma en los tres, se dice una vez.
+        rule.onAllNodesWithText("Llanura de Ejemplo", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        rule.onNodeWithText("Naranja, tormentas").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("warning_sheet").assertIsDisplayed()
         rule.onNodeWithText("Aviso naranja").assertIsDisplayed()
@@ -660,14 +697,39 @@ class MainScreenTest {
         rule.onNodeWithText("Aviso rojo").assertDoesNotExist()
     }
 
+    @Test fun `con zonas distintas cada aviso dice la suya (030)`() {
+        show(content(warnings = listOf(storm, storm("y", WarningLevel.YELLOW, "viento", 9).copy(areaName = "Sierra de Ejemplo"))))
+        rule.onNodeWithText("hoy 09:00–23:00 · Sierra de Ejemplo").performScrollTo().assertIsDisplayed()
+    }
+
+    private fun styleOf(text: String): Float {
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        return layouts.single().layoutInput.style.fontSize.value
+    }
+
+    @Test fun `la primera frase hace de titulo, y con aviso el titular es la franja (030)`() {
+        val state = mutableStateOf(content())
+        rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
+        assertEquals(16f, styleOf("Puede caer algo de lluvia hoy"), 0f)
+        rule.runOnIdle { state.value = content(warnings = listOf(storm)) }
+        assertEquals(14f, styleOf("Puede caer algo de lluvia hoy"), 0f)
+        assertEquals(16f, styleOf("Aviso naranja · tormentas"), 0f)
+        rule.runOnIdle { state.value = content().copy(report = reportOf()) }
+        assertEquals(16f, styleOf("Hoy entre 9° a las 7:00 y 21° hacia las 16:00. Sin lluvia."), 0f)
+    }
+
     @Test fun `sin avisos el Resumen solo lleva frases`() {
         show(content())
         rule.onNodeWithTag("summary_card").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Resumen").assertIsDisplayed()
+        // 030: el rótulo, solo para el lector de pantalla.
+        rule.onNodeWithText("Resumen").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Resumen").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         rule.onNodeWithTag("warning_banner").assertDoesNotExist()
-        // TestData: sin lluvia por horas y 1,5 mm cada día: la regla de «más adelante».
+        // TestData: un 20 % por horas y 1,5 mm cada día, con la máxima por delante.
+        rule.onNodeWithText("Puede caer algo de lluvia hoy").assertIsDisplayed()
         rule.onNodeWithText("Lluvia mañana").assertIsDisplayed()
-        assertEquals(1, rule.onAllNodesWithTag("summary_line").fetchSemanticsNodes().size)
+        assertEquals(3, rule.onAllNodesWithTag("summary_line").fetchSemanticsNodes().size)
     }
 
     // ---------- 016 P4 · el parte de la IA ----------
@@ -789,56 +851,67 @@ class MainScreenTest {
 
     private fun withReliability(base: UiState.Content = content()) = base.copy(reliability = reliability)
 
-    /** El anillo de la píldora del panel: el panel entero es el botón y la píldora ya no une su semántica. */
-    private fun pill(label: String) =
-        rule.onNode(hasContentDescription(label) and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
-
     private val anyReliability = hasContentDescription("fiabilidad", substring = true, ignoreCase = true) or
         hasText("fiabilidad", substring = true, ignoreCase = true)
 
     @Test fun `sin fiabilidad valida no hay anillos ni texto (H6)`() {
         show(content(warnings = listOf(storm)))
         assertEquals(0, rule.onAllNodes(anyReliability).fetchSemanticsNodes().size)
-        rule.onNodeWithTag("reliability_pill").assertDoesNotExist()
+        rule.onNodeWithTag("header_doubt", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithText("modelos", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
-    // 024: el anillo solo parecía cargar; la píldora lleva su nivel escrito (más ancha que el anillo de 32 dp) y TalkBack
-    // lo dice una vez.
-    @Test fun `la pildora de fiabilidad lleva su nivel escrito y se lee una vez`() {
-        show(withReliability())
-        val width = rule.onNodeWithTag("reliability_pill", useUnmergedTree = true).fetchSemanticsNode().size.width
-        val density = rule.density.density
-        assertTrue("$width px", width / density > 40f)  // el anillo solo medía 32
-        assertEquals(1, rule.onAllNodes(hasContentDescription("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
-            .fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodes(hasText("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("reliability_pill")), useUnmergedTree = true)
-            .fetchSemanticsNodes().size)
+    // 030: la cabecera solo habla de la fiabilidad si es media o baja, en el renglón de ayer.
+    @Test fun `la cabecera calla la fiabilidad alta y dice la media y la baja (030)`() {
+        fun today(wet: Int) = withReliability().let { c ->
+            c.copy(reliability = reliability.copy(days = listOf(relDay("2025-06-10", wet = wet)) + reliability.days.drop(1)))
+        }
+        val state = mutableStateOf(today(0))
+        rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
+        rule.onNodeWithTag("header_doubt", useUnmergedTree = true).assertDoesNotExist()
+        rule.runOnIdle { state.value = today(20) }  // alta
+        rule.onNodeWithTag("header_doubt", useUnmergedTree = true).assertDoesNotExist()
+        rule.runOnIdle { state.value = today(34) }  // media
+        headerNode("Previsión menos segura").assertIsDisplayed()
+        rule.runOnIdle { state.value = today(58) }  // baja
+        headerNode("Previsión poco segura").assertIsDisplayed()
     }
 
-    @Test fun `con fiabilidad sale el anillo en el panel y en cada dia con su texto de TalkBack (H3)`() {
+    @Test fun `con fiabilidad cada dia la dice a TalkBack, en la misma frase (H3, 030)`() {
         show(withReliability())
-        pill("Fiabilidad muy alta").assertIsDisplayed()
-        val days = rule.onAllNodesWithTag("day").fetchSemanticsNodes()
-        assertTrue(texts(days[0]), texts(days[0]).contains("Martes, 10 de junio: fiabilidad muy alta"))
-        assertTrue(texts(days[1]), texts(days[1]).contains("Miércoles, 11 de junio: fiabilidad media"))
-        assertTrue(texts(days[3]), texts(days[3]).contains("Viernes, 13 de junio: fiabilidad alta"))
-        // Lo de siempre sigue en la fila.
-        assertTrue(texts(days[0]), texts(days[0]).startsWith("Hoy") && texts(days[0]).contains("18°"))
+        val days = rule.onAllNodesWithTag("day").fetchSemanticsNodes().map(::texts)
+        assertEquals("Hoy: nublado, máxima de 18 grados y mínima de 9, 30 % de lluvia, 1,5 mm, fiabilidad muy alta", days[0])
+        assertTrue(days[1], days[1].startsWith("Miércoles, 11 de junio: ") && days[1].endsWith("fiabilidad media"))
+        assertTrue(days[3], days[3].startsWith("Viernes, 13 de junio: ") && days[3].endsWith("fiabilidad alta"))
+        val node = rule.onAllNodesWithTag("day")[1].fetchSemanticsNode()
+        assertEquals("Ver el día", node.config[SemanticsActions.OnClick].label)
     }
 
-    @Test fun `un dia con menos de 20 escenarios va sin anillo (H6)`() {
+    @Test fun `un dia con menos de 20 escenarios no dice fiabilidad (H6)`() {
         show(withReliability())
         val last = rule.onAllNodesWithTag("day").fetchSemanticsNodes()[9]
         assertTrue(texts(last), !texts(last).contains("fiabilidad", ignoreCase = true))
+    }
+
+    @Test fun `una sola marca donde la prevision deja de ser segura (030)`() {
+        val state = mutableStateOf(withReliability())
+        rule.setContent { MainScreen(state.value, {}, {}, {}, phoneZone = TestData.zone) }
+        // Miércoles y jueves, media; el viernes vuelve a ser alta: no hay marca.
+        rule.onNodeWithTag("less_sure", useUnmergedTree = true).assertDoesNotExist()
+        val worse = reliability.copy(days = reliability.days.mapIndexed { i, d -> if (i in 5..8) d.copy(wetScenarios = 34) else d })
+        rule.runOnIdle { state.value = withReliability().copy(reliability = worse) }
+        rule.onNodeWithText("Desde el domingo, menos seguro").assertExists()
+        val mark = rule.onNodeWithTag("less_sure", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        val rows = rule.onAllNodesWithTag("day").fetchSemanticsNodes().map { it.positionInRoot.y }
+        assertTrue(rows[4] < mark && mark < rows[5])
     }
 
     @Test fun `pasada la medianoche Hoy toma la fiabilidad de la fecha nueva (caso limite)`() {
         val later = TestData.at(2025, 6, 11, 0, 30)
         show(withReliability().copy(now = later))
         val first = rule.onAllNodesWithTag("day").fetchSemanticsNodes().first()
-        assertTrue(texts(first), texts(first).startsWith("Hoy") && texts(first).contains("Miércoles, 11 de junio: fiabilidad media"))
-        pill("Fiabilidad media").assertIsDisplayed()
+        assertTrue(texts(first), texts(first).startsWith("Hoy") && texts(first).endsWith("fiabilidad media"))
+        headerNode("Previsión menos segura").assertIsDisplayed()
     }
 
     // ---------- 002 · P4: fichas y hojas ----------
@@ -939,7 +1012,7 @@ class MainScreenTest {
     @Test fun `024 los titulos de las fichas y tarjetas de la principal son encabezados`() {
         show(withCards())
         val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-        for (title in listOf("Resumen", "Viento", "Humedad", "Sol", "Próximos 10 días")) {
+        for (title in listOf("Viento", "Humedad", "Sol", "Próximos 10 días")) {
             rule.onNode(hasText(title) and heading, useUnmergedTree = true).assertExists()
         }
     }
@@ -987,13 +1060,11 @@ class MainScreenTest {
         val rows = sheetRows().map(::texts)
         assertEquals(8, rows.size)
         // Son las 10:20: el tramo de ahora es el de 09 a 12; luego, en punto.
-        assertTrue(rows[0], rows[0].startsWith("Ahora") && rows[0].contains("12 · 20"))
-        assertTrue(rows[1], rows[1].startsWith("12–15"))
-        assertTrue(rows[5], rows[5].startsWith("00–03") && rows[5].contains("2 · 7"))
-        assertTrue(rows[7], rows[7].startsWith("06–09"))
+        assertTrue(rows[0], rows[0] == "Ahora, viento del suroeste de 12 km/h, rachas de 20")
+        assertTrue(rows[1], rows[1].startsWith("De 12 a 15, viento"))
+        assertTrue(rows[5], rows[5] == "De 0 a 3, viento del suroeste de 2 km/h, rachas de 7")
+        assertTrue(rows[7], rows[7].startsWith("De 6 a 9, viento"))
         rule.onNodeWithText("Calma", substring = true).assertDoesNotExist()
-        assertEquals(8, rule.onAllNodes(hasTestTag("wind_arrow") and hasAnyAncestor(hasTestTag("hourly_sheet")), useUnmergedTree = true)
-            .fetchSemanticsNodes().size)
         rule.onNodeWithText("Miércoles, 11 de junio").assertExists()
     }
 
@@ -1004,10 +1075,10 @@ class MainScreenTest {
         rule.onNodeWithText("Próximas 24 horas por partes del día", substring = true).assertExists()
         val rows = sheetRows().map(::texts)
         assertEquals(4, rows.size)
-        assertTrue(rows[0], rows[0].startsWith("Por la mañana") && rows[0].contains("40–41 %") && rows[0].contains("11°"))
-        assertTrue(rows[1], rows[1].startsWith("Por la tarde") && rows[1].contains("42–47 %"))
-        assertTrue(rows[2], rows[2].startsWith("Por la noche") && rows[2].contains("48–53 %"))
-        assertTrue(rows[3], rows[3].startsWith("De madrugada") && rows[3].contains("30–35 %"))
+        assertTrue(rows[0], rows[0] == "Por la mañana, humedad del 40 al 41 %, rocío de 11 grados")
+        assertTrue(rows[1], rows[1].startsWith("Por la tarde, humedad del 42 al 47 %"))
+        assertTrue(rows[2], rows[2].startsWith("Por la noche, humedad del 48 al 53 %"))
+        assertTrue(rows[3], rows[3].startsWith("De madrugada, humedad del 30 al 35 %"))
         rule.onNodeWithText("Miércoles, 11 de junio").assertExists()
     }
 
@@ -1134,7 +1205,7 @@ class MainScreenTest {
         val rows = sheetRows().map(::texts)
         // El día entero, de 00 a 24, y sin «Ahora» (no es hoy).
         assertEquals(8, rows.size)
-        assertTrue(rows[0], rows[0].startsWith("00–03"))
+        assertTrue(rows[0], rows[0].startsWith("De 0 a 3, viento"))
         assertTrue(rows.none { it.startsWith("Ahora") })
         pressSystemBack(rule)
         rule.waitForIdle()
@@ -1143,7 +1214,7 @@ class MainScreenTest {
         rule.onNode(hasTestTag("day_humidity") and hasAnyAncestor(hasTestTag("day_page_2025-06-11"))).performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Miércoles, 11 de junio, por partes del día", substring = true).assertExists()
-        assertEquals(listOf("De madrugada", "Por la mañana", "Por la tarde", "Por la noche"), sheetRows().map { Regex("""^\D+""").find(texts(it))!!.value.trim() })
+        assertEquals(listOf("De madrugada", "Por la mañana", "Por la tarde", "Por la noche"), sheetRows().map { texts(it).substringBefore(", humedad del") })
     }
 
     @Test fun `la demo abre la hoja de viento`() {
@@ -1186,13 +1257,6 @@ class MainScreenTest {
         rule.onNodeWithTag("white_button").assertIsDisplayed().assert(hasText("Dar permiso"))
     }
 
-    @Test fun `sin ningun dia con nivel la fila va como siempre`() {
-        val none = reliability.copy(days = reliability.days.map { it.copy(scenarios = 15) })
-        assertEquals(null, rowLevels(none))
-        assertEquals(null, rowLevels(null))
-        assertEquals(ReliabilityLevel.VERY_HIGH, rowLevels(reliability)?.get("2025-06-10"))
-    }
-
     // ---------- 003 · P3: Ajustes ----------
 
     /** 214 llamadas hoy y 1.046 este mes (en décimas), con las fechas de `now` en la zona del móvil. */
@@ -1202,7 +1266,7 @@ class MainScreenTest {
     }
 
     private fun openSettings() {
-        rule.onNodeWithText("Ajustes").performScrollTo().performClick()
+        rule.onNodeWithTag("settings_gear").performClick()
         rule.waitForIdle()
     }
 
@@ -1212,7 +1276,7 @@ class MainScreenTest {
         rule.waitForIdle()
     }
 
-    @Test fun `la pildora Ajustes abre Ajustes y Widget y refrescos el consumo de Open-Meteo (H11, 024)`() {
+    @Test fun `el engranaje abre Ajustes y Widget y refrescos el consumo de Open-Meteo (H11, 024)`() {
         show(withUsage())
         openSettings()
         rule.onNodeWithTag("settings_screen").assertIsDisplayed()
@@ -1937,7 +2001,7 @@ class MainScreenTest {
         show(content())
         rule.onNodeWithTag("summary_card").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("ask_pill").assertDoesNotExist()
-        assertEquals(1, rule.onAllNodesWithTag("summary_line").fetchSemanticsNodes().size)
+        assertEquals(3, rule.onAllNodesWithTag("summary_line").fetchSemanticsNodes().size)
     }
 
     @Test fun `con clave la pildora lleva el nombre del sitio (H1)`() {

@@ -46,7 +46,7 @@ fun humidityInfo(c: CurrentConditions): HumidityInfo? {
     val visibility = c.visibilityM?.takeIf { skyOf(c.weatherCode) == Sky.FOG }
     val detail = when {
         visibility != null -> "Visibilidad ${distance(visibility)}"
-        c.dewPointC != null -> "Rocío ${shownDegrees(c.dewPointC)}°"
+        c.dewPointC != null -> "Rocío ${degreesText(shownDegrees(c.dewPointC))}"
         else -> null
     }
     return HumidityInfo("$pct %", detail)

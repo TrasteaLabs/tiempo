@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.domain.keepUnitsTogether
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -178,18 +179,12 @@ class DayWindowTest {
         rule.onNodeWithText("Jueves, 12 de junio").assertIsDisplayed()
     }
 
-    @Test fun `el panel y su pildora abren hoy`() {
+    @Test fun `el panel abre hoy`() {
         show(content(reliability = reliability))
         rule.onNodeWithTag("main_panel").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Martes, 10 de junio").assertIsDisplayed()
         inPage("2025-06-10", hasText("Hoy · Villa Ejemplo")).assertIsDisplayed()
-
-        clickScrim(rule)
-        rule.waitForIdle()
-        rule.onNodeWithTag("reliability_pill", useUnmergedTree = true).performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("Martes, 10 de junio").assertIsDisplayed()
     }
 
     @Test fun `el panel lleva Abre el dia de hoy para TalkBack`() {
@@ -272,21 +267,21 @@ class DayWindowTest {
         show(content(reliability = reliability), initialDayDate = "2025-06-10")
         val d = "2025-06-10"
         val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
-        for (title in listOf("Resumen del día", "Hora a hora", "Viento y humedad", "Sol y luna", "Modelos")) {
+        for (title in listOf("Hora a hora", "Viento y humedad", "Sol y luna", "Modelos")) {
             inPage(d, hasText(title) and heading).assertExists()
         }
         inPage(d, hasText("18°") and hasContentDescription("Máxima 18°")).assertExists()
-        // «Nublado» lo dice el texto; el icono de al lado no lo repite.
-        val inPanel = hasAnyAncestor(hasTestTag("day_panel"))
-        rule.onAllNodes(hasContentDescription("Nublado") and inPanel and page(d), useUnmergedTree = true).assertCountEquals(0)
-        rule.onAllNodes(hasText("Nublado") and inPanel and page(d), useUnmergedTree = true).assertCountEquals(1)
+        // «Nublado» lo dice la frase; el icono de arriba no lo repite.
+        val inBand = hasAnyAncestor(hasTestTag("day_band"))
+        rule.onAllNodes(hasContentDescription("Nublado") and inBand and page(d), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodes(hasText("Nublado", substring = true) and inBand and page(d), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test fun `024 viento y humedad del dia se leen cada uno como una frase y conservan su clic`() {
         show(content(), initialDayDate = "2025-06-10")
         val d = "2025-06-10"
         inPage(d, hasTestTag("day_wind_humidity")).performScrollTo()
-        inPage(d, hasTestTag("day_wind") and hasContentDescription("Viento: 22 km/h. Del suroeste · máximo a las 17:00. Rachas 41 km/h")).assertExists()
+        inPage(d, hasTestTag("day_wind") and hasContentDescription("Viento: 22 km/h. Del suroeste, rachas de 41. Máximo a las 17:00")).assertExists()
         inPage(d, hasTestTag("day_humidity") and hasContentDescription("Humedad: 55–93 %")).assertExists()
     }
 
@@ -304,40 +299,40 @@ class DayWindowTest {
     @Test fun `las secciones van en el orden de H5 con sus cifras`() {
         show(content(reliability = reliability), initialDayDate = "2025-06-10")
         val d = "2025-06-10"
-        val order = listOf("day_band", "day_date", "day_panel", "day_summary", "day_hours", "day_wind_humidity", "day_sun_moon", "day_models")
+        val order = listOf("day_band", "day_date", "day_panel", "day_phrase", "day_hours", "day_wind_humidity", "day_sun_moon", "day_models")
             .map { top(d, it) }
         assertEquals(order.sorted(), order)
 
         inPage(d, hasText("Martes, 10 de junio")).assertIsDisplayed()
         inPage(d, hasText("Hoy · Villa Ejemplo")).assertIsDisplayed()
         inPage(d, hasText("18°") and hasAnyAncestor(hasTestTag("day_panel"))).assertIsDisplayed()
-        inPage(d, hasText("Nublado")).assertExists()
-        inPage(d, hasText("9°") and hasContentDescription("Mín 9°")).assertIsDisplayed()
-        inPage(d, hasText("Lluvia 30 % · 1,5 mm")).assertIsDisplayed()
-        inPage(d, hasText("Resumen del día")).assertExists()
+        inPage(d, hasText("9°") and hasContentDescription("Mínima 9°")).assertIsDisplayed()
+        // 030: la franja lleva la frase, con la lluvia una sola vez, y ya no hay tarjeta de resumen.
+        inPage(d, hasTestTag("day_phrase") and hasText("Nublado. ", substring = true) and hasText(keepUnitsTogether("ninguna (20 %) el resto del día"), substring = true)).assertIsDisplayed()
+        inPage(d, hasText("Resumen del día")).assertDoesNotExist()
         inPage(d, hasText("Hora a hora")).assertExists()
         assertEquals(24, rule.onAllNodes(hasTestTag("hour") and page(d)).fetchSemanticsNodes().size)
 
         inPage(d, hasTestTag("day_wind_humidity")).performScrollTo()
         inPage(d, hasText("Viento y humedad")).assertIsDisplayed()
         // 024: cada columna se lee como una frase y la flecha está en el árbol sin juntar; los textos, también.
-        inPage(d, hasContentDescription("Viento: 22 km/h. Del suroeste · máximo a las 17:00. Rachas 41 km/h")).assertIsDisplayed()
+        inPage(d, hasContentDescription("Viento: 22 km/h. Del suroeste, rachas de 41. Máximo a las 17:00")).assertIsDisplayed()
         rule.onNode(hasText("22 km/h") and page(d), useUnmergedTree = true).assertIsDisplayed()
-        rule.onNode(hasText("Del suroeste · máximo a las 17:00") and page(d), useUnmergedTree = true).assertIsDisplayed()
-        rule.onNode(hasText("Rachas 41 km/h") and page(d), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("Del suroeste, rachas de 41") and page(d), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasText("Máximo a las 17:00") and page(d), useUnmergedTree = true).assertIsDisplayed()
         rule.onNode(hasTestTag("wind_arrow") and page(d), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("55–93 %") and page(d), useUnmergedTree = true).assertIsDisplayed()
 
         inPage(d, hasTestTag("day_models")).performScrollTo()
         inPage(d, hasText("Modelos")).assertIsDisplayed()
         inPage(d, hasText("Fiabilidad muy alta") and hasAnyAncestor(hasTestTag("day_models"))).assertExists()
-        inPage(d, hasTestTag("model_board")).assertExists()
+        inPage(d, hasTestTag("models_chart")).assertExists()
     }
 
     @Test fun `sin fiabilidad no sale Modelos y el resto si`() {
         show(content(), initialDayDate = "2025-06-11")
         val d = "2025-06-11"
-        listOf("day_date", "day_panel", "day_summary", "day_hours", "day_wind_humidity", "day_sun_moon").forEach { inPage(d, hasTestTag(it)).assertExists() }
+        listOf("day_date", "day_panel", "day_phrase", "day_hours", "day_wind_humidity", "day_sun_moon").forEach { inPage(d, hasTestTag(it)).assertExists() }
         inPage(d, hasTestTag("day_models")).assertDoesNotExist()
         rule.onNodeWithText("Fiabilidad", substring = true).assertDoesNotExist()
     }
@@ -450,50 +445,31 @@ class DayWindowTest {
 
     // ---------- «Modelos» (lo que llevaba la hoja del 003) ----------
 
-    @Test fun `Modelos lleva nivel, marcador y solo los modelos que llegan`() {
+    private fun modelRows(d: String) = rule.onAllNodes(hasTestTag("model_row") and page(d)).fetchSemanticsNodes()
+
+    @Test fun `Modelos lleva nivel, frase y solo los modelos que llegan`() {
         show(content(reliability = reliability), initialDayDate = "2025-06-11")
         val d = "2025-06-11"
         inPage(d, hasTestTag("day_models")).performScrollTo()
         inPage(d, hasText("Fiabilidad media") and hasAnyAncestor(hasTestTag("day_models"))).assertIsDisplayed()
-        inPage(d, hasTestTag("model_board")).assertExists()
-        inPage(d, hasText("La previsión que ves")).assertExists()
-        inPage(d, hasText("La de la lista de 10 días")).assertExists()
-        assertEquals(3, rule.onAllNodes(hasTestTag("model_card") and page(d)).fetchSemanticsNodes().size)
-        listOf("Europeo", "Americano", "Canadiense").forEach { inPage(d, hasText(it)).assertExists() }
-        listOf("Alemán", "Francés", "Británico").forEach { inPage(d, hasText(it)).assertDoesNotExist() }
-        // Coinciden: ninguna atenuada y sin leyenda (H9).
-        val cards = rule.onAllNodes(hasTestTag("model_card") and page(d)).fetchSemanticsNodes()
-        assertTrue(cards.none { it.config.getOrElse(ModelDimmedKey) { false } })
-        inPage(d, hasTestTag("models_dimmed_legend")).assertDoesNotExist()
-        inPage(d, hasText("Atenuado: se aparta del resto")).assertDoesNotExist()
+        inPage(d, hasTestTag("models_phrase") and hasText("Los 3 modelos coinciden en un día casi seco, de 17 a 19°")).assertExists()
+        inPage(d, hasTestTag("models_shown") and hasText("La previsión que ves, ", substring = true)).assertExists()
+        inPage(d, hasText(keepUnitsTogether("Y de 122 simulaciones, el 72 % sin lluvia"))).assertExists()
+        assertEquals(listOf("Europeo", "Americano", "Canadiense"), modelRows(d).map { texts(it).substringBefore(",") })
+        // Coinciden: ninguna atenuada (H9).
+        assertTrue(modelRows(d).none { it.config.getOrElse(ModelDimmedKey) { false } })
     }
 
-    @Test fun `el marcador lleva sus cifras y TalkBack lo lee como frase (H10)`() {
+    @Test fun `si un modelo se aparta sale atenuado y la frase lo dice (H9, 030)`() {
         show(content(reliability = reliability), initialDayDate = "2025-06-12")
         val d = "2025-06-12"
-        inPage(d, hasTestTag("model_board")).performScrollTo()
-        inPage(
-            d,
-            hasTestTag("model_board") and hasContentDescription(
-                "5 modelos dan el día seco y 1 con lluvia. Máximas de 17 a 20 grados. De 122 escenarios, el 72 % salen secos.",
-            ),
-        ).assertIsDisplayed()
-        // Sin frase de antes: el texto de los modelos ya no sale.
-        inPage(d, hasText("El francés", substring = true)).assertDoesNotExist()
+        assertEquals(6, modelRows(d).size)
+        val dimmed = modelRows(d).filter { it.config.getOrElse(ModelDimmedKey) { false } }
+        assertEquals(listOf("Francés, 17 grados, 2,8 mm, se aparta del resto"), dimmed.map(::texts))
+        inPage(d, hasText(keepUnitsTogether("5 de 6 no ven lluvia; el francés sí, 2,8 mm"))).assertExists()
     }
 
-    @Test fun `si un modelo se aparta sale atenuado y con la leyenda (H9)`() {
-        show(content(reliability = reliability), initialDayDate = "2025-06-12")
-        val d = "2025-06-12"
-        val cards = rule.onAllNodes(hasTestTag("model_card") and page(d)).fetchSemanticsNodes()
-        assertEquals(6, cards.size)
-        val dimmed = cards.filter { it.config.getOrElse(ModelDimmedKey) { false } }
-        assertEquals(1, dimmed.size)
-        assertTrue(texts(dimmed.single()), texts(dimmed.single()).contains("Francés"))
-        inPage(d, hasText("Atenuado: se aparta del resto")).assertExists()
-    }
-
-    @Test fun `si van divididos no se atenua ninguno ni sale la leyenda (H9)`() {
+    @Test fun `si van divididos no se atenua ninguno (H9)`() {
         val split = listOf(
             ModelDay(WeatherModel.ECMWF, 61, 20.0, 3.4), ModelDay(WeatherModel.ICON, 2, 23.0, 0.2), ModelDay(WeatherModel.GFS, 61, 18.0, 6.1),
             ModelDay(WeatherModel.UKMO, 61, 21.0, 1.2), ModelDay(WeatherModel.GEM, 2, 22.0, 0.4),
@@ -501,11 +477,16 @@ class DayWindowTest {
         val rel = reliability.copy(days = reliability.days.map { if (it.date == "2025-06-13") relDay(it.date, wet = 66, models = split) else it })
         show(content(reliability = rel), initialDayDate = "2025-06-13")
         val d = "2025-06-13"
-        inPage(d, hasTestTag("day_models")).assertExists()
-        val cards = rule.onAllNodes(hasTestTag("model_card") and page(d)).fetchSemanticsNodes()
-        assertEquals(5, cards.size)
-        assertTrue(cards.none { it.config.getOrElse(ModelDimmedKey) { false } })
-        inPage(d, hasTestTag("models_dimmed_legend")).assertDoesNotExist()
+        assertEquals(5, modelRows(d).size)
+        assertTrue(modelRows(d).none { it.config.getOrElse(ModelDimmedKey) { false } })
+    }
+
+    @Test fun `la hora por la que se abre otro dia es la de las 08 (030)`() {
+        show(content(), initialDayDate = "2025-06-11")
+        val chart = inPage("2025-06-11", hasTestTag("day_hours")).fetchSemanticsNode().boundsInRoot
+        val hours = rule.onAllNodes(hasTestTag("hour") and page("2025-06-11")).fetchSemanticsNodes()
+        val first = hours.indexOfFirst { it.positionInRoot.x >= chart.left - 1f }
+        assertTrue(texts(hours[first]), texts(hours[first]).startsWith("08"))
     }
 
     @Test fun `si la fiabilidad deja de valer la seccion desaparece`() {
@@ -549,8 +530,7 @@ class DayWindowTest {
             days = mapOf("2025-06-12" to "Jueves entre 9° y 21°. Sin lluvia."),
         )
         showWindow("2025-06-12", state = content().copy(report = report))
-        inPage("2025-06-12", hasTestTag("day_summary")).assertExists()
-        rule.onNodeWithText("Jueves entre 9° y 21°. Sin lluvia.").assertIsDisplayed()
+        inPage("2025-06-12", hasTestTag("day_phrase") and hasText("Jueves entre 9° y 21°. Sin lluvia.", substring = true)).assertIsDisplayed()
     }
 
     @Test fun `el dia sin frase de la IA enseña la de reglas (016 P4, H2)`() {
@@ -562,7 +542,7 @@ class DayWindowTest {
         val rules = daySummary(state.snapshot, "2025-06-13", state.now, TestData.zone)
         assertTrue(rules.isNotEmpty())
         showWindow("2025-06-13", state = state)
-        inPage("2025-06-13", hasText(rules)).assertIsDisplayed()
+        inPage("2025-06-13", hasTestTag("day_phrase") and hasText(rules.substringBefore(","), substring = true)).assertIsDisplayed()
     }
 
     @Test fun `abre en la fecha pedida y la tira la marca`() {
@@ -603,7 +583,7 @@ class DayWindowTest {
         rule.waitForIdle()
         // Compuestas por adelantado y por tramos (P5, H9): al deslizar ya tienen la gráfica y lo de abajo.
         listOf("2025-06-11", "2025-06-13").forEach { d ->
-            listOf("day_band", "day_summary", "day_hours", "day_sun_moon").forEach { inPage(d, hasTestTag(it)).assertExists() }
+            listOf("day_band", "day_phrase", "day_hours", "day_sun_moon").forEach { inPage(d, hasTestTag(it)).assertExists() }
         }
     }
 
@@ -613,7 +593,7 @@ class DayWindowTest {
         rule.mainClock.autoAdvance = false
         rule.onNode(hasTestTag("day_chip") and hasText("16")).performClick()
         rule.mainClock.advanceTimeByFrame()
-        listOf("day_band", "day_summary", "day_hours").forEach { inPage("2025-06-16", hasTestTag(it)).assertExists() }
+        listOf("day_band", "day_phrase", "day_hours").forEach { inPage("2025-06-16", hasTestTag(it)).assertExists() }
     }
 
     @Test fun `tocar el velo cierra`() {
@@ -706,15 +686,6 @@ class DayWindowTest {
         assertEquals(0, closes)
     }
 
-    @Test fun `lleva Resumen del dia con su frase`() {
-        val state = content()
-        showWindow("2025-06-12", state = state)
-        val text = daySummary(state.snapshot, "2025-06-12", state.now, TestData.zone)
-        assertTrue(text.isNotEmpty())
-        inPage("2025-06-12", hasText("Resumen del día")).assertExists()
-        inPage("2025-06-12", hasText(text)).assertExists()
-    }
-
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun `con la ventana abierta solo pinta movimiento la principal`() {
         val drawn = mutableSetOf<LightLayer>()
@@ -737,8 +708,7 @@ class DayWindowTest {
 
     @Test fun `cerrar vuelve a la principal donde estaba`() {
         show(content())
-        rule.onNodeWithTag("main_scroll").performTouchInput { swipeUp() }
-        rule.waitForIdle()
+        // Del todo abajo la fila quedaría bajo la barra plegada (030): se baja lo justo para verla.
         dayRow(3).performScrollTo()
         val before = rule.onAllNodesWithTag("day")[3].fetchSemanticsNode().positionInRoot.y
         dayRow(3).performClick()
@@ -766,7 +736,7 @@ class DayWindowTest {
         val base = content()
         val dry = base.copy(snapshot = base.snapshot.copy(daily = base.snapshot.daily.map { it.copy(precipProbabilityMax = 5, precipSumMm = 0.0) }))
         show(dry, initialDayDate = "2025-06-11")
-        inPage("2025-06-11", hasText("Sin lluvia")).assertExists()
+        inPage("2025-06-11", hasTestTag("day_phrase") and hasText("Sin lluvia", substring = true)).assertExists()
         rule.onAllNodes(hasText("5 %", substring = true) and page("2025-06-11")).assertCountEquals(0)
     }
 
@@ -788,7 +758,7 @@ class DayWindowTest {
 
     @Test fun `024 hoy la fila de la lista dice la misma maxima que la cabecera`() {
         show(warmNow())
-        assertTrue(texts(dayRow(0).fetchSemanticsNode()), texts(dayRow(0).fetchSemanticsNode()).contains("25°"))
+        assertTrue(texts(dayRow(0).fetchSemanticsNode()), texts(dayRow(0).fetchSemanticsNode()).contains("máxima de 25 grados"))
         rule.onNode(hasText("Máx 25°", substring = true)).assertExists()
     }
 }

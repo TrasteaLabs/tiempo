@@ -26,6 +26,19 @@ fun nowIndex(hours: List<HourPoint>, now: Long): Int? {
     return i
 }
 
+/** La hora por la que se abre un día que no es hoy (030): antes, casi nadie lo mira. */
+private const val DAY_OPENS_AT = 8
+
+/**
+ * 030: la primera columna que se ve al abrir un día que no es hoy: la de las 08 o, si llueve antes, la de una hora antes de
+ * empezar a llover. Las anteriores quedan a un gesto a la izquierda.
+ */
+fun openingColumn(hours: List<HourPoint>, zone: ZoneId): Int {
+    val morning = hours.indexOfFirst { Instant.ofEpochSecond(it.time).atZone(zone).hour >= DAY_OPENS_AT }.coerceAtLeast(0)
+    val rain = hours.indexOfFirst { it.precipMm >= WET_MM }
+    return if (rain in 0 until morning) (rain - 1).coerceAtLeast(0) else morning
+}
+
 /**
  * La raya del cambio de hora va entre las columnas `index − 1` e `index`: la primera pareja seguida con distinto
  * desfase. `before`/`after` son sus horas locales ("02"/"02" al atrasar; "01"/"03" al adelantar).
@@ -52,12 +65,12 @@ data class DayWind(
     /** Hacia donde sopla: (de dónde viene + 180) % 360; null en calma o sin dirección. */
     val towardsDeg: Int?,
     /**
-     * "Del suroeste · máximo a las 17:00" (sin dirección, "Máximo a las 17:00"); en calma, "No llega a 5 km/h en todo el
-     * día". 024: el texto dice de dónde viene (la flecha, hacia dónde va) y que la hora es la del máximo.
+     * "Del suroeste, rachas de 41" (sin dirección, "Rachas de 41"; sin nada, null); en calma, "No llega a 5 km/h en todo el
+     * día". El texto dice de dónde viene; la flecha, hacia dónde va (024).
      */
-    val detail: String,
-    /** "Rachas 41 km/h" (como la ficha de la principal); null en calma o sin rachas. */
-    val gusts: String?,
+    val detail: String?,
+    /** "Máximo a las 17:00", en su propia línea para que quepa siempre (030); null en calma. */
+    val peak: String?,
 )
 
 /**
@@ -75,8 +88,9 @@ fun dayWind(hours: List<HourPoint>, zone: ZoneId): DayWind? {
         calm = false,
         speed = "$kmh km/h",
         towardsDeg = from?.let { ((it + 180) % 360 + 360) % 360 },
-        detail = if (from != null) "${fromCompass(from)} · máximo a las $at" else "Máximo a las $at",
-        gusts = gust?.let { "Rachas $it km/h" },
+        detail = listOfNotNull(from?.let(::fromCompass), gust?.let { "rachas de $it" }).joinToString(", ")
+            .replaceFirstChar { it.uppercase() }.ifEmpty { null },
+        peak = "Máximo a las $at",
     )
 }
 

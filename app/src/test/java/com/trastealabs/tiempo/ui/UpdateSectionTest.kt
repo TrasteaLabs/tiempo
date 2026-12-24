@@ -129,19 +129,6 @@ class UpdateSectionTest {
         assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("update_check_now")).fetchSemanticsNodes().size)
     }
 
-    @Test fun `la linea de la principal lleva a Ajustes y se puede descartar`() {
-        var opened = 0
-        var dismissed = 0
-        rule.setContent {
-            WeatherTheme { Column { UpdateNotice(release, onOpen = { opened++ }, onDismiss = { dismissed++ }) } }
-        }
-        rule.onNodeWithText("Hay una versión nueva de Tiempo: 1.1.0").performClick()
-        rule.onNodeWithTag("update_notice_dismiss").assertTouchAtLeast48("descartar")
-        rule.onNodeWithTag("update_notice_dismiss").performClick()
-        assertEquals(1, opened)
-        assertEquals(1, dismissed)
-    }
-
     @Test fun `notas en markdown pasan a texto`() {
         assertEquals("Título\n• uno\n  • dos\nnegrita y código", plainNotes("# Título\n- uno\n  * dos\n**negrita** y `código`"))
         assertEquals("", plainNotes("   "))

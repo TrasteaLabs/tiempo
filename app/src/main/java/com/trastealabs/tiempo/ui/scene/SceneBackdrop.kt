@@ -1,11 +1,12 @@
 package com.trastealabs.tiempo.ui.scene
 
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +42,6 @@ import com.trastealabs.tiempo.domain.SkyPhoto
 import com.trastealabs.tiempo.ui.IntroState
 import com.trastealabs.tiempo.ui.glass.GlassTone
 import com.trastealabs.tiempo.ui.glass.forPhoto
-import com.trastealabs.tiempo.ui.glass.glassTextShadow
 import com.trastealabs.tiempo.ui.introAstro
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -53,9 +53,16 @@ const val PHOTO_FADE_MS = 1200
 const val PHOTO_FADE_STILL_MS = 150
 
 /** La luna de la maqueta D: pequeña, en la esquina (x al 82 % del ancho, centro a 92 dp, 70 dp de diámetro). */
-private const val MOON_X = 0.82f
-private const val MOON_Y_DP = 92f
-private const val MOON_D_DP = 70f
+internal const val MOON_X = 0.84f
+
+/** Dónde va la luna: [y], su centro en dp por debajo de la barra de estado, y [d], su diámetro. */
+internal data class MoonSpot(val y: Float, val d: Float)
+
+/**
+ * 030: la luna baja al hueco entre el nombre del sitio y el «°» de la cifra. En un móvil estrecho ese hueco es menor y ella
+ * también, para no meterse en un nombre largo ni en el grado de «−12°».
+ */
+internal fun moonSpot(screenWidthDp: Float): MoonSpot = if (screenWidthDp < 400f) MoonSpot(y = 88f, d = 56f) else MoonSpot(y = 97f, d = 70f)
 
 /** Tapada por nubes o lluvia, la luna es algo más pequeña (`md * .82` de la maqueta). */
 private const val MOON_SMALLER = 0.82f
@@ -95,6 +102,8 @@ class Backdrop internal constructor(
     private val scenes: () -> List<ScenePass> = { emptyList() },
     /** Desplazamiento de la principal, para el paralaje; `null` = la foto quieta, como la de los días. */
     private val scroll: (() -> Int)? = null,
+    /** El alto de la barra de estado, en dp: de ahí cuelga el texto de la cabecera, que las estrellas y los copos dejan libre. */
+    private val bar: () -> Float = { 0f },
     /** Lo que le falta al astro por subir al abrir (de 1 a 0); 0 = ya en su sitio. */
     private val astroRise: () -> Float = { 0f },
 ) {
@@ -128,9 +137,9 @@ class Backdrop internal constructor(
         for (layer in layers()) drawCover(layer.image, w, h, layer.alpha, scrollPx, scroll != null)
         val enter = 1f - astroRise()
         for (pass in scenes()) {
-            pass.light?.drawBack(this, scrollPx, pass.alpha)
+            pass.light?.drawBack(this, scrollPx, pass.alpha, bar())
             moon(pass.moon, pass.alpha)
-            pass.light?.drawFront(this, scrollPx, pass.alpha, enter, glass)
+            pass.light?.drawFront(this, scrollPx, pass.alpha, enter, glass, bar())
         }
     }
 }
@@ -215,7 +224,7 @@ val LocalGlassTone: ProvidableCompositionLocal<GlassTone> = compositionLocalOf {
  * lo de [effects] (la luna de la NASA de noche; con [light], la capa de luz de la principal). Todo quieto (012 P6): se
  * pinta cuando cambia el dato y no pide fotogramas. Cuando cambian la foto o [effects], la escena nueva funde sobre la
  * vieja en [PHOTO_FADE_MS] ([PHOTO_FADE_STILL_MS] sin [clock]). Los paneles de la barra de cristal de dentro la difuminan
- * a través de [LocalBackdrop], con el tono de la foto ([LocalGlassTone]); en las fotos claras el texto lleva sombra.
+ * a través de [LocalBackdrop], con el tono de la foto ([LocalGlassTone]).
  *
  * Sin [light] (los días), solo la foto y la luna. [clock] es el permiso para animar los fundidos (`null` = Quitar
  * animaciones o ahorro de batería). Etiquetas para los tests: `sky-moving` o `sky-still` según [clock], y
@@ -275,6 +284,8 @@ fun SceneBackdrop(
         leaving?.photo?.takeIf { size.width > 0 && size.height > 0 }?.let { photos.scene(it, size.width, size.height) }
     }
     val currentScroll by rememberUpdatedState(scroll)
+    // El alto de la barra de estado (px): la cabecera cuelga de ella, y con ella la luna y el hueco de las estrellas (030).
+    val currentBar by rememberUpdatedState(WindowInsets.statusBars.getTop(LocalDensity.current))
     val currentIntro by rememberUpdatedState(intro)
     val lit = remember(moon?.lit) { moon?.lit?.asImageBitmap() }
     val currentLight = rememberLightLayer(light && !covered, current.effects, size, density, photos)
@@ -294,9 +305,10 @@ fun SceneBackdrop(
             },
             moon = { show, appear ->
                 if (moon != null && show != MoonShow.NONE) {
-                    val d = MOON_D_DP * density * (if (show == MoonShow.CLEAR) 1f else MOON_SMALLER)
+                    val spot = moonSpot(size.width / density)
+                    val d = spot.d * density * (if (show == MoonShow.CLEAR) 1f else MOON_SMALLER)
                     val rise = currentIntro?.let { introAstro(it.ms).first * density } ?: 0f
-                    val cy = MOON_Y_DP * density - currentScroll() * MOON_SCROLL + rise
+                    val cy = currentBar + spot.y * density - currentScroll() * MOON_SCROLL + rise
                     drawMoon(moon, lit, show, size.width * MOON_X, cy, d, appear)
                 }
             },
@@ -312,6 +324,7 @@ fun SceneBackdrop(
                 }
             },
             scroll = if (light) ({ currentScroll() }) else null,
+            bar = { currentBar / density },
             astroRise = { currentIntro?.let { (introAstro(it.ms).first / ASTRO_RISE_DP) } ?: 0f },
         )
     }
@@ -330,7 +343,6 @@ fun SceneBackdrop(
         CompositionLocalProvider(
             LocalBackdrop provides backdrop,
             LocalGlassTone provides tone,
-            LocalTextStyle provides LocalTextStyle.current.copy(shadow = glassTextShadow(tone)),
         ) {
             content()
         }

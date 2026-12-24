@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui.day
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Tab
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.OnSheet
@@ -221,24 +222,23 @@ private fun WindowHead(
         val info = strip.layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.index == selected }
         if (item != null) {
-            strip.animateScrollBy((item.offset + item.size / 2 - info.viewportSize.width / 2).toFloat())
+            strip.animateScrollBy(item.offset + item.size / 2 - (info.viewportStartOffset + info.viewportEndOffset) / 2f)
         } else {
             strip.scrollToItem(selected)
         }
     }
-    Column(modifier.testTag("day_window_head").fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            LazyRow(
-                state = strip,
-                modifier = Modifier.testTag("day_strip").weight(1f),
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                itemsIndexed(days, key = { _, d -> d.date }) { i, day ->
-                    val d = LocalDate.parse(day.date)
-                    val name = if (day.date == today) todayLabel else letters[d.dayOfWeek.value - 1]
-                    DayChip(name, d.dayOfMonth.toString(), longDayLabel(day.date), selected = i == selected, onClick = { onSelect(i) })
-                }
+    Column(modifier.testTag("day_window_head").fillMaxWidth().padding(top = 2.dp, bottom = 6.dp)) {
+        // De canto a canto (030): el día que no cabe se corta en el borde de la pantalla, y se entiende que sigue.
+        LazyRow(
+            state = strip,
+            modifier = Modifier.testTag("day_strip").fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            itemsIndexed(days, key = { _, d -> d.date }) { i, day ->
+                val d = LocalDate.parse(day.date)
+                val name = if (day.date == today) todayLabel else letters[d.dayOfWeek.value - 1]
+                DayChip(name, d.dayOfMonth.toString(), longDayLabel(day.date), selected = i == selected, onClick = { onSelect(i) })
             }
         }
     }
@@ -259,7 +259,7 @@ private fun DayChip(name: String, number: String, spoken: String, selected: Bool
             // 024: TalkBack lee el día largo («lunes 4 de noviembre»), no «L, 4»; conserva el papel de pestaña y su estado.
             .semantics { contentDescription = spoken }
             .widthIn(min = 48.dp)
-            .height(52.dp)
+            .heightIn(min = 52.dp)  // crece con la letra grande (LET-01)
             .clip(RoundedCornerShape(20.dp))
             .then(if (selected) Modifier.background(Color.White) else Modifier),
         selectedContentColor = ink,

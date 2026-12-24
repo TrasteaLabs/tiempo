@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui.scene
 
+import kotlin.math.hypot
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.LinearGradient
@@ -65,6 +66,22 @@ private const val SOFT_TEX = 0.5f
 
 /** Paralaje al desplazar la principal: lo que sube cada cosa por cada px de desplazamiento (maqueta, variante B). */
 private const val STARS_SCROLL = 0.05f
+
+/** Con este desplazamiento (dp) ya no queda ninguna estrella: no se ven a través de las tarjetas (030). */
+private const val STARS_GONE_DP = 200f
+
+/**
+ * El sitio del texto de la cabecera, que queda libre de estrellas y copos (030, main-08): del 16 al 84 % del ancho y de
+ * «Donde estoy» al último renglón, en dp desde la barra de estado. Pegados a una letra parecen tildes o píxeles muertos.
+ */
+private const val TEXT_LEFT = 0.16f
+private const val TEXT_RIGHT = 0.84f
+private const val TEXT_TOP_DP = 10f
+private const val TEXT_BOTTOM_DP = 310f
+
+/** ¿Cae el punto (dp) de radio [r] en el texto de la cabecera de una pantalla de [wDp] de ancho con una barra de estado de [bar]? */
+internal fun inHeaderText(x: Float, y: Float, r: Float, wDp: Float, bar: Float): Boolean =
+    x + r > wDp * TEXT_LEFT && x - r < wDp * TEXT_RIGHT && y + r > bar + TEXT_TOP_DP && y - r < bar + TEXT_BOTTOM_DP
 private const val FLARE_SCROLL = 0.5f
 
 /** Los colores de la capa de nubes de delante (`E.veil` de la maqueta), según el cielo y el momento. */
@@ -91,7 +108,7 @@ private class LightFlake(val x: Float, val y: Float, val r: Float, val speed: Fl
  * estrella eran su parpadeo: sin ellos, todas cambiarían de sitio desde la segunda.
  */
 private val STARS: List<LightStar> = Mulberry32(77).let { r ->
-    List(70) { LightStar(r.next(), r.next() * 0.55f, 0.5f + r.next() * r.next() * 1.4f).also { repeat(3) { r.next() } } }
+    List(70) { LightStar(r.next(), r.next() * 0.38f, 0.5f + r.next() * r.next() * 1.4f).also { repeat(3) { r.next() } } }
 }
 
 /** Los 26 copos de la maqueta (`rng(91)`): pocos, grandes y lentos. */
@@ -148,19 +165,32 @@ class LightLayer(
     private val flareSprite: ImageBitmap? = if (flareKind != Flare.NONE) flareTexture() else null
     private val flakeSprite: ImageBitmap? = if (effects.snow) flakeTexture() else null
 
-    /** Todo, en orden: estrellas y lo de delante. [appear] (0–1) es cuánto se ve; [enter] (0–1), cuánto ha entrado el destello. */
-    fun draw(scope: DrawScope, scrollPx: Float, appear: Float = 1f, enter: Float = 1f) {
-        drawBack(scope, scrollPx, appear)
-        drawFront(scope, scrollPx, appear, enter)
+    /** Las estrellas que se pintan: ni en el texto de la cabecera ni en el disco de la luna (030). */
+    internal fun stars(bar: Float): List<Offset> = shownStars(bar).map { Offset(it.x * wDp, it.y * hDp) }
+
+    private fun shownStars(bar: Float): List<LightStar> {
+        val spot = moonSpot(wDp)
+        return STARS.subList(0, min(effects.stars, STARS.size)).filter {
+            val x = it.x * wDp
+            val y = it.y * hDp
+            val moon = effects.moon != MoonShow.NONE && hypot(x - wDp * MOON_X, y - bar - spot.y) < spot.d / 2 + 6f
+            !moon && !inHeaderText(x, y, it.r, wDp, bar)
+        }
     }
 
-    /** Lo de detrás de la luna: las estrellas, fijas. */
-    fun drawBack(scope: DrawScope, scrollPx: Float, appear: Float = 1f) = with(scope) {
+    /** Todo, en orden: estrellas y lo de delante. [appear] (0–1) es cuánto se ve; [enter] (0–1), cuánto ha entrado el destello. */
+    fun draw(scope: DrawScope, scrollPx: Float, appear: Float = 1f, enter: Float = 1f, bar: Float = 0f) {
+        drawBack(scope, scrollPx, appear, bar)
+        drawFront(scope, scrollPx, appear, enter, bar = bar)
+    }
+
+    /** Lo de detrás de la luna: las estrellas, fijas. [bar]: el alto de la barra de estado, en dp. */
+    fun drawBack(scope: DrawScope, scrollPx: Float, appear: Float = 1f, bar: Float = 0f) = with(scope) {
         drawProbe?.invoke(this@LightLayer)
         if (effects.stars == 0) return@with
-        val alpha = (STAR_ALPHA * appear).coerceIn(0f, 1f)
+        val alpha = (STAR_ALPHA * appear * (1 - scrollPx / (STARS_GONE_DP * px))).coerceIn(0f, 1f)
         if (alpha <= 0.002f) return@with
-        for (s in STARS.subList(0, min(effects.stars, STARS.size))) {
+        for (s in shownStars(bar)) {
             val c = Offset(s.x * widthPx, s.y * heightPx - scrollPx * STARS_SCROLL)
             // Las grandes, con un poco de halo (`sigma` 0,8 de la maqueta).
             if (s.r > 1.2f) drawCircle(Color.White, radius = (s.r + 1.2f) * px, center = c, alpha = alpha * 0.25f)
@@ -169,12 +199,12 @@ class LightLayer(
     }
 
     /** Lo de delante de la luna. Con [glass], sin las rayas de lluvia: difuminadas no se ven y cuestan. */
-    fun drawFront(scope: DrawScope, scrollPx: Float, appear: Float = 1f, enter: Float = 1f, glass: Boolean = false) = with(scope) {
+    fun drawFront(scope: DrawScope, scrollPx: Float, appear: Float = 1f, enter: Float = 1f, glass: Boolean = false, bar: Float = 0f) = with(scope) {
         if (appear <= 0.002f) return@with
         drawVeil(appear, scrollPx)
         drawFog(appear)
         drawFlare(appear * enter, enter, scrollPx)
-        drawSnow(appear)
+        drawSnow(appear, bar)
         if (!glass) drawRain(appear)
     }
 
@@ -231,29 +261,15 @@ class LightLayer(
                 alpha = k, blendMode = BlendMode.Screen, filterQuality = FilterQuality.Low,
             )
         }
-        if (glowOnly) return
-        // Reflejos de la lente: en la recta del sol al centro de la imagen, y más allá.
-        val vx = widthPx * 0.5f - sx
-        val vy = heightPx * 0.42f - sy - scrollPx * 0.9f
-        for (g in GHOSTS) {
-            val c = Offset(sx + vx * g.at, sy + vy * g.at)
-            val r = g.radius * px
-            drawCircle(
-                Brush.radialGradient(
-                    0f to g.color.copy(alpha = g.alpha * 0.5f * k), 0.78f to g.color.copy(alpha = g.alpha * k),
-                    1f to g.color.copy(alpha = 0f), center = c, radius = r,
-                ),
-                radius = r, center = c, blendMode = BlendMode.Screen,
-            )
-        }
     }
 
-    private fun DrawScope.drawSnow(fade: Float) {
+    private fun DrawScope.drawSnow(fade: Float, bar: Float) {
         val t = STILL_SECONDS
         val sprite = flakeSprite ?: return
         for (f in FLAKES) {
             val y = (mod(f.y * hDp + t * f.speed, hDp + 20.0) - 10).toFloat() * px
             val x = (f.x * wDp + f.sway * sin(TAU * t / f.period + f.phase).toFloat()) * px
+            if (inHeaderText(x / px, y / px, f.r, wDp, bar)) continue
             // El sprite es un copo de radio [FLAKE_R] px con su halo; se escala al radio del copo.
             val s = f.r * px / FLAKE_R
             val side = sprite.width * s
@@ -431,17 +447,11 @@ class LightLayer(
         return Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888).also { it.prepareToDraw() }.asImageBitmap()
     }
 
-    private class Ghost(val at: Float, val radius: Float, val color: Color, val alpha: Float)
 
     companion object {
         private const val FLAKE_R = 16f
         /** La opacidad de las estrellas (el instante quieto de la maqueta). */
         private const val STAR_ALPHA = 0.8f
-        private val GHOSTS = listOf(
-            Ghost(0.42f, 9f, Color(255, 220, 150), 0.16f), Ghost(0.62f, 26f, Color(140, 220, 210), 0.07f),
-            Ghost(0.9f, 14f, Color(255, 200, 140), 0.12f), Ghost(1.28f, 56f, Color(170, 160, 255), 0.05f),
-        )
-
         /** Las franjas más y menos densas de las cortinas de lluvia, que barren de lado (`CURTAIN`). */
         private val CURTAIN = arrayOf(0f to 0.35f, 0.12f to 1f, 0.27f to 0.45f, 0.4f to 0.9f, 0.5f to 0.35f, 0.62f to 1f, 0.77f to 0.45f, 0.9f to 0.9f, 1f to 0.35f)
             .map { (o, a) -> o to Color.Black.copy(alpha = a) }.toTypedArray()

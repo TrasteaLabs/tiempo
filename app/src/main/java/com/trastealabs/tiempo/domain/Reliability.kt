@@ -90,3 +90,19 @@ fun DayReliability.level(): ReliabilityLevel? {
     }
     return maxOf(rain, max)
 }
+
+/**
+ * 030: el primer día desde el que la previsión ya no vuelve a ser segura, es decir, desde el que todos los que tienen nivel
+ * son de fiabilidad media o baja. `null` si no hay ninguno o si el último con nivel es alto. [dates], en orden; un día sin
+ * nivel (pocos escenarios) ni cuenta ni corta.
+ */
+fun lessSureFrom(dates: List<String>, levels: Map<String, ReliabilityLevel?>): String? {
+    var from: String? = null
+    for (date in dates) {
+        when (levels[date] ?: continue) {
+            ReliabilityLevel.MEDIUM, ReliabilityLevel.LOW -> if (from == null) from = date
+            ReliabilityLevel.HIGH, ReliabilityLevel.VERY_HIGH -> from = null
+        }
+    }
+    return from
+}

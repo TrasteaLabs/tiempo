@@ -58,7 +58,7 @@ fun MainSkeleton(text: String?, modifier: Modifier = Modifier, withPlace: Boolea
             .verticalScroll(rememberScrollState(), enabled = false)
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Cabecera: «Donde estoy» y el nombre, la fecha, la cifra de 112 sp, el cielo y la línea de máxima y mínima.
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

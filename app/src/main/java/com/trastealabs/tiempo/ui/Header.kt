@@ -1,10 +1,23 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.text.style.LineBreak
+import com.trastealabs.tiempo.ui.scene.moonSpot
+import com.trastealabs.tiempo.ui.scene.MOON_X
+import com.trastealabs.tiempo.domain.degreesText
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
+import kotlin.math.abs
+import kotlin.math.max
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.height
 import com.trastealabs.tiempo.ui.theme.AppFigures
 import com.trastealabs.tiempo.ui.theme.CristalType
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,9 +54,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,21 +69,21 @@ import com.trastealabs.tiempo.domain.yesterdayPhrase
 import com.trastealabs.tiempo.domain.shownMaxMin
 import com.trastealabs.tiempo.ui.glass.sceneText
 import com.trastealabs.tiempo.ui.theme.OnSky
-import com.trastealabs.tiempo.ui.theme.Tabular
 import com.trastealabs.tiempo.ui.theme.skyLabel
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
-private fun Double.deg(): String = roundToInt().toString()
-
 /**
  * Cabecera sin tarjeta de la pantalla D (009, H11), centrada sobre el cielo: «Donde estoy» o «Sitio guardado» con el
  * nombre, que se toca para ir a Sitios ([onPlaceClick]); debajo, la fecha y hora del dato (o, en su lugar, [status]: la
- * píldora de sin conexión o «Actualizando…»; si el sitio tiene otro desfase que el móvil, acaba en «, hora de allí»);
- * la temperatura grande, el tiempo, «Máx · Mín · Sensación» y las píldoras de ayer y, con [todayLevel], de la
- * fiabilidad. Desde la temperatura hasta las píldoras es un solo botón que abre la página de hoy ([onPanelClick]).
+ * píldora de sin conexión o «Actualizando…»; si el sitio tiene otro desfase que el móvil, acaba en «, hora de allí»).
+ * Luego la temperatura grande y tres renglones sin píldoras (030): el cielo, «Máx · Mín» (con la sensación solo si se
+ * aparta 2° o más de la cifra) y la referencia de ayer, donde sale la fiabilidad de hoy ([todayLevel]) solo si es media o
+ * baja. Desde la temperatura hasta abajo es un solo botón que abre la página de hoy ([onPanelClick]).
  * [lastSeenTemp] y [travel] (la entrada en marcha) hacen que la temperatura cuente desde la última vista al abrir en frío.
- * El astro va en el cielo, en la esquina (`SceneBackdrop`), y el velo de lectura detrás, en [HeaderVeil].
+ * El astro va en el cielo (`SceneBackdrop`) y el velo de lectura detrás, en [HeaderVeil]; con [moonBeside], la fecha y la
+ * píldora no pasan del hueco que deja la luna. [onFigureBottom] dice dónde acaba la cifra, en píxeles desde arriba de la
+ * cabecera: al pasar de ahí entra la barra plegada.
  */
 @Composable
 fun Header(
@@ -90,24 +100,33 @@ fun Header(
     phoneZone: ZoneId = ZoneId.systemDefault(),
     lastSeenTemp: Int? = null,
     travel: IntroState? = null,
+    moonBeside: Boolean = false,
+    onFigureBottom: (Int) -> Unit = {},
 ) {
     val zone = ZoneId.of(snapshot.zoneId)
+    // Sin estado: solo pasa las coordenadas del padre, colocado antes, al hijo.
+    val here = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val beside = if (moonBeside) Modifier.widthIn(max = besideMoon(LocalConfiguration.current.screenWidthDp.dp)) else Modifier
     Column(
-        modifier.fillMaxWidth().padding(top = 14.dp),
+        modifier.fillMaxWidth().onPlaced { here[0] = it }.padding(top = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         HeaderPlace(placeName, saved, onPlaceClick)
         if (status != null) {
-            StatusBanner(status, Modifier.padding(top = 4.dp), icon = if (offline) R.drawable.ic_wx_cloud_off else null)
+            StatusBanner(status, Modifier.padding(top = 4.dp).then(beside), icon = if (offline) R.drawable.ic_wx_cloud_off else null)
         } else {
             val date = dateTimeLabel(snapshot.fetchedAt, zone)
             Text(
                 text = if (otherOffset(now, zone, phoneZone)) stringResource(R.string.local_time_suffix, date) else date,
                 color = OnSky.Secondary,
-                style = sceneText(CristalType.bodySmall.copy(textAlign = TextAlign.Center)),
+                // Repartida, para que «hora de allí» no deje una palabra suelta abajo.
+                style = sceneText(CristalType.bodySmall.copy(textAlign = TextAlign.Center, lineBreak = LineBreak.Heading)),
+                modifier = beside,
             )
         }
-        MainPanel(snapshot, now, todayLevel, onPanelClick, lastSeenTemp, travel)
+        MainPanel(snapshot, now, todayLevel, onPanelClick, lastSeenTemp, travel) { figure ->
+            here[0]?.takeIf { it.isAttached }?.let { onFigureBottom(it.localPositionOf(figure, Offset(0f, figure.size.height.toFloat())).y.roundToInt()) }
+        }
     }
 }
 
@@ -171,11 +190,12 @@ private fun MainPanel(
     onClick: () -> Unit,
     lastSeenTemp: Int?,
     travel: IntroState?,
+    onFigurePlaced: (LayoutCoordinates) -> Unit,
 ) {
     val day = today(snapshot, now)
-    val phrase = yesterdayPhrase(snapshot, now)
     val sky = skyOf(snapshot.current.weatherCode)
-    val feels = snapshot.current.apparentC.deg()
+    val temp = snapshot.current.temperatureC.roundToInt()
+    val feels = snapshot.current.apparentC.roundToInt()
     val panelPress = remember { MutableInteractionSource() }
     Column(
         Modifier
@@ -188,49 +208,100 @@ private fun MainPanel(
     ) {
         // Al abrir en frío cuenta desde la última cifra vista (012 P9, H12); en cualquier otro momento, la de ahora, quieta.
         TravelingTemp(
-            to = snapshot.current.temperatureC.roundToInt(),
+            to = temp,
             from = lastSeenTemp,
             travel = travel,
             color = Color.White,
-            // El «°» pesa a la derecha: 18 dp a la izquierda para que la cifra quede centrada a la vista (maqueta).
-            modifier = Modifier.padding(start = 18.dp, top = 4.dp),
-            style = sceneText(AppFigures.mainTemp).merge(Tabular),
+            modifier = Modifier.padding(top = 4.dp).onPlaced(onFigurePlaced),
+            style = sceneText(AppFigures.mainTemp),
         )
         Text(text = stringResource(skyLabel(sky)), color = Color.White, style = sceneText(CristalType.titleLarge))
-        Text(
-            text = if (day != null) {
+        val differs = abs(feels - temp) >= FEELS_SHOWN
+        val line = when {
+            day != null -> {
                 // 024: la máxima que se ve nunca es menor que la cifra grande, ni la mínima mayor (la diaria es de otra fuente).
                 val (max, min) = shownMaxMin(day, snapshot.current.temperatureC)
-                stringResource(R.string.max_min_feels, max.toString(), min.toString(), feels)
-            } else {
-                stringResource(R.string.feels_like, feels)
-            },
-            color = OnSky.Text,
-            style = sceneText(CristalType.bodyMedium.copy(textAlign = TextAlign.Center)).merge(Tabular),
-            modifier = Modifier.padding(top = 3.dp),
-        )
-        if (phrase != null || todayLevel != null) {
+                if (differs) {
+                    stringResource(R.string.max_min_feels, degreesText(max), degreesText(min), degreesText(feels))
+                } else {
+                    stringResource(R.string.max_min, degreesText(max), degreesText(min))
+                }
+            }
+            differs -> stringResource(R.string.feels_like, degreesText(feels))
+            else -> null
+        }
+        if (line != null) {
+            Text(
+                text = line,
+                color = OnSky.Text,
+                style = sceneText(CristalType.bodyLarge.copy(textAlign = TextAlign.Center)),
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        ReferenceLine(yesterdayPhrase(snapshot, now), todayLevel.takeIf { it == ReliabilityLevel.MEDIUM || it == ReliabilityLevel.LOW })
+    }
+}
+
+/** La sensación se dice solo si se aparta de la cifra al menos esto, en grados de pantalla (030). */
+private const val FEELS_SHOWN = 2
+
+/** El último renglón de la cabecera (030): la referencia de ayer con su flecha y, si hoy la previsión no es de fiar, que lo diga. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReferenceLine(phrase: String?, doubt: ReliabilityLevel?) {
+    if (phrase == null && doubt == null) return
+    FlowRow(
+        Modifier.padding(top = 8.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (phrase != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                trendAngle(phrase)?.let {
+                    Image(painterResource(R.drawable.ic_wx_back), contentDescription = null, Modifier.size(16.dp).rotate(it))
+                }
+                Text(text = phrase, color = OnSky.Text, style = sceneText(CristalType.bodyMedium))
+            }
+        }
+        if (doubt != null) {
             Row(
-                Modifier.padding(top = 12.dp, bottom = 4.dp),
+                Modifier.testTag("header_doubt"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (phrase != null) YesterdayPill(phrase, Modifier.weight(1f, fill = false))
-                if (todayLevel != null) ReliabilityPill(todayLevel)
+                ReliabilityIcon(doubt, size = 14.dp, contentDescription = null)
+                Text(
+                    text = stringResource(if (doubt == ReliabilityLevel.LOW) R.string.header_doubt_low else R.string.header_doubt_medium),
+                    color = OnSky.Text,
+                    style = sceneText(CristalType.bodyMedium),
+                )
             }
         }
     }
 }
 
 /**
- * El velo de lectura de la cabecera (009, H5): tinta `#0A1028` con la fuerza [alpha] que pide la foto
+ * La frase la escribe `yesterdayPhrase` (024): «3° menos que ayer» lleva la flecha que baja y «3° más que ayer», la que
+ * sube. «Igual que ayer» va sin flecha. Es el giro, en grados, de la flecha de volver, que apunta a la izquierda.
+ */
+internal fun trendAngle(phrase: String): Float? = when {
+    "menos" in phrase -> 225f
+    "más" in phrase -> 135f
+    else -> null
+}
+
+/** Lo ancha que puede ser una línea centrada en una pantalla de [screen] sin meterse en la luna (`moonSpot`). */
+private fun besideMoon(screen: Dp): Dp = moonSpot(screen.value).let { ((screen.value * MOON_X - it.d / 2 - screen.value / 2) * 2 - 8f).dp }
+
+/**
+ * El velo de lectura de la cabecera (009, H5): la tinta de la foto ([ink], 030) con la fuerza [alpha] que pide
  * (`PhotoLook.headerVeil`), pareja de arriba hasta el 42 % del alto de la pantalla (toda la zona del texto) y que se
- * desvanece hasta el 56 %. Pareja y no en óvalo como `.heroveil` de la maqueta: el óvalo se apagaba en los bordes de la
+ * desvanece hasta el 56 %; con el móvil en horizontal la cabecera ([headerBottom], en píxeles) baja más y el velo con ella. Pareja y no en óvalo como `.heroveil` de la maqueta: el óvalo se apagaba en los bordes de la
  * zona y no llegaba a 4,5:1 en el OPPO (P3); `tools/build_skies.py` calcula la fuerza con este velo y con el resplandor
  * del sol encima. Va con la cabecera al desplazar ([scroll], en píxeles; solo se repinta). Con [alpha] 0 no pinta nada.
  */
 @Composable
-fun HeaderVeil(alpha: Float, scroll: () -> Int, modifier: Modifier = Modifier) {
+fun HeaderVeil(alpha: Float, ink: Color, scroll: () -> Int, modifier: Modifier = Modifier, headerBottom: () -> Int = { 0 }) {
     if (alpha <= 0f) return
     Box(
         modifier
@@ -238,12 +309,13 @@ fun HeaderVeil(alpha: Float, scroll: () -> Int, modifier: Modifier = Modifier) {
             .testTag("header_veil")
             .drawBehind {
                 val top = -scroll().toFloat()
-                val end = size.height * VEIL_FADE_END
+                val full = max(size.height * VEIL_FULL, headerBottom().toFloat())
+                val end = full + size.height * (VEIL_FADE_END - VEIL_FULL)
                 if (top + end <= 0f) return@drawBehind
                 val brush = Brush.verticalGradient(
-                    0f to VeilInk.copy(alpha = alpha),
-                    VEIL_FULL / VEIL_FADE_END to VeilInk.copy(alpha = alpha),
-                    1f to VeilInk.copy(alpha = 0f),
+                    0f to ink.copy(alpha = alpha),
+                    full / end to ink.copy(alpha = alpha),
+                    1f to ink.copy(alpha = 0f),
                     startY = top,
                     endY = top + end,
                 )
@@ -258,57 +330,24 @@ private const val VEIL_FADE_END = 0.56f
 
 private const val CHEVRON = "chevron"
 
-private val VeilInk = Color(0xFF0A1028)
-
 /**
- * Píldora con el anillo de hoy y su nivel escrito (024: el anillo solo, de rayas, parecía un indicador de carga). Sin
- * clic propio: tocarla es tocar el panel (004). TalkBack lee el nivel una vez, del anillo.
+ * El velo quieto de detrás de la hora y la batería (030): la tinta de la foto del 55 al 0 % en el alto de la barra de
+ * estado y 16 dp más. Solo existe con la pantalla desplazada ([scroll], en píxeles, leído al dibujar): arriba del todo no
+ * hay nada que tapar.
  */
 @Composable
-private fun ReliabilityPill(level: ReliabilityLevel) {
-    Row(
-        Modifier
-            .testTag("reliability_pill")
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.17f))
-            .padding(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ReliabilityIcon(level, size = 18.dp)
-        Text(
-            text = reliabilityLabel(level),
-            color = Color.White,
-            style = CristalType.bodySmall,
-            maxLines = 1,
-            modifier = Modifier.clearAndSetSemantics { },
-        )
-    }
-}
-
-/** Píldora de ayer con su flecha: sube, baja o igual. */
-@Composable
-private fun YesterdayPill(phrase: String, modifier: Modifier = Modifier) {
-    Row(
+fun StatusVeil(ink: Color, height: Dp, scroll: () -> Int, modifier: Modifier = Modifier) {
+    Box(
         modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.17f))
-            .padding(start = 9.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        trendIcon(phrase)?.let { Image(painterResource(it), contentDescription = null, Modifier.size(16.dp)) }
-        Text(text = phrase, color = Color.White, style = CristalType.bodySmall)
-    }
+            .fillMaxWidth()
+            .height(height)
+            .testTag("status_veil")
+            .drawBehind {
+                val shown = (scroll() / STATUS_VEIL_IN_DP.toPx()).coerceIn(0f, 1f)
+                if (shown > 0f) drawRect(Brush.verticalGradient(listOf(ink.copy(alpha = STATUS_VEIL * shown), ink.copy(alpha = 0f))))
+            },
+    )
 }
 
-/**
- * La frase la escribe `yesterdayPhrase` (024): «3° menos que ayer» lleva la flecha que baja y «3° más que ayer», la que
- * sube. «Igual que ayer» va sin icono.
- */
-@DrawableRes
-internal fun trendIcon(phrase: String): Int? = when {
-    "menos" in phrase -> R.drawable.ic_wx_trend_down
-    "más" in phrase -> R.drawable.ic_wx_trend_up
-    else -> null
-}
+private const val STATUS_VEIL = 0.55f
+private val STATUS_VEIL_IN_DP = 24.dp

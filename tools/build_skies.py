@@ -1,6 +1,7 @@
 """Genera los fondos del cielo (009, H2) a partir de la tabla FONDOS de la maqueta.
 
 Uso: python tools/build_skies.py [--hoja salida.png]
+     python tools/build_skies.py --solo-velos   (030: no toca las fotos; solo vuelve a medir PhotoLooks.kt)
 
 Escribe en app/src/main/res/drawable-nodpi/:
   - sky_<id>.webp (14): degradado + capas de nubes pintadas con ruido, 1080 × 2400, WebP calidad 80.
@@ -96,6 +97,23 @@ ENUM = {
     "nieve": "SNOW", "dorada-despejado": "GOLDEN_CLEAR", "dorada-nubes": "GOLDEN_CLOUDS",
     "noche-despejada": "NIGHT_CLEAR", "noche-nubes": "NIGHT_CLOUDS", "noche-lluvia": "NIGHT_RAIN",
 }
+
+# Las tintas de los velos (030): pizarra azul para todo lo de día, añil para las dos doradas y ciruela solo para el calor
+# fuerte; noche y tormenta, la de siempre. Los mismos valores que `SkyInk` en `ui/scene/SkyInk.kt`. [CARD_TINT] es el
+# centro del degradado de las tarjetas (± CARD_SPREAD de arriba abajo), que sube si la foto lo pide.
+INKS = {"SLATE": (10, 28, 88), "INDIGO": (26, 22, 72), "PLUM": (52, 18, 64), "NIGHT": (10, 16, 40)}
+CARD_TINT = {"SLATE": .68, "INDIGO": .64, "PLUM": .64}
+CARD_SPREAD = .04
+CARD_SECONDARY = .80     # OnCard.Secondary: horas, mínimas, mm, % y detalles de las fichas
+INK_OF = {
+    "calor-fuerte": "PLUM", "dorada-despejado": "INDIGO", "dorada-nubes": "INDIGO", "tormenta": "NIGHT",
+    "noche-despejada": "NIGHT", "noche-nubes": "NIGHT", "noche-lluvia": "NIGHT",
+}
+
+
+def ink_name(fid):
+    return INK_OF.get(fid, "SLATE")
+
 
 # La capa de nubes de delante (VEIL de la maqueta): 2 anchos de pantalla por 0,7 de alto, repetible de lado.
 CAPA = dict(c=[255, 255, 255], sh=[150, 155, 170], a=.9, scale=150, stretch=1.8, lo=.54, hi=.72, y=[.02, .62],
@@ -241,6 +259,11 @@ def ratio_white(c):
     return 1.05 / (lum(c) + .05)
 
 
+def ratio_text(c, a):
+    """Contraste del texto blanco con opacidad [a] sobre los colores [c]."""
+    return (lum(255 * a + c * (1 - a)) + .05) / (lum(c) + .05)
+
+
 def blocks(px, y0, y1, x0, x1, b=20):
     """Medias de bloques de b × b dp (un píxel de cada dos, como la maqueta) en la foto pasada a dp."""
     out = []
@@ -323,12 +346,25 @@ def solve_glass(img, fid=None):
 
     # La cabecera, con el resplandor del sol y el velo parejo que pinta `HeaderVeil` (del todo hasta el 42 % del alto).
     lit = with_fog(px) if fid == "niebla" else px
-    head = blocks(with_flare(lit, FLARES.get(fid)), round(fh * .06), round(fh * .40), round(FW * .08), FW * .92)
+    shown = with_flare(lit, FLARES.get(fid))
+    head = blocks(shown, round(fh * .06), round(fh * .40), round(FW * .08), FW * .92)
+    name = ink_name(fid)
+    ink = INKS[name]
     hv = 0.0
-    while hv < .7 and worst([10, 16, 40], hv, head, .1) < HEAD_TARGET:
+    while hv < .7 and worst(ink, hv, head, .1) < HEAD_TARGET:
         hv += .02
     hv = round(hv, 2)
-    hr = worst([10, 16, 40], hv, head, .1)
+    hr = worst(ink, hv, head, .1)
+    if name in CARD_TINT:
+        # 030: velo de color. Se mide el secundario (80 %) en el borde más claro de la tarjeta y el punto más claro.
+        lit_cards = blocks(shown, round(fh * .27), fh, 0, FW)
+        a = CARD_TINT[name]
+        while True:
+            top = a - CARD_SPREAD
+            r = float(ratio_text(np.array(ink) * top + lit_cards * (1 - top), CARD_SECONDARY).min())
+            if r >= 4.6 or a >= .9:
+                return dict(dark=True, a=round(a, 2), r=r, hv=hv, hr=hr)
+            a += .02
     # El cristal va en degradado: el claro, del 30 % de blanco arriba al 13 % abajo; el velado, de a − 0,06 arriba a
     # a + 0,06 abajo. La maqueta medía con el medio; aquí, con lo peor de cada uno (el borde de arriba de una tarjeta
     # puede caer en cualquier sitio): con el medio, «calor fuerte» se quedaba en 4,4:1 en el OPPO.
@@ -358,15 +394,18 @@ def write_kotlin(looks):
         "",
         "/**",
         " * Cómo se lee el texto blanco sobre cada foto (009, H5), medido por el script como `solveGlass` de la maqueta.",
-        " * [glassTint]: 0 = cristal claro de hoy; si no, alfa del velo de tinta rgb(16,22,46) de las tarjetas.",
-        " * [headerVeil]: alfa del velo de lectura de la cabecera (tinta #0A1028), 0 si no hace falta.",
-        " * [cardContrast] y [headerContrast]: el contraste del texto blanco que queda (≥ 4,5).",
+        " * [ink]: la tinta de los velos de la foto (030). [glassTint]: el centro del velo de las tarjetas; por debajo de",
+        " * `FROST_BELOW` (noche y tormenta) no se usa: llevan el cristal de Ajustes.",
+        " * [headerVeil]: alfa del velo de lectura de la cabecera, 0 si no hace falta.",
+        " * [cardContrast]: el del texto secundario (80 %) en el punto más claro de las tarjetas (de noche y con tormenta, el",
+        " * del blanco); [headerContrast]: el del blanco en la cabecera (≥ 4,5).",
         " */",
         "data class PhotoLook(",
         "    val glassTint: Float,",
         "    val headerVeil: Float,",
         "    val cardContrast: Float,",
         "    val headerContrast: Float,",
+        "    val ink: SkyInk,",
         ")",
         "",
         "val PHOTO_LOOKS: Map<SkyPhoto, PhotoLook> = mapOf(",
@@ -374,7 +413,7 @@ def write_kotlin(looks):
     for fid, G in looks:
         tint = G["a"] if G["dark"] else 0.0
         lines.append(f"    SkyPhoto.{ENUM[fid]} to PhotoLook({kt_float(tint)}, {kt_float(G['hv'])}, "
-                     f"{kt_float(math.floor(G['r'] * 100) / 100)}, {kt_float(math.floor(G['hr'] * 100) / 100)}),")
+                     f"{kt_float(math.floor(G['r'] * 100) / 100)}, {kt_float(math.floor(G['hr'] * 100) / 100)}, SkyInk.{ink_name(fid)}),")
     lines.append(")")
     lines.append("")
     data = "\n".join(lines).encode("utf-8")
@@ -400,7 +439,7 @@ def contact_sheet(photos, capa, looks, path):
         y = pad + (i // cols) * (th + 56 + pad)
         thumb = img.resize((tw, th), Image.LANCZOS).convert("RGBA")
         G = looks[fid]
-        tint = (16, 22, 46) if G["dark"] else (255, 255, 255)
+        tint = INKS[ink_name(fid)] if G["dark"] else (255, 255, 255)
         a = G["a"]
         over = Image.new("RGBA", thumb.size, (0, 0, 0, 0))
         od = ImageDraw.Draw(over)
@@ -425,8 +464,22 @@ def contact_sheet(photos, capa, looks, path):
     sheet.save(path)
 
 
+def only_looks():
+    """Vuelve a medir los velos con las fotos que ya hay en `res/` y escribe PhotoLooks.kt, sin repintar nada."""
+    looks = []
+    for fid in FONDOS:
+        img = Image.open(os.path.join(RES_DIR, "sky_" + fid.replace("-", "_") + ".webp")).convert("RGB")
+        G = solve_glass(img, fid)
+        looks.append((fid, G))
+        print(f"{fid:20s} {ink_name(fid):7s} tarjeta {G['a'] if G['dark'] else 0:.2f} {G['r']:.2f}:1 · cabecera {G['hv']:.2f} {G['hr']:.2f}:1")
+    write_kotlin(looks)
+
+
 def main():
     args = sys.argv[1:]
+    if "--solo-velos" in args:
+        only_looks()
+        return
     sheet_path = args[args.index("--hoja") + 1] if "--hoja" in args else SHEET_DEFAULT
     os.makedirs(RES_DIR, exist_ok=True)
     photos, looks = [], {}

@@ -3,10 +3,12 @@
     <string name="app_name">Tiempo</string>
     <string name="searching_place">Buscando dónde estás…</string>
     <string name="updating">Actualizando…</string>
-    <string name="feels_like">Sensación %1$s°</string>
-    <string name="max_min">Máx %1$s° · Mín %2$s°</string>
+    <string name="feels_like">Sensación %1$s</string>
+    <string name="max_min">Máx %1$s · Mín %2$s</string>
     <!-- 009: la línea de datos de la cabecera sin tarjeta y el Resumen (H11, H12). -->
-    <string name="max_min_feels">Máx %1$s° · Mín %2$s° · Sensación %3$s°</string>
+    <string name="max_min_feels">Máx %1$s · Mín %2$s · Sensación %3$s</string>
+    <string name="header_doubt_medium">Previsión menos segura</string>
+    <string name="header_doubt_low">Previsión poco segura</string>
     <string name="summary_title">Resumen</string>
     <string name="open_warning">Abre el aviso</string>
     <string name="offline_title">Sin conexión</string>
@@ -29,6 +31,12 @@
     <string name="now">Ahora</string>
     <!-- 019: la fila de lluvia de las horas cuando ninguna llega al 20 % -->
     <string name="hours_dry_24h">Sin lluvia en las próximas 24 h</string>
+    <!-- 030: lo de la lluvia, una vez y en la fila del título, antes de la ›. -->
+    <string name="rain_note_dry">sin lluvia</string>
+    <string name="rain_note_mm">lluvia en mm</string>
+    <string name="less_sure">%1$s, menos seguro</string>
+    <string name="day_row_spoken">%1$s: %2$s, máxima de %3$d grados y mínima de %4$d</string>
+    <string name="open_day">Ver el día</string>
     <string name="hours_dry_day">Sin lluvia en todo el día</string>
     <!-- 019: TalkBack de una columna de horas: «14:00, 21 grados, nubes, 40 % de lluvia» -->
     <string name="hour_spoken_time">%1$02d:00</string>
@@ -120,10 +128,12 @@
     <string name="moon_card_description">Luna: %1$s, %2$d por ciento. %3$s</string>
     <!-- TalkBack de la ficha del sol: «Sol, 06:44 – 21:43, 14 h 59 min de luz» -->
     <string name="sun_card_description">Sol, %1$s, %2$s</string>
-    <string name="reliability_shown">La previsión que ves</string>
-    <string name="reliability_shown_note">La de la lista de 10 días</string>
+    <string name="models_shown">La previsión que ves, %1$s</string>
     <string name="reliability_row">%1$s: %2$s</string>
     <string name="settings">Ajustes</string>
+    <string name="settings_new_version">Ajustes. Hay una versión nueva: %1$s</string>
+    <string name="settings_new_beta">Ajustes. Hay una beta nueva: %1$s</string>
+    <string name="back_to_top">Volver arriba</string>
     <string name="back">Volver</string>
     <string name="temp_spoken">%1$d grados</string>
     <string name="usage_title">Consumo de Open-Meteo</string>
@@ -196,10 +206,6 @@
     <string name="update_retry">Volver a intentarlo</string>
     <string name="update_beta">Recibir versiones beta</string>
     <string name="update_beta_hint">Las versiones nuevas llegan antes, para probarlas, y pueden traer algún fallo. La estable sale después con el mismo fichero.</string>
-    <string name="update_notice">Hay una versión nueva de Tiempo: %1$s</string>
-    <string name="update_notice_beta">Hay una beta nueva de Tiempo: %1$s</string>
-    <string name="update_notice_open">Ver</string>
-    <string name="update_notice_dismiss">No avisar de esta versión</string>
     <string name="usage_note">Estimación de esta app: cuenta lo que pide este móvil, también en segundo plano</string>
     <!-- 016 · parte del día con IA -->
     <string name="ai_title">IA</string>
@@ -322,14 +328,10 @@
     <!-- 004 · página del día -->
     <string name="open_today">Abre el día de hoy</string>
     <string name="day_place">%1$s · %2$s</string>
-    <string name="day_min">Mín %1$s°</string>
-    <string name="day_max">Máxima %1$s°</string>
+    <string name="day_min">Mínima %1$s</string>
+    <string name="day_max">Máxima %1$s</string>
     <!-- TalkBack de las columnas de viento y humedad del día: «Viento: 22 km/h. Del suroeste · máximo a las 17:00» -->
     <string name="day_column_description">%1$s: %2$s</string>
-    <string name="day_rain">Lluvia %1$s · %2$s</string>
-    <string name="day_no_rain">Sin lluvia</string>
-    <string name="day_rain_mm">Lluvia %1$s</string>
-    <string name="day_summary">Resumen del día</string>
     <string name="hour_by_hour">Hora a hora</string>
     <string name="wind_and_humidity">Viento y humedad</string>
     <string name="models">Modelos</string>
@@ -344,12 +346,6 @@
     <!-- 004 · P3: sol y luna, modelos y hojas de 24 h -->
     <string name="sun_and_moon">Sol y luna</string>
     <string name="now_mark">ahora</string>
-    <string name="models_dimmed">Atenuado: se aparta del resto</string>
-    <string name="model_dimmed_state">Se aparta del resto</string>
-    <string name="board_models">modelos\nsecos · con lluvia</string>
-    <string name="board_maxima">máximas\nde los modelos</string>
-    <string name="board_scenarios_dry">secos\nde %1$d escenarios</string>
-    <string name="board_scenarios_wet">con lluvia\nde %1$d escenarios</string>
     <string name="open_next_24">Abre las próximas 24 horas</string>
     <string name="sheet_wind_hint">Próximas 24 horas, de 3 en 3 · el viento y la racha más fuertes de cada tramo; la flecha apunta hacia donde sopla</string>
     <string name="sheet_humidity_hint">Próximas 24 horas por partes del día · humedad mínima y máxima, y el punto de rocío más alto</string>

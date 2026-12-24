@@ -104,6 +104,8 @@ android {
             isReturnDefaultValues = true
             // 008 (H12): Robolectric en varios procesos.
             all {
+                // 030: con los 512 MB de fábrica, los tests que pintan de verdad agotaban la memoria a media pasada.
+                it.maxHeapSize = "1g"
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
                 // 022: los tests corren con la zona y el idioma fijos, igual en este PC que en GitHub (UTC, inglés).
                 // Un test que dependa de la zona del aparato falla aquí también, no solo en GitHub.

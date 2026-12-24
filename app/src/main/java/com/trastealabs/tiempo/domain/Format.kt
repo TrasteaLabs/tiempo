@@ -70,6 +70,9 @@ fun whenText(at: Long, now: Long, zone: ZoneId): String {
     }
 }
 
+/** «24°» y, bajo cero, con el signo menos de verdad («−3°», no un guion) (030). */
+fun degreesText(value: Int): String = if (value < 0) "−${-value}°" else "$value°"
+
 /** «40 %»: el único porcentaje de la app (024), con espacio antes del signo, como manda la RAE. */
 fun percentText(value: Int): String = "$value %"
 
@@ -92,10 +95,12 @@ fun keepUnitsTogether(text: String): String = text.replace(numberThenUnit) { "${
 private val spanish = Locale.forLanguageTag("es-ES")
 
 /** "0 mm", "2 mm", "1,2 mm": la única cifra de lluvia (024), la misma en la lista, la franja del día y su resumen. */
-fun mmText(mm: Double): String {
+fun mmText(mm: Double): String = "${mmFigure(mm)} mm"
+
+/** La misma cifra sin la unidad, donde el título ya dice «lluvia en mm» (030). */
+fun mmFigure(mm: Double): String {
     val whole = mm.roundToInt()
-    val value = if (kotlin.math.abs(mm - whole) < 0.05) whole.toString() else String.format(spanish, "%.1f", mm)
-    return "$value mm"
+    return if (kotlin.math.abs(mm - whole) < 0.05) whole.toString() else String.format(spanish, "%.1f", mm)
 }
 
 /** 024: lo que la lista de 10 días enseña de la lluvia de un día: la probabilidad desde el 20 %, los mm desde 0,05. */

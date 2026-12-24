@@ -26,7 +26,7 @@ class WarningBannerTextTest {
     @Test fun `si acaba otro dia lo dice`() {
         val w = warning(WarningLevel.RED, "nevadas", TestData.at(2025, 6, 10, 22), TestData.at(2025, 6, 11, 8))
         assertEquals("Aviso rojo · nevadas", warningTitle(w))
-        assertEquals("hoy 22:00–mañana 08:00", warningWhenText(w, now, zone))
+        assertEquals("hoy 22:00 a mañana 08:00", warningWhenText(w, now, zone))
     }
 
     @Test fun `hoy y manana dependen del dia local de now`() {
@@ -34,6 +34,11 @@ class WarningBannerTextTest {
         assertEquals("Aviso amarillo · lluvias", warningTitle(w))
         assertEquals("mañana 00:30–06:00", warningWhenText(w, TestData.at(2025, 6, 10, 23, 59), zone))
         assertEquals("hoy 00:30–06:00", warningWhenText(w, TestData.at(2025, 6, 11, 0, 1), zone))
+    }
+
+    @Test fun `del segundo en adelante, el nivel y el fenomeno sin la palabra aviso (030)`() {
+        val w = warning(WarningLevel.ORANGE, "tormentas", TestData.at(2025, 6, 10, 16), TestData.at(2025, 6, 10, 22))
+        assertEquals("Naranja, tormentas", warningShortTitle(w))
     }
 
     @Test fun `la hoja da la vigencia y la fuente con fecha`() {

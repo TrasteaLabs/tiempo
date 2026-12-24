@@ -25,9 +25,9 @@ class YesterdayPhraseTest {
 
     // 024: la flecha sigue a la frase nueva («menos» baja, «más» sube); antes buscaba «frío» y salía siempre la plana.
     @Test fun `la flecha sigue a la frase`() {
-        assertEquals(com.trastealabs.tiempo.R.drawable.ic_wx_trend_down, com.trastealabs.tiempo.ui.trendIcon("3° menos que ayer"))
-        assertEquals(com.trastealabs.tiempo.R.drawable.ic_wx_trend_up, com.trastealabs.tiempo.ui.trendIcon("3° más que ayer"))
-        assertNull(com.trastealabs.tiempo.ui.trendIcon("Igual que ayer"))
+        assertEquals(225f, com.trastealabs.tiempo.ui.trendAngle("3° menos que ayer"))
+        assertEquals(135f, com.trastealabs.tiempo.ui.trendAngle("3° más que ayer"))
+        assertNull(com.trastealabs.tiempo.ui.trendAngle("Igual que ayer"))
     }
 
     @Test fun `sin hora de ayer no hay frase`() {

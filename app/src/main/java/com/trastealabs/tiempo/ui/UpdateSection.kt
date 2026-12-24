@@ -65,56 +65,9 @@ sealed interface UpdateAction {
     data object Download : UpdateAction
     data object Install : UpdateAction
     data object Retry : UpdateAction
-    data object Dismiss : UpdateAction
-}
 
-/**
- * La línea discreta de la principal (021): hay versión nueva, se toca y lleva a Ajustes; la cruz la descarta para esa
- * versión. Nunca un diálogo.
- */
-@Composable
-fun UpdateNotice(release: AppRelease, onOpen: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val dismissLabel = stringResource(R.string.update_notice_dismiss)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .testTag("update_notice")
-            .translucent(RoundedCornerShape(22.dp))
-            .clip(RoundedCornerShape(22.dp)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onOpen)
-                .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Image(painterResource(R.drawable.ic_wx_update), contentDescription = null, Modifier.size(18.dp))
-            Text(
-                stringResource(
-                    if (release.prerelease) R.string.update_notice_beta else R.string.update_notice,
-                    release.versionName,
-                ),
-                color = Color.White,
-                style = sceneText(CristalType.bodyMedium),
-                modifier = Modifier.weight(1f),
-            )
-            Text(stringResource(R.string.update_notice_open), color = Color.White, style = sceneText(CristalType.labelLarge))
-        }
-        Box(
-            Modifier
-                .testTag("update_notice_dismiss")
-                .minimumInteractiveComponentSize()
-                .clickable(role = Role.Button, onClick = onDismiss)
-                .semantics { contentDescription = dismissLabel },
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(painterResource(R.drawable.ic_wx_close), contentDescription = null, Modifier.size(16.dp))
-        }
-    }
+    /** Visto (030): el punto del engranaje se va hasta la versión siguiente. */
+    data object Dismiss : UpdateAction
 }
 
 /**

@@ -1,5 +1,9 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.layout.layout
+import com.trastealabs.tiempo.ui.theme.Tabular
+import com.trastealabs.tiempo.domain.degreesText
 import com.trastealabs.tiempo.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -82,7 +86,8 @@ fun travelAt(from: Int?, steps: List<TravelStep>, ms: Long): TravelStep {
 /**
  * La temperatura de la cabecera. Con [travel] (la entrada en marcha: solo al abrir en frío y con animaciones) cuenta
  * desde [from] hasta [to] siguiendo su reloj; sin ella, la cifra final, quieta. Solo se recompone al cambiar de cifra:
- * el fundido va en la capa, sin recomponer.
+ * el fundido va en la capa, sin recomponer. Mientras cuenta, cifras de ancho fijo; el último paso entra ya en
+ * proporcional, como se queda (030).
  */
 @Composable
 fun TravelingTemp(
@@ -98,7 +103,7 @@ fun TravelingTemp(
     val spoken = stringResource(R.string.temp_spoken, to)
     if (travel == null) {
         Box(modifier.clearAndSetSemantics { contentDescription = spoken }) {
-            Text(text = "$to°", color = color, style = style)
+            HungDegrees(to, color, style)
         }
         return
     }
@@ -109,6 +114,28 @@ fun TravelingTemp(
             .clearAndSetSemantics { contentDescription = spoken }
             .graphicsLayer { alpha = travelAt(from, steps, travel.ms).alpha },
     ) {
-        Text(text = "$value°", color = color, style = style)
+        HungDegrees(value, color, if (value == to) style else style.merge(Tabular))
     }
+}
+
+/**
+ * La cifra con su «°» colgado (030): quien la centra, centra las cifras, y el grado queda fuera de la cuenta. Deja a la
+ * izquierda un hueco igual al ancho del «°», medido en el texto ya compuesto, así que vale con cualquier tamaño de letra.
+ */
+@Composable
+private fun HungDegrees(value: Int, color: Color, style: TextStyle) {
+    val laidOut = remember { arrayOfNulls<TextLayoutResult>(1) }
+    Text(
+        text = degreesText(value),
+        color = color,
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { laidOut[0] = it },
+        modifier = Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val hang = laidOut[0]?.let { it.size.width - it.getHorizontalPosition(it.layoutInput.text.length - 1, true).roundToInt() } ?: 0
+            layout(placeable.width + hang, placeable.height) { placeable.place(hang, 0) }
+        },
+    )
 }

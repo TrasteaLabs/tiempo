@@ -45,6 +45,16 @@ class TextLevelsTest {
         )
     }
 
+    @Test fun `dentro de las tarjetas el secundario al 80 llega a 4,5 en el punto mas claro de las 14 (030)`() {
+        check(mapOf("principal" to OnCard.Text, "secundario" to OnCard.Secondary), setOf("card"))
+        assertEquals(0.80f, OnCard.Secondary.alpha, 0.01f)
+    }
+
+    @Test fun `el 80 no vale fuera de las tarjetas, la cabecera no llega (030)`() {
+        val worst = TEXT_BACKDROPS.filter { it.surface == "header" }.minOf { ratio(OnCard.Secondary, it.r, it.g, it.b) }
+        assertTrue("la cabecera ya admite un secundario: $worst", worst < 4.5f)
+    }
+
     @Test fun `los niveles de Ajustes y Sitios llegan a 4,5 sobre su escena, sus tarjetas y las postales`() {
         check(
             mapOf(
@@ -92,13 +102,13 @@ class TextLevelsTest {
         assertEquals(0.275f, bandShadeAt(0.65f, 0f), 1e-6f)
     }
 
-    @Test fun `con fuerza extra la zona del texto queda a esa fuerza y arriba no se oscurece`() {
+    @Test fun `con fuerza extra la franja queda a esa fuerza desde arriba, donde va la fecha (030)`() {
         assertEquals(SkyPhoto.entries.toSet(), DAY_BAND_SHADE.keys)
         val k = DAY_BAND_SHADE.getValue(SkyPhoto.CLOUDS)
         assertTrue("las nubes piden oscurecido extra", k > 0f)
-        assertEquals(0f, bandShadeAt(0.05f, k), 1e-6f)
-        assertEquals(k, bandShadeAt(0.4f, k), 1e-6f)   // el texto empieza en el 36 %
-        assertTrue(bandShadeAt(0.36f, k) > 0.95f * k)
+        assertEquals(k, bandShadeAt(0f, k), 1e-6f)
+        assertEquals(k, bandShadeAt(0.4f, k), 1e-6f)
+        assertEquals(0.55f, bandShadeAt(1f, 0.3f), 1e-6f)   // abajo, el de siempre si oscurece más
         for (photo in listOf(SkyPhoto.NIGHT_CLEAR, SkyPhoto.NIGHT_CLOUDS, SkyPhoto.NIGHT_RAIN)) {
             assertEquals(photo.name, 0f, DAY_BAND_SHADE.getValue(photo))
         }

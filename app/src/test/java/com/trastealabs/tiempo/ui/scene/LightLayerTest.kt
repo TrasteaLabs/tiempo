@@ -93,6 +93,27 @@ class LightLayerTest {
         assertFalse(render(stars).contentEquals(render(stars, scroll = 200f)))
     }
 
+    /** Un móvil de verdad: 411 × 900 dp a 1 px/dp. */
+    private val BAR = 40f
+    private fun phoneLayer(effects: SkyEffects) = LightLayer(effects, 411f, 900f, 1f, PhotoCache(context).cloudLayer(900))
+
+    @Test fun `ninguna estrella cae en el texto de la cabecera ni en el disco de la luna (030)`() {
+        val stars = phoneLayer(effectsOf(Sky.CLEAR, DayMoment.NIGHT)).stars(BAR)
+        assertTrue("quedan ${stars.size} estrellas", stars.size >= 15)
+        for (s in stars) {
+            assertFalse("$s en el texto", s.x in 411 * 0.16f..411 * 0.84f && s.y in BAR + 12f..BAR + 300f)
+            assertTrue("$s en la luna", kotlin.math.hypot(s.x - 411 * MOON_X, s.y - BAR - moonSpot(411f).y) > moonSpot(411f).d / 2)
+            assertTrue("$s por debajo del 38 %", s.y <= 900 * 0.38f)
+        }
+    }
+
+    @Test fun `a 200 dp de desplazamiento no queda ninguna estrella (030)`() {
+        val night = layer(effectsOf(Sky.CLEAR, DayMoment.NIGHT))
+        val image = ImageBitmap(w, h)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(w.toFloat(), h.toFloat())) { night.drawBack(this, 200f) }
+        assertEquals(0, IntArray(w * h).also { image.readPixels(it) }.painted())
+    }
+
     @Test fun `ya no hay nada que dependa del tiempo`() {
         val source = java.io.File("src/main/java/com/trastealabs/tiempo/ui/scene/LightLayer.kt").readText()
         for (gone in listOf("flashAt", "enterAt", "breathAt", "seconds: Double", "still: Boolean")) {

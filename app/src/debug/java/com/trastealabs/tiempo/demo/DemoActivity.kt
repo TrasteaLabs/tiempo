@@ -96,6 +96,9 @@ import kotlin.concurrent.thread
  * Parte de la IA (016 P4): `--es ai dry|rain|wet` (parte inventado; `rain` y `wet` con la escena de lluvia, `wet` con su aviso).
  * Sin clave de IA (021): `--es aikey none` pinta Ajustes › IA como la ve quien no ha puesto clave.
  *
+ * Cabecera (030): `--ei temp -12` cambia la temperatura de ahora y `--es rel low` deja la previsión de hoy poco segura
+ * (`none`, sin fiabilidad).
+ *
  * Pregunta (018 P4): `--es ask closed|writing|asking|answer|stale|offtopic|fail|cap` pinta la píldora al pie del Resumen y,
  * salvo `closed` y `cap` (píldora apagada por el tope), abre la hoja en ese estado. En `writing` se puede escribir y enviar:
  * contesta con una respuesta inventada a los 1,5 s. Con `--es open-saved 0` la píldora sale en un guardado.
@@ -126,7 +129,12 @@ class DemoActivity : ComponentActivity() {
         val snapshot = checkNotNull(stored.snapshot).let {
             it.copy(air = demoAir(intent.getStringExtra("air"), intent.getStringExtra("pollen"), now, ZoneId.of(it.zoneId)))
         }.let { if (warningCount >= 0) it.copy(warnings = demoWarnings(warningCount, long, now)) else it }
-        val reliability = if (intent.getStringExtra("rel") == "none") null else demoReliability(now)
+            .let { if (intent.hasExtra("temp")) it.copy(current = it.current.copy(temperatureC = intent.getIntExtra("temp", 0).toDouble())) else it }
+        val reliability = when (intent.getStringExtra("rel")) {
+            "none" -> null
+            "low" -> demoReliability(now).let { r -> r.copy(days = listOf(r.days.first().copy(wetScenarios = 58)) + r.days.drop(1)) }
+            else -> demoReliability(now)
+        }
         val state = UiState.Content(
             snapshot = snapshot,
             now = now,

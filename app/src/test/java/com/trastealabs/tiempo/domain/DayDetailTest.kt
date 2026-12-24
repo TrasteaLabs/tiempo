@@ -76,13 +76,13 @@ class DayDetailTest {
         assertEquals(false, wind.calm)
         assertEquals("22 km/h", wind.speed)
         assertEquals(45, wind.towardsDeg)            // viene del suroeste, sopla hacia el noreste
-        assertEquals("Del suroeste · máximo a las 17:00", wind.detail)
-        assertEquals("Rachas 41 km/h", wind.gusts)
+        assertEquals("Del suroeste, rachas de 41", wind.detail)
+        assertEquals("Máximo a las 17:00", wind.peak)
     }
 
     @Test fun `si empatan, la primera hora`() {
         val speeds = (0..23).map { if (it == 9 || it == 14) 20.0 else 5.0 }
-        assertEquals("Del suroeste · máximo a las 09:00", dayWind(windDay(speeds), zone)!!.detail)
+        assertEquals("Máximo a las 09:00", dayWind(windDay(speeds), zone)!!.peak)
     }
 
     @Test fun `calma con 4,4 y no con 4,6`() {
@@ -91,7 +91,7 @@ class DayDetailTest {
         assertEquals("Calma", calm.speed)
         assertNull(calm.towardsDeg)
         assertEquals("No llega a 5 km/h en todo el día", calm.detail)
-        assertNull(calm.gusts)
+        assertNull(calm.peak)
 
         val breeze = dayWind(windDay((0..23).map { 4.6 }), zone)!!
         assertEquals(false, breeze.calm)
@@ -102,8 +102,26 @@ class DayDetailTest {
         val speeds = (0..23).map { if (it == 17) 22.0 else 8.0 }
         val wind = dayWind(windDay(speeds, dirs = speeds.map { null }, gusts = speeds.map { null }), zone)!!
         assertNull(wind.towardsDeg)
-        assertEquals("Máximo a las 17:00", wind.detail)
-        assertNull(wind.gusts)
+        assertNull(wind.detail)
+        assertEquals("Máximo a las 17:00", wind.peak)
+        // Sin dirección, solo las rachas.
+        assertEquals("Rachas de 44", dayWind(windDay(speeds, dirs = speeds.map { null }), zone)!!.detail)
+    }
+
+    // ---------- 030: por dónde se abre un día que no es hoy ----------
+
+    @Test fun `un dia que no es hoy se abre a las 08 o una hora antes de que llueva`() {
+        val dry = windDay((0..23).map { 8.0 })
+        fun rainAt(vararg at: Int) = dry.mapIndexed { i, h -> if (i in at) h.copy(precipMm = 1.0) else h }
+        assertEquals(8, openingColumn(dry, zone))
+        assertEquals(8, openingColumn(rainAt(15), zone))
+        assertEquals(8, openingColumn(rainAt(8), zone))
+        assertEquals(6, openingColumn(rainAt(7, 15), zone))
+        assertEquals(0, openingColumn(rainAt(0), zone))
+        assertEquals(0, openingColumn(rainAt(1), zone))
+        // Pocas horas (el último día) o ninguna.
+        assertEquals(0, openingColumn(dry.take(5), zone))
+        assertEquals(0, openingColumn(emptyList(), zone))
     }
 
     @Test fun `sin datos de viento no hay tarjeta`() {

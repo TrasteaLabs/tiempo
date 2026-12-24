@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.ui.theme.OnCard
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.trastealabs.tiempo.ui.theme.OnSky
@@ -106,7 +107,7 @@ internal fun AirTile(air: AirNow, onClick: (() -> Unit)?, modifier: Modifier = M
             air.cause?.let {
                 Text(
                     it.label,
-                    color = OnSky.Secondary,
+                    color = OnCard.Secondary,
                     style = sceneText(TileDetail),
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -148,7 +149,7 @@ internal fun PollenTile(pollen: PollenToday, onClick: (() -> Unit)?, modifier: M
                 )
                 Text(
                     "${next.label}: ${next.types.levels()}",
-                    color = OnSky.Secondary,
+                    color = OnCard.Secondary,
                     style = sceneText(TileDetail),
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -179,7 +180,7 @@ private fun WideTile(spoken: String, onClick: (() -> Unit)?, modifier: Modifier,
             }
             .translucent(TileShape)
             .then(click)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

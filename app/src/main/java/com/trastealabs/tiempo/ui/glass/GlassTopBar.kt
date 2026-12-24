@@ -1,5 +1,30 @@
 package com.trastealabs.tiempo.ui.glass
 
+import androidx.compose.foundation.layout.defaultMinSize
+import com.trastealabs.tiempo.ui.theme.CristalType
+import com.trastealabs.tiempo.domain.degreesText
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -55,7 +80,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
  * (sin plegar, el título grande va sobre la escena sin franja). La usan `SettingsScreen` y `PlacesScreen` dentro de un
  * `Scaffold` con `nestedScroll(scrollBehavior.nestedScrollConnection)`.
  *
- * Sin márgenes de ventana: las pantallas secundarias ya van dentro de `safeDrawingPadding`. [actions] va a la derecha
+ * El cristal nace en el canto de arriba de la pantalla (030): la barra lleva dentro el hueco de la barra de estado y el
+ * contenido pasa por detrás; las pantallas secundarias solo ponen los lados y el teclado. [actions] va a la derecha
  * («Editar» en Sitios). Con [opaque] (el ahorro de batería, Cristal 1.4 §5; 019) la franja es la superficie opaca de las
  * hojas, sin desenfoque en vivo.
  */
@@ -82,7 +108,7 @@ fun GlassTopBar(
             title = { Text(title, color = Color.White, modifier = Modifier.semantics { heading() }) },
             navigationIcon = { BackButton(onBack) },
             actions = actions,
-            windowInsets = WindowInsets(0, 0, 0, 0),
+            windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent,
                 scrolledContainerColor = Color.Transparent,
@@ -94,6 +120,133 @@ fun GlassTopBar(
         )
     }
 }
+
+/** Lo que mide la barra plegada por debajo de la barra de estado. */
+val FoldedBarHeight = 52.dp
+
+/**
+ * La barra plegada de la principal (030): cuando la cifra grande sale por arriba ([shown]) entra, con el fundido de efectos
+ * del tema, el mismo cristal que en Ajustes y Sitios, con tres cosas: el sitio ([place]), que abre Sitios; el cielo y la
+ * temperatura, que vuelven arriba; y el engranaje. Arriba del todo no existe, ni para el dedo ni para el lector. Con
+ * [opaque] (ahorro de batería), sin desenfoque.
+ */
+@Composable
+fun FoldedBar(
+    shown: Boolean,
+    place: String,
+    placeSaid: String,
+    onPlace: () -> Unit,
+    @DrawableRes skyIcon: Int,
+    sky: String,
+    temperature: Int,
+    onTop: () -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    news: String? = null,
+    opaque: Boolean = rememberPowerSave(),
+) {
+    val alpha = animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "barra")
+    val gone by remember { derivedStateOf { alpha.value <= 0.01f } }
+    if (!shown && gone) return
+    Box(
+        modifier
+            .fillMaxWidth()
+            .testTag("folded_bar")
+            // Se lee antes que lo que pasa por debajo.
+            .semantics {
+                isTraversalGroup = true
+                traversalIndex = -1f
+            }
+            .graphicsLayer { this.alpha = alpha.value },
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .testTag(if (opaque) "folded_bar_opaque" else "folded_bar_glass")
+                .then(if (opaque) Modifier.background(CristalColors.SheetSurface) else Modifier.glass(RectangleShape))
+                // Lo de debajo no se toca a través de la barra.
+                .pointerInput(Unit) { detectTapGestures { } },
+        )
+        Row(
+            Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .fillMaxWidth()
+                .heightIn(min = FoldedBarHeight)
+                .padding(start = 8.dp, end = GearEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                Row(
+                    Modifier
+                        .testTag("folded_place")
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(role = Role.Button, onClick = onPlace)
+                        .semantics { contentDescription = placeSaid }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        place,
+                        color = Color.White,
+                        style = CristalType.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics { },
+                    )
+                    Image(painterResource(R.drawable.ic_wx_expand), contentDescription = null, Modifier.size(20.dp))
+                }
+            }
+            val said = stringResource(R.string.temp_spoken, temperature) + ", " + sky.lowercase()
+            Row(
+                Modifier
+                    .testTag("folded_temp")
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.back_to_top), onClick = onTop)
+                    .semantics { contentDescription = said }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Image(painterResource(skyIcon), contentDescription = null, Modifier.size(20.dp))
+                Text(degreesText(temperature), color = Color.White, style = CristalType.titleLarge, modifier = Modifier.clearAndSetSemantics { })
+            }
+            SettingsGear(onSettings, news = news)
+        }
+    }
+}
+
+/** Lo que queda entre la zona táctil del engranaje y el canto: el dibujo, de 24 dp en una zona de 48, cae a 16. */
+internal val GearEnd = 4.dp
+
+/**
+ * «Ajustes» en la principal (030): un engranaje sin círculo, a la altura de «Donde estoy» y en la barra plegada. Con versión
+ * nueva ([news], la frase entera para el lector), un punto blanco.
+ */
+@Composable
+fun SettingsGear(onClick: () -> Unit, modifier: Modifier = Modifier, news: String? = null) {
+    val said = news ?: stringResource(R.string.settings)
+    Box(
+        modifier
+            .testTag("settings_gear")
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = said },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.ic_wx_settings), contentDescription = null, Modifier.size(24.dp))
+        if (news != null) {
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 7.dp).size(8.dp).background(Color.White, CircleShape).testTag("settings_dot"))
+        }
+    }
+}
+
+/** El alto de la barra de gestos: va al final de lo que se desplaza, que pasa por detrás de ella (030). */
+@Composable
+fun navigationBar(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 /** La flecha de volver: el círculo translúcido de siempre, con la onda de Material al pulsar. */
 @Composable

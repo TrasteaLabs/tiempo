@@ -126,8 +126,9 @@ class GlassTopBarTest {
         val code = text.lines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") || it.trim().startsWith("/*") }
         // 019: la única otra es la superficie opaca del ahorro de batería, en la misma línea que el cristal.
         val other = code.filter { l -> listOf(".background(", "drawBehind", "drawRect", "Surface(", "Brush.").any { it in l } }
-        assertTrue("la barra no pinta fondo propio: $other", other.all { "if (opaque)" in it && ".glass(" in it })
-        assertEquals("un solo .glass( en la barra", 1, code.count { ".glass(" in it })
+        // 030: y el punto blanco de versión nueva, que no es fondo.
+        assertTrue("la barra no pinta fondo propio: $other", other.all { ("if (opaque)" in it && ".glass(" in it) || "settings_dot" in it })
+        assertEquals("un .glass( en la barra de Ajustes y Sitios y otro en la plegada de la principal", 2, code.count { ".glass(" in it })
     }
 
     @Test fun `con ahorro de bateria la barra es opaca y sin cristal (019)`() {

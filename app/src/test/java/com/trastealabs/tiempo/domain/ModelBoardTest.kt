@@ -11,7 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** H9 y H10 de la 004: atenuados y marcador de los modelos, con datos inventados (C5). */
+/** H9 de la 004 (atenuados) y la frase, el pie y la escala de la gráfica de modelos (030), con datos inventados (C5). */
 class ModelBoardTest {
     private fun m(model: WeatherModel, maxC: Double, mm: Double = 0.0) = ModelDay(model, 2, maxC, mm)
 
@@ -61,69 +61,70 @@ class ModelBoardTest {
         assertEquals(oneApart.map { it.model }, dimmedModels(oneApart).map { it.first.day.model })
     }
 
-    // ---------- H10 · marcador y TalkBack ----------
+    // ---------- 030 · la frase ----------
 
-    @Test fun `el ejemplo de la spec palabra por palabra (H10)`() {
-        // 34 de 122 con lluvia: 88 secos, el 72,1 %.
-        val board = modelBoard(day(oneApart, wet = 34))
-        assertEquals(ModelBoard(6, 5, 1, 17, 21, 122, 72, true), board)
-        assertEquals(
-            "5 modelos dan el día seco y 1 con lluvia. Máximas de 17 a 21 grados. De 122 escenarios, el 72 % salen secos.",
-            board.spoken(),
-        )
+    @Test fun `si coinciden, lo que ven y de cuanto a cuanto`() {
+        assertEquals("Los 6 modelos coinciden en un día seco, de 20 a 22°", modelsPhrase(agree))
+        assertEquals("Los 6 modelos coinciden en un día con lluvia, de 20 a 22°", modelsPhrase(agree.map { it.copy(precipMm = 4.0) }))
+        assertEquals("Los 2 modelos coinciden en un día seco, con 20°", modelsPhrase(listOf(m(ECMWF, 20.2), m(GFS, 19.8))))
+        assertEquals("Los 2 modelos coinciden en un día seco, de −3 a −1°", modelsPhrase(listOf(m(ECMWF, -3.0), m(GFS, -1.0))))
     }
 
-    @Test fun `todos coinciden`() {
-        val board = modelBoard(day(agree))
-        assertEquals(ModelBoard(6, 6, 0, 20, 22, 122, 100, true), board)
-        assertEquals("6 modelos dan el día seco. Máximas de 20 a 22 grados. De 122 escenarios, el 100 % salen secos.", board.spoken())
+    @Test fun `el que se aparta por la lluvia, con sus milimetros`() {
+        assertEquals("5 de 6 no ven lluvia; el francés sí, 2,8 mm", modelsPhrase(oneApart))
+        // Las filas enseñan 0,8 mm: ni «no ven» ni «seco».
+        assertEquals("5 de 6 apenas ven lluvia; el francés sí, 2,8 mm", modelsPhrase(oneApart.map { if (it.model == GEM) it.copy(precipMm = 0.8) else it }))
+        assertEquals("Los 6 modelos coinciden en un día casi seco, de 20 a 22°", modelsPhrase(agree.map { if (it.model == GEM) it.copy(precipMm = 0.8) else it }))
+        val oneDry = agree.map { if (it.model == METEO_FRANCE) it else it.copy(precipMm = 4.0) }
+        assertEquals("5 de 6 ven lluvia; el francés no", modelsPhrase(oneDry))
+        assertEquals("5 de 6 ven lluvia; el francés apenas", modelsPhrase(oneDry.map { if (it.model == METEO_FRANCE) it.copy(precipMm = 0.8) else it }))
+        val two = agree.map { if (it.model == METEO_FRANCE || it.model == GEM) it.copy(precipMm = 4.0) else it }
+        assertEquals("4 de 6 no ven lluvia; el francés y el canadiense sí", modelsPhrase(two))
     }
 
-    @Test fun `divididos, con la mayoria de escenarios con lluvia`() {
-        // 66 de 122 con lluvia: el 54,1 %.
-        val board = modelBoard(day(split, wet = 66))
-        assertEquals(ModelBoard(5, 2, 3, 18, 23, 122, 54, false), board)
-        assertEquals(
-            "2 modelos dan el día seco y 3 con lluvia. Máximas de 18 a 23 grados. De 122 escenarios, el 54 % salen con lluvia.",
-            board.spoken(),
-        )
-        val oneDry = modelBoard(day(listOf(m(ECMWF, 20.0), m(GFS, 20.0, 3.0), m(GEM, 21.0, 2.0)), wet = 66))
-        assertTrue(oneDry.spoken(), oneDry.spoken().startsWith("1 modelo da el día seco y 2 con lluvia."))
+    @Test fun `el que se aparta solo por la maxima`() {
+        fun french(c: Double) = agree.map { if (it.model == METEO_FRANCE) it.copy(maxC = c) else it }
+        assertEquals("Los 6 modelos ven un día seco; el francés se queda en 17°", modelsPhrase(french(17.0)))
+        assertEquals("Los 6 modelos ven un día seco; el francés sube a 26°", modelsPhrase(french(26.0)))
+        val two = french(17.0).map { if (it.model == GEM) it.copy(maxC = 26.0) else it }
+        assertEquals("Los 6 modelos ven un día seco; el francés y el canadiense se apartan en la máxima", modelsPhrase(two))
     }
 
-    @Test fun `2 de 2`() {
-        val board = modelBoard(day(twoOfTwo))
-        assertEquals(2, board.models)
-        assertEquals("2 modelos dan el día seco. Máximas de 14 a 20 grados. De 122 escenarios, el 100 % salen secos.", board.spoken())
+    @Test fun `si van divididos lo dice`() {
+        assertEquals("Los modelos van divididos, 3 ven lluvia y 2 no, de 18 a 23°", modelsPhrase(split))
+        assertEquals("Los modelos van divididos, 1 ve lluvia y 1 no, con 20°", modelsPhrase(listOf(m(ECMWF, 20.0, 3.0), m(GFS, 20.0))))
+        assertEquals("Los 2 modelos ven un día seco, pero van de 14 a 20°", modelsPhrase(twoOfTwo))
     }
 
-    @Test fun `un solo modelo`() {
-        val board = modelBoard(day(listOf(m(GFS, 18.0, 4.0)), scenarios = 82, wet = 82))
-        assertEquals(ModelBoard(1, 0, 1, 18, 18, 82, 100, false), board)
-        assertEquals("1 modelo da el día con lluvia. Máxima de 18 grados. De 82 escenarios, el 100 % salen con lluvia.", board.spoken())
+    @Test fun `un solo modelo o ninguno`() {
+        assertEquals("Solo llega un modelo, el americano, con lluvia y 18°", modelsPhrase(listOf(m(GFS, 18.0, 4.0))))
+        assertEquals(null, modelsPhrase(emptyList()))
     }
 
-    @Test fun `varios modelos con la misma maxima`() {
-        val board = modelBoard(day(listOf(m(ECMWF, 20.2), m(GFS, 19.8)), wet = 24))
-        assertEquals(20, board.maxLow)
-        assertEquals(20, board.maxHigh)
-        assertTrue(board.spoken(), board.spoken().contains("Máximas de 20 grados."))
+    // ---------- 030 · el pie, la escala y TalkBack ----------
+
+    @Test fun `las simulaciones, truncadas y al 50 sin lluvia`() {
+        assertEquals("Y de 122 simulaciones, el 100 % sin lluvia", simulationsText(day(agree)))
+        assertEquals("Y de 122 simulaciones, el 72 % sin lluvia", simulationsText(day(oneApart, wet = 34)))
+        assertEquals("Y de 122 simulaciones, el 54 % con lluvia", simulationsText(day(split, wet = 66)))
+        assertEquals("Y de 100 simulaciones, el 50 % sin lluvia", simulationsText(day(agree, scenarios = 100, wet = 50)))
+        assertEquals("Y de 125 simulaciones, el 89 % sin lluvia", simulationsText(day(agree, scenarios = 125, wet = 13)))
+        assertEquals("De 122 simulaciones, el 80 % sin lluvia", simulationsText(day(emptyList(), wet = 24)))
+        assertEquals(null, simulationsText(day(agree, scenarios = 0)))
     }
 
-    @Test fun `escenarios al 50 por ciento dicen secos (diseno)`() {
-        val board = modelBoard(day(agree, scenarios = 100, wet = 50))
-        assertTrue(board.scenariosDry)
-        assertEquals(50, board.scenarioPct)
-        assertTrue(board.spoken(), board.spoken().endsWith("De 100 escenarios, el 50 % salen secos."))
+    @Test fun `la escala mide como poco 8 grados y coge todas las maximas`() {
+        val tight = modelScale(listOf(20.0, 21.0, 21.0))
+        assertEquals(16.5, tight.start, 1e-9)
+        assertEquals(24.5, tight.endInclusive, 1e-9)
+        val wide = modelScale(listOf(10.0, 25.0))
+        assertEquals(9.0, wide.start, 1e-9)
+        assertEquals(26.0, wide.endInclusive, 1e-9)
+        assertEquals(8.0, modelScale(listOf(-4.0)).let { it.endInclusive - it.start }, 1e-9)
     }
 
-    @Test fun `el porcentaje se trunca (89,6 da 89)`() {
-        assertEquals(89, modelBoard(day(agree, scenarios = 125, wet = 13)).scenarioPct)
-    }
-
-    @Test fun `sin modelos solo los escenarios`() {
-        val board = modelBoard(day(emptyList(), wet = 24))
-        assertEquals(ModelBoard(0, 0, 0, 0, 0, 122, 80, true), board)
-        assertEquals("De 122 escenarios, el 80 % salen secos.", board.spoken())
+    @Test fun `TalkBack lee cada fila como una frase`() {
+        assertEquals("Francés, 17 grados, 2,8 mm, se aparta del resto", modelSpoken(m(METEO_FRANCE, 17.0, 2.8), dimmed = true))
+        assertEquals("Europeo, 21 grados, sin lluvia", modelSpoken(m(ECMWF, 21.0), dimmed = false))
     }
 }

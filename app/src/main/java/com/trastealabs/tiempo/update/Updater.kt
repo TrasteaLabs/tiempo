@@ -46,7 +46,7 @@ data class UpdateState(
     val dismissedCode: Int,
     val download: DownloadState,
 ) {
-    /** La línea de la principal: hay versión nueva y no se ha descartado esa. */
+    /** El punto del engranaje de la principal: hay versión nueva y no se ha descartado esa. */
     val showNotice: Boolean get() = enabled && available != null && available.versionCode != dismissedCode
 }
 

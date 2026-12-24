@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -43,7 +44,9 @@ import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.DstShift
 import com.trastealabs.tiempo.domain.HourPoint
 import com.trastealabs.tiempo.domain.skyOf
+import com.trastealabs.tiempo.domain.HourRainKind
 import com.trastealabs.tiempo.domain.hourRainRow
+import com.trastealabs.tiempo.domain.mmFigure
 import com.trastealabs.tiempo.domain.RAIN_BAR_FROM_MM
 import com.trastealabs.tiempo.ui.theme.skyLabel
 import androidx.compose.runtime.remember
@@ -51,6 +54,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import kotlin.math.roundToInt
 import com.trastealabs.tiempo.ui.glass.sceneText
+import com.trastealabs.tiempo.ui.theme.OnCard
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.Tabular
 import com.trastealabs.tiempo.ui.theme.WeatherIcon
@@ -59,12 +63,12 @@ import com.trastealabs.tiempo.ui.theme.millimetres
 import com.trastealabs.tiempo.ui.theme.percent
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
 // Medidas de cada columna, de arriba abajo, con la letra al 100 %. Con la letra del sistema más grande crecen con ella
 // (hasta el 200 %, 019): a 52 dp «Ahora» se partía y las cifras se pisaban.
-private val BaseColumnWidth = 52.dp
 private val BaseIconTop = 22.dp
 private val BaseDotTop = 78.dp          // la temperatura más alta
 private val BaseDotBottom = 118.dp      // la más baja
@@ -74,11 +78,42 @@ private val BaseBarMax = 28.dp
 // una barra mínima parecía un error.
 private val BaseMmTop = 160.dp
 private val BasePercentTop = 176.dp
-private val BaseChartHeight = 194.dp
+/** 030: sin barras, el % sube junto a la curva. */
+private val PercentOnlyTop = 134.dp
 
-// 024: sin lluvia en ninguna hora no se guarda el sitio de las barras: la frase va justo debajo de la línea.
-private val BaseDryTextTop = 140.dp
-private val BaseDryChartHeight = 162.dp
+/** 030: tres alturas, según lo que haya que enseñar de la lluvia; ningún hueco guardado para barras que no hay. */
+internal fun chartHeight(kind: HourRainKind): Dp = when (kind) {
+    HourRainKind.BARS -> 194.dp
+    HourRainKind.PERCENT -> 152.dp
+    HourRainKind.DRY -> 136.dp
+}
+
+/** El hueco de la tira antes de la primera columna y después de la última. */
+private val StripEdge = 4.dp
+
+/**
+ * 030: el ancho de cada columna sale de la tarjeta ([width]) para que siempre asome media hora por la derecha (7,5 en un
+ * móvil normal): la hora cortada invita a deslizar. Como poco 50 dp, que con la letra grande ([k]) crecen algo menos que ella.
+ */
+internal fun hourColumnWidth(width: Dp, k: Float): Dp {
+    val least = 50.dp * (1f + (k - 1f) * 0.7f)
+    val shown = (floor((width - StripEdge) / least - 0.5f) + 0.5f).coerceAtLeast(1.5f)
+    return (width - StripEdge) / shown
+}
+
+/** «sin lluvia» o «lluvia en mm», a la derecha del título de una tarjeta de horas (030); [dryText] es lo que lee TalkBack. */
+@Composable
+fun RainNote(hours: List<HourPoint>, dryText: String, modifier: Modifier = Modifier, color: Color = OnCard.Secondary) {
+    val kind = remember(hours) { hourRainRow(hours).kind }
+    if (kind == HourRainKind.PERCENT || hours.isEmpty()) return
+    val dry = kind == HourRainKind.DRY
+    Text(
+        stringResource(if (dry) R.string.rain_note_dry else R.string.rain_note_mm),
+        modifier.testTag("rain_note").then(if (dry) Modifier.semantics { contentDescription = dryText } else Modifier.clearAndSetSemantics { }),
+        color = color,
+        style = sceneText(CristalType.labelMedium),
+    )
+}
 
 /**
  * Las horas que ya han pasado (hoy en la página del día), y su tramo de línea. Se apaga el dibujo (barras, puntos,
@@ -94,7 +129,8 @@ private var SemanticsPropertyReceiver.pastHour by PastHourKey
 /**
  * Gráfica de horas (H3; en la 004 también la del día): línea de temperatura y barras de lluvia, deslizando de lado.
  * [nowIndex] es la columna resaltada, con «Ahora» y el punto grande; las anteriores van atenuadas. `null`: ninguna.
- * Con [dst], una raya discontinua blanca antes de esa columna (cambio de hora). Se abre enseñando «Ahora».
+ * Con [dst], una raya discontinua blanca antes de esa columna (cambio de hora). Se abre enseñando «Ahora». Lo de la lluvia
+ * que vale para toda la tira («sin lluvia», «lluvia en mm») va en el título de su tarjeta ([RainNote]).
  */
 @Composable
 fun HourlyChart(
@@ -103,20 +139,21 @@ fun HourlyChart(
     modifier: Modifier = Modifier,
     nowIndex: Int? = 0,
     dst: DstShift? = null,
-    dryText: String = stringResource(R.string.hours_dry_24h),
     /** 024: tocar una hora (null: no se tocan). Un toque abre; deslizar de lado sigue moviendo las horas. */
     onHourClick: ((HourPoint) -> Unit)? = null,
+    /** 030: sin «Ahora», la primera columna que se ve al abrir (la tira empieza antes, a un gesto a la izquierda). */
+    openAt: Int = 0,
 ) {
     if (hours.isEmpty()) return
+    BoxWithConstraints(modifier) {
     val k = LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    val ColumnWidth = BaseColumnWidth * k
-    val IconTop = BaseIconTop * k
+    val ColumnWidth = hourColumnWidth(maxWidth, k)
     val DotTop = BaseDotTop * k
     val DotBottom = BaseDotBottom * k
     val BarBottom = BaseBarBottom * k
     val BarMax = BaseBarMax * k
     val rain = remember(hours) { hourRainRow(hours) }
-    val ChartHeight = (if (rain.dry) BaseDryChartHeight else BaseChartHeight) * k
+    val ChartHeight = chartHeight(rain.kind) * k
     val low = hours.minOf { it.temperatureC }
     val span = max(hours.maxOf { it.temperatureC } - low, 1.0)
     // Lo más alto llena la barra, pero sin que una llovizna parezca un diluvio.
@@ -127,10 +164,12 @@ fun HourlyChart(
     val scroll = rememberScrollState()
     val columnPx = with(LocalDensity.current) { ColumnWidth.roundToPx() }
     // La columna de antes de «Ahora» en el borde izquierdo.
-    LaunchedEffect(nowIndex, columnPx) { if (nowIndex != null && nowIndex > 1) scroll.scrollTo((nowIndex - 1) * columnPx) }
+    LaunchedEffect(nowIndex, openAt, columnPx) {
+        val first = if (nowIndex != null) nowIndex - 1 else openAt
+        if (first > 0) scroll.scrollTo(first * columnPx)
+    }
 
-    Box(modifier) {
-    Box(Modifier.horizontalScroll(scroll).padding(horizontal = 4.dp)) {
+    Box(Modifier.horizontalScroll(scroll).padding(horizontal = StripEdge)) {
         Box(Modifier.width(ColumnWidth * hours.size).height(ChartHeight)) {
             Canvas(Modifier.fillMaxSize()) {
                 val cw = ColumnWidth.toPx()
@@ -142,7 +181,7 @@ fun HourlyChart(
                         color = Color.White.copy(alpha = 0.12f),
                         topLeft = Offset(cw * nowIndex + 3.dp.toPx(), 0f),
                         size = Size(cw - 6.dp.toPx(), size.height),
-                        cornerRadius = CornerRadius(14.dp.toPx()),
+                        cornerRadius = CornerRadius(18.dp.toPx()),
                     )
                 }
 
@@ -173,19 +212,23 @@ fun HourlyChart(
                     moveTo(points[from].x, points[from].y)
                     (from + 1..to).forEach { lineTo(points[it].x, points[it].y) }
                 }
-                val line = pathOf(0, points.lastIndex)
+                // El relleno (030), blanco: el ámbar daba caqui sobre el azul. Sale del canto de la tarjeta, sin escalón.
+                val edge = StripEdge.toPx()
+                val floor = DotBottom.toPx() + 18.dp.toPx()
                 val area = Path().apply {
-                    addPath(line)
-                    lineTo(points.last().x, DotBottom.toPx() + 14.dp.toPx())
-                    lineTo(points.first().x, DotBottom.toPx() + 14.dp.toPx())
+                    moveTo(-edge, points.first().y)
+                    points.forEach { lineTo(it.x, it.y) }
+                    lineTo(size.width + edge, points.last().y)
+                    lineTo(size.width + edge, floor)
+                    lineTo(-edge, floor)
                     close()
                 }
                 drawPath(
                     area,
                     Brush.verticalGradient(
-                        listOf(OnSky.Temperature.copy(alpha = 0.28f), Color.Transparent),
+                        listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
                         startY = DotTop.toPx(),
-                        endY = DotBottom.toPx() + 14.dp.toPx(),
+                        endY = floor,
                     ),
                 )
                 val stroke = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Round)
@@ -204,21 +247,14 @@ fun HourlyChart(
                 hours.forEachIndexed { i, h ->
                     HourColumn(
                         h, now = i == nowIndex, past = i < past, showRain = rain.shown[i], zone = zone, dotY = dotY(h.temperatureC),
+                        width = ColumnWidth,
                         height = ChartHeight,
+                        percentTop = if (rain.kind == HourRainKind.PERCENT) PercentOnlyTop else BasePercentTop,
                         onClick = onHourClick?.let { click -> { click(h) } },
                     )
                 }
             }
         }
-    }
-    // Ninguna hora llega al 20 % ni tiene barra: una frase en el sitio de la fila, en vez de «0 %» hora tras hora.
-    if (rain.dry) {
-        Text(
-            dryText,
-            Modifier.testTag("hours_dry").offset(y = BaseDryTextTop * k).padding(horizontal = 16.dp),
-            color = OnSky.Secondary,
-            style = sceneText(CristalType.labelMedium),
-        )
     }
     }
 }
@@ -231,13 +267,14 @@ private fun HourColumn(
     showRain: Boolean,
     zone: ZoneId,
     dotY: Dp,
+    width: Dp,
     height: Dp,
+    percentTop: Dp,
     onClick: (() -> Unit)? = null,
 ) {
     val k = LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    val ColumnWidth = BaseColumnWidth * k
     val IconTop = BaseIconTop * k
-    val PercentTop = BasePercentTop * k
+    val PercentTop = percentTop * k
     val MmTop = BaseMmTop * k
     val hourOfDay = Instant.ofEpochSecond(hour.time).atZone(zone).hour
     val label = if (now) stringResource(R.string.now) else "%02d".format(hourOfDay)
@@ -260,7 +297,7 @@ private fun HourColumn(
     }
     Box(
         Modifier
-            .width(ColumnWidth)
+            .width(width)
             .height(height)
             .testTag("hour")
             .then(click)
@@ -270,7 +307,7 @@ private fun HourColumn(
             },
     ) {
         val center = Modifier.align(Alignment.TopCenter)
-        Text(label, center.padding(top = 6.dp), color = if (past) OnSky.Tertiary else OnSky.Secondary, style = sceneText(CristalType.labelMedium.merge(Tabular)))
+        Text(label, center.padding(top = 6.dp), color = if (now) OnCard.Text else OnCard.Secondary, style = sceneText(CristalType.labelMedium.merge(Tabular)))
         WeatherIcon(sky, hour.isDay, center.offset(y = IconTop + 6.dp).alpha(if (past) PAST_ALPHA else 1f))
         Text(
             degrees(hour.temperatureC),
@@ -284,12 +321,13 @@ private fun HourColumn(
             Text(
                 percent(hour.precipProbability),
                 center.offset(y = PercentTop),
-                color = ink,
-                style = sceneText(CristalType.labelMedium.merge(Tabular)),
+                color = OnCard.Secondary,
+                style = sceneText(CristalType.bodySmall.merge(Tabular)),
             )
         }
+        // Solo la cifra: la unidad la dice el título (030).
         if (hasMm) {
-            Text(millimetres(hour.precipMm), center.offset(y = MmTop), color = ink, style = sceneText(CristalType.labelMedium.merge(Tabular)))
+            Text(mmFigure(hour.precipMm), center.offset(y = MmTop), color = ink, style = sceneText(CristalType.labelMedium.merge(Tabular)))
         }
     }
 }

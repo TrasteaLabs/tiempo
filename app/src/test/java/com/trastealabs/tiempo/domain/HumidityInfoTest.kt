@@ -16,7 +16,7 @@ class HumidityInfoTest {
     }
 
     @Test fun `rocio bajo cero`() {
-        assertEquals("Rocío -2°", humidityInfo(conditions(88, dew = -2.3))!!.detail)
+        assertEquals("Rocío −2°", humidityInfo(conditions(88, dew = -2.3))!!.detail)
     }
 
     @Test fun `con niebla, la visibilidad en metros de cien en cien`() {
