@@ -1,6 +1,6 @@
 # 031 · Widget, icono, Sitios y Ajustes
 
-Aprobado: 2026-12-23 · Uso semanal al empezar: se anota al lanzar
+Aprobado: 2026-12-23 · Uso semanal al empezar: 6 % (límite de 5 h al 46 %)
 
 Tercero de tres encargos seguidos (029, 030, 031). Empieza cuando el 030 está en `main`, porque usa sus tintas, sus márgenes y su barra.
 

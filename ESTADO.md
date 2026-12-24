@@ -3,9 +3,8 @@
 Actualizado: 2026-12-24. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1738 tests, verde). Estable 1.1.0 publicada el 30-11-2026 (= beta 64). La 1.2.0 está en betas y reúne los encargos 029, 030 y 031.
 
 ## Encargo en curso
-030-principal · fase: entregado
-Entrega en `docs/encargos/030-principal/entrega.md`: tarjetas de color, barra plegada con Ajustes arriba, un resumen que contesta a hoy, días con número y la ventana del día sin repetir.
-Sigue, aprobado por Álvaro el 23-12-2026 y también en la 1.2.0: **031-widget-icono-ajustes**. Lo lanza la sesión principal.
+**031-widget-icono-ajustes** · fase: construcción (`docs/encargos/031-widget-icono-ajustes/plan.md`). Es el último de los tres aprobados por Álvaro el 23-12-2026, también en la 1.2.0.
+Último entregado: 030-principal (`docs/encargos/030-principal/entrega.md`): tarjetas de color, barra plegada con Ajustes arriba, un resumen que contesta a hoy, días con número y la ventana del día sin repetir.
 Después, en cola: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; al retomarlo se le preguntan sus dos decisiones que faltan, que son si se refrescan en segundo plano los sitios guardados y si se guarda el sitio de cada widget, que cambia la lista de datos de la privacidad); 028, publicar en Play Store.
 
 Anteriores: 029-fiabilidad y 026-fondo-widgets, cada uno con su `entrega.md`.
