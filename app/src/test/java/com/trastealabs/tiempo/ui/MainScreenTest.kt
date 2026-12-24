@@ -1067,7 +1067,7 @@ class MainScreenTest {
         rule.waitForIdle()
         rule.onNodeWithTag("hourly_sheet").assertExists()
         rule.onNodeWithTag("sheet_title").assert(hasText("Viento · próximas 24 horas"))
-        rule.onNodeWithTag("sheet_answer").assert(hasText("Rachas de hasta 20 km/h, ahora, del suroeste"))
+        rule.onNodeWithTag("sheet_answer").assert(hasText("Rachas de hasta 20 km/h, de ahora a medianoche, del suroeste"))
         val rows = sheetRows().map(::texts)
         assertEquals(8, rows.size)
         // Son las 10:20: el tramo de ahora es el de 09 a 12; luego, en punto.

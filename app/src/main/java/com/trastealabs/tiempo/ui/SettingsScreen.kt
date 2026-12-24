@@ -24,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,6 +119,8 @@ fun SettingsScreen(
             )
         },
         secondary = { screen ->
+            // Sin estado del actualizador no hay nada que enseñar en su página: de vuelta, en vez de una pantalla vacía.
+            if (screen == Screen.VERSION && update == null) LaunchedEffect(Unit) { close() }
             Box(Modifier.fillMaxSize().secondaryContent()) {
                 when (screen) {
                     Screen.AI -> SubScreen(stringResource(R.string.ai_page_title), "ai_screen", close) { AiSection(ai, now, zone, onAi) }

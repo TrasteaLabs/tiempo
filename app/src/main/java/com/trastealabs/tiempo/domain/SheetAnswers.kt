@@ -12,11 +12,21 @@ private const val LIGHT_GUST = 20
 private const val HUMID_PCT = 60
 private const val DRY_PCT = 40
 
-/** «de 15 a 18», «ahora» o, tras la raya del día nuevo, «mañana de 3 a 6». */
-private fun blockWhen(label: String, tomorrow: Boolean): String {
-    val hours = Regex("""(\d\d)–(\d\d)""").matchEntire(label) ?: return label.lowercase()
-    val (from, to) = hours.destructured
-    return (if (tomorrow) "mañana " else "") + "de ${from.toInt()} a ${to.toInt()}"
+private val blockHours = Regex("""(\d\d)–(\d\d)""")
+
+/**
+ * Cuándo sopla lo más fuerte, de la primera a la última de las filas seguidas que empatan: «ahora», «de 15 a 18», «de ahora a
+ * las 21», «de 15 a 21» o, tras la raya del día nuevo, «mañana de 3 a 6».
+ */
+private fun blockWhen(first: String, last: String, tomorrow: Boolean): String {
+    val from = blockHours.matchEntire(first)?.groupValues?.get(1)?.toInt()
+    val to = blockHours.matchEntire(last)?.groupValues?.get(2)?.toInt()
+    return when {
+        from != null && to != null -> (if (tomorrow) "mañana " else "") + "de $from a $to"
+        to == 24 -> "de ahora a medianoche"
+        to != null -> "de ahora a las $to"
+        else -> first.lowercase()
+    }
 }
 
 /** Las filas de verdad con si van detrás de la raya del día nuevo. */
@@ -26,20 +36,25 @@ private inline fun <reified T : SheetRow> List<SheetRow>.withDay(): List<Pair<T,
 }
 
 /**
- * «Rachas de hasta 26 km/h, de 15 a 18, del oeste»: el tramo de la racha más fuerte (el primero si empatan). Flojo, lo dice:
+ * «Rachas de hasta 26 km/h, de 15 a 18, del oeste»: el tramo de la racha más fuerte, con los que le siguen si
+ * empatan (031: «ahora» a secas, con la misma racha hasta la noche, engañaba). Flojo, lo dice:
  * «Viento flojo, con rachas de 12 km/h como mucho». Sin rachas en los datos, con el viento. null sin ningún dato.
  */
 fun windAnswer(rows: List<SheetRow>): String? {
     val winds = rows.withDay<SheetRow.Wind>()
     val gusts = winds.any { it.first.gustKmh != null }
     fun top(row: SheetRow.Wind) = (if (gusts) row.gustKmh else row.windKmh) ?: -1
-    val (row, tomorrow) = winds.maxByOrNull { top(it.first) }?.takeIf { top(it.first) >= 0 } ?: return null
+    val start = winds.indices.maxByOrNull { top(winds[it].first) }?.takeIf { top(winds[it].first) >= 0 } ?: return null
+    val (row, tomorrow) = winds[start]
     val kmh = top(row)
     if (kmh < LIGHT_GUST) {
         return if (gusts) "Viento flojo, con rachas de $kmh km/h como mucho" else "Viento flojo, de $kmh km/h como mucho"
     }
-    val from = row.fromDeg?.takeIf { (row.windKmh ?: 0) > 0 }?.let { ", " + fromCompass(it).lowercase() }.orEmpty()
-    return (if (gusts) "Rachas" else "Viento") + " de hasta $kmh km/h, ${blockWhen(row.label, tomorrow)}$from"
+    val strongest = winds.drop(start).map { it.first }.takeWhile { top(it) == kmh }
+    val hours = if (strongest.size == winds.size && winds.size > 1) "todo el día" else blockWhen(row.label, strongest.last().label, tomorrow)
+    // El rumbo, solo si es el mismo en todas.
+    val from = strongest.map { r -> r.fromDeg?.takeIf { (r.windKmh ?: 0) > 0 }?.let(::fromCompass) }.distinct().singleOrNull()
+    return (if (gusts) "Rachas" else "Viento") + " de hasta $kmh km/h, $hours" + from?.let { ", " + it.lowercase() }.orEmpty()
 }
 
 /**

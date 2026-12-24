@@ -410,7 +410,7 @@ class SettingsScreenTest {
         val rows = rule.onAllNodesWithTag("refresh_row")
         rows.assertCountEquals(2)
         rows[0].assertTextContains("10:00", substring = true)
-        rows[1].assertTextContains("ayer 23:50", substring = true)
+        rows[1].assertTextContains("Ayer 23:50", substring = true)
     }
 
     @Test fun `con el ultimo de hace mas de 24 horas la lista dice que no hay ninguno`() {

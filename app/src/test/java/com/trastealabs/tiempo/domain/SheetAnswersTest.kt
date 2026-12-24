@@ -13,9 +13,17 @@ class SheetAnswersTest {
     @Test fun `el viento dice la racha mas fuerte, cuando y de donde`() {
         assertEquals(
             "Rachas de hasta 26 km/h, de 15 a 18, del oeste",
-            windAnswer(listOf(wind("Ahora", 8, 20), wind("15–18", 14, 26), wind("18–21", 10, 26, 90))),
+            windAnswer(listOf(wind("Ahora", 8, 20), wind("15–18", 14, 26), wind("18–21", 10, 22, 90), wind("21–24", 10, 26))),
         )
         assertEquals("Rachas de hasta 41 km/h, ahora, del oeste", windAnswer(listOf(wind("Ahora", 20, 41), wind("15–18", 14, 26))))
+    }
+
+    @Test fun `si la racha se repite dice todo el rato que dura, y el rumbo solo si no cambia`() {
+        val rows = listOf(wind("Ahora", 13, 26), wind("15–18", 13, 26), wind("18–21", 13, 26), wind("21–24", 9, 18))
+        assertEquals("Rachas de hasta 26 km/h, de ahora a las 21, del oeste", windAnswer(rows))
+        assertEquals("Rachas de hasta 26 km/h, de 15 a 21, del oeste", windAnswer(listOf(wind("Ahora", 9, 18)) + rows.drop(1)))
+        assertEquals("Rachas de hasta 26 km/h, de ahora a medianoche", windAnswer(rows.take(3) + wind("21–24", 13, 26, 90) + wind("00–03", 5, 9)))
+        assertEquals("Rachas de hasta 26 km/h, todo el día, del oeste", windAnswer(rows.take(3)))
     }
 
     @Test fun `tras la raya del dia nuevo el tramo es de mañana`() {

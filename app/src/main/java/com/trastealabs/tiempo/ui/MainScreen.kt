@@ -651,10 +651,12 @@ private fun ContentScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .drawBehind { footVeil(foot, footerHeight + (24.dp + insets.calculateBottomPadding()).toPx()) }
+                // Los huecos de los lados (la cámara, en horizontal), antes del tope: dentro, estrechaban la columna.
+                .padding(start = insets.calculateStartPadding(direction), end = insets.calculateEndPadding(direction))
                 .contentWidth()
                 .padding(
-                    start = 16.dp + insets.calculateStartPadding(direction),
-                    end = 16.dp + insets.calculateEndPadding(direction),
+                    start = 16.dp,
+                    end = 16.dp,
                     top = statusBar,
                     bottom = 24.dp + insets.calculateBottomPadding(),
                 ),

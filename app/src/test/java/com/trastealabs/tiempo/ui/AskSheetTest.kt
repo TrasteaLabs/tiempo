@@ -87,7 +87,7 @@ class AskSheetTest {
     @Test fun `la cabecera dice el sitio, de cuando es la prevision y hasta que dia llega`() {
         show()
         rule.onNodeWithTag("ask_title").assertTextEquals("Pregunta por Villa Ejemplo")
-        rule.onNodeWithTag("ask_subtitle").assertTextEquals("Con la previsión guardada de las 10:20 · hasta el 24 nov.")
+        rule.onNodeWithTag("ask_subtitle").assertTextEquals("Con la previsión de las 10:20 · hasta el 24 nov.")
     }
 
     @Test fun `enviar esta apagado con el campo vacio o solo con espacios`() {

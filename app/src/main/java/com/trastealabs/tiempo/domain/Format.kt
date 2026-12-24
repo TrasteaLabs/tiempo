@@ -135,3 +135,10 @@ fun shortWhen(at: Long, now: Long, zone: ZoneId): String {
         else -> "${shortDate(time.toLocalDate())} $clock"
     }
 }
+
+
+/** El final de un tramo que empezó en [from] (031): sin repetir el día si es el mismo, «De ayer 17:01 a 20:31». */
+fun shortUntil(from: Long, to: Long, now: Long, zone: ZoneId): String {
+    fun day(at: Long) = Instant.ofEpochSecond(at).atZone(zone).toLocalDate()
+    return if (day(from) == day(to)) clockAt(to, zone) else shortWhen(to, now, zone)
+}

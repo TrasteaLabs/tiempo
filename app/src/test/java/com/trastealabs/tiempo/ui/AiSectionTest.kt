@@ -271,7 +271,7 @@ class AiSectionTest {
     @Test fun `031 el estado, la clave, la privacidad y el gasto se ven sin desplegar nada`() {
         show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), status = AiStatus(now - 60, null)))
         rule.onNodeWithTag("ai_status_line").assertTextContains("Claude, funciona")
-        rule.onNodeWithTag("ai_status").assertTextContains("Último intento hoy a las 10:19: bien")
+        rule.onNodeWithTag("ai_status").assertTextContains("Último intento hoy a las 10:19, bien")
         for (tag in listOf("ai_provider", "ai_key_hint", "ai_test", "ai_clear", "ai_privacy", "ai_usage_today", "ai_usage_month")) {
             rule.onNodeWithTag(tag).assertIsDisplayed()
         }

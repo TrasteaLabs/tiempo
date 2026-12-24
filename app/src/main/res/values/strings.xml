@@ -263,8 +263,8 @@
         <item quantity="other">%1$d preguntas de %2$d</item>
     </plurals>
     <string name="ai_usage_month">Este mes: %1$s · %2$s tokens</string>
-    <string name="ai_last_ok">Último intento %1$s: bien</string>
-    <string name="ai_last_failed">Último intento %1$s: %2$s</string>
+    <string name="ai_last_ok">Último intento %1$s, bien</string>
+    <string name="ai_last_failed">Último intento %1$s. %2$s</string>
     <string name="ai_failure_no_key">No hay clave guardada para este proveedor, o el móvil no pudo guardarla.</string>
     <string name="ai_failure_bad_key">La clave no es válida. Revísala o pega otra.</string>
     <string name="ai_failure_no_credit">La cuenta del proveedor está sin saldo o con el tope de gasto alcanzado.</string>
@@ -277,7 +277,7 @@
     <string name="ask_pill">Pregunta por el tiempo de %1$s</string>
     <string name="ask_pill_capped">Mañana más · ya van %1$d preguntas hoy</string>
     <string name="ask_title">Pregunta por %1$s</string>
-    <string name="ask_subtitle">Con la previsión guardada de las %1$s · hasta el %2$s</string>
+    <string name="ask_subtitle">Con la previsión de las %1$s · hasta el %2$s</string>
     <string name="ask_hint">Escribe tu pregunta</string>
     <string-array name="ask_examples">
         <item>¿Puedo tender mañana?</item>

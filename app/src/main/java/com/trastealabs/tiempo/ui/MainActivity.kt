@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -80,6 +81,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openHereIfAsked(intent)
         setContent {
             val state = viewModel.uiState.collectAsStateWithLifecycle().value
+            // 031 (REN-09): cuándo se ve algo de verdad y no solo el velo del principio; lo lee `tools/bench.sh arranque`.
+            ReportDrawnWhen { state !is UiState.Loading }
             val cards = viewModel.placeCards.collectAsStateWithLifecycle().value
             val search = viewModel.search.collectAsStateWithLifecycle().value
             val askState = viewModel.askState.collectAsStateWithLifecycle().value

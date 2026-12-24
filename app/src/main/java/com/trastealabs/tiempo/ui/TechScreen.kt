@@ -41,6 +41,7 @@ import com.trastealabs.tiempo.domain.shortWhen
 import com.trastealabs.tiempo.domain.sinceText
 import com.trastealabs.tiempo.domain.todayCalls
 import com.trastealabs.tiempo.domain.usagePercent
+import com.trastealabs.tiempo.domain.shortUntil
 import com.trastealabs.tiempo.domain.whenText
 import com.trastealabs.tiempo.refresh.AemetOutcome
 import com.trastealabs.tiempo.refresh.RefreshOrigin
@@ -208,7 +209,7 @@ private fun RefreshRow(item: RefreshItem, now: Long, zone: ZoneId) {
         val text = if (item.to == null) {
             stringResource(R.string.refresh_gap_open, gapText(now - item.from), sinceText(item.from, now, zone))
         } else {
-            stringResource(R.string.refresh_gap, gapText(item.to - item.from), shortWhen(item.from, now, zone), shortWhen(item.to, now, zone))
+            stringResource(R.string.refresh_gap, gapText(item.to - item.from), shortWhen(item.from, now, zone), shortUntil(item.from, item.to, now, zone))
         }
         Text(
             text,
@@ -226,7 +227,7 @@ private fun RefreshRow(item: RefreshItem, now: Long, zone: ZoneId) {
     Column(Modifier.fillMaxWidth().testTag("refresh_row").semantics(mergeDescendants = true) {}.padding(vertical = 8.dp)) {
         val (title, detail) = when (item) {
             is RefreshItem.Run -> runTitle(item, now, zone) to listOfNotNull(originsText(item), aemetText(item)).joinToString(" · ")
-            is RefreshItem.Notice -> "${shortWhen(item.entry.at, now, zone)}, ${stringResource(R.string.morning_title_section).lowercase()}" to
+            is RefreshItem.Notice -> "${shortWhen(item.entry.at, now, zone)}, ${stringResource(R.string.morning_title_section).lowercase()}".replaceFirstChar { it.uppercase() } to
                 noticeText(item.entry, zone)
             is RefreshItem.Gap -> error("los huecos se pintan arriba")
         }
@@ -240,13 +241,13 @@ private fun RefreshRow(item: RefreshItem, now: Long, zone: ZoneId) {
 private fun runTitle(run: RefreshItem.Run, now: Long, zone: ZoneId): String {
     val outcome = outcomeText(run.outcome).lowercase()
     val count = run.entries.size
-    if (count == 1) return "${shortWhen(run.from, now, zone)}, $outcome"
+    if (count == 1) return "${shortWhen(run.from, now, zone)}, $outcome".replaceFirstChar { it.uppercase() }
     val how = when {
         run.outcome != RefreshOutcome.OK -> stringResource(R.string.refresh_run_tries, count)
         count == 2 -> stringResource(R.string.refresh_run_twice)
         else -> stringResource(R.string.refresh_run_every, run.everyMinutes)
     }
-    return stringResource(R.string.refresh_run, shortWhen(run.from, now, zone), shortWhen(run.to, now, zone), how, outcome)
+    return stringResource(R.string.refresh_run, shortWhen(run.from, now, zone), shortUntil(run.from, run.to, now, zone), how, outcome)
 }
 
 /** «Bien», «Sin conexión» o «Sin ubicación». */
