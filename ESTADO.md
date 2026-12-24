@@ -1,15 +1,14 @@
 # Estado del proyecto
 
-Actualizado: 2026-12-24. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1738 tests, verde). Estable 1.1.0 publicada el 30-11-2026 (= beta 64). La 1.2.0 está en betas y reúne los encargos 029, 030 y 031.
+Actualizado: 2026-12-24. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1795 tests, verde). Estable 1.1.0 publicada el 30-11-2026 (= beta 64). La 1.2.0 está en betas y reúne los encargos 029, 030 y 031, ya terminados.
 
 ## Encargo en curso
-031-widget-icono-ajustes · fase: construcción (bloque 8 de 8)
+031-widget-icono-ajustes · fase: entregado
 
-Plan en `docs/encargos/031-widget-icono-ajustes/plan.md`. Es el último de los tres aprobados por Álvaro el 23-12-2026, también en la 1.2.0.
-Último entregado: 030-principal (`docs/encargos/030-principal/entrega.md`): tarjetas de color, barra plegada con Ajustes arriba, un resumen que contesta a hoy, días con número y la ventana del día sin repetir.
+Entrega en `docs/encargos/031-widget-icono-ajustes/entrega.md`: widget, icono, Sitios, Ajustes, hojas y tablet. Era el último de los tres aprobados por Álvaro el 23-12-2026.
 Después, en cola: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; al retomarlo se le preguntan sus dos decisiones que faltan, que son si se refrescan en segundo plano los sitios guardados y si se guarda el sitio de cada widget, que cambia la lista de datos de la privacidad); 028, publicar en Play Store.
 
-Anteriores: 029-fiabilidad y 026-fondo-widgets, cada uno con su `entrega.md`.
+Anteriores: 030-principal, 029-fiabilidad y 026-fondo-widgets, cada uno con su `entrega.md`.
 
 Más atrás: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-completa (`docs/encargos/024-revision-completa/entrega.md`); 023-registro-google (`docs/encargos/023-registro-google/entrega.md`); 022 (`docs/encargos/022-tiempo-publicada/entrega.md`).
 
@@ -22,16 +21,18 @@ Más atrás: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
 
 ## Del usuario
+- [oppo] Mira el widget al sol y de noche, y el icono nuevo en tu escritorio, ¿te gustan? · Sí / Hay algo que cambiar · 031 · 2026-12-24
 - [oppo] Mira la beta nueva un par de días, de día y de noche, ¿te gusta cómo queda la principal? · Sí / Hay algo que cambiar · 030 · 2026-12-24
 - [oppo] Usa la beta 1.2.0 unos días, ¿se refresca bien el widget y llega el parte de la mañana? · Sí / No, veo algo raro · 029 · 2026-12-23
 - [sofá] ¿Activo en GitHub «Automatic dependency submission», para que avise también de fallos en las librerías que traen otras librerías? Es un ajuste gratis del repo · Sí / No · recomiendo Sí · 029 · 2026-12-23
 
 ## Pendiente
-- Dependabot (029) ha abierto sus dos primeras propuestas, https://github.com/TrasteaLabs/tiempo/pull/1 (acciones) y https://github.com/TrasteaLabs/tiempo/pull/2 (14 librerías). Sin fusionar: la segunda puede traer versiones que el plan del 029 dejó fuera (Compose, OkHttp 5, Kotlin, AGP); se miran después del 031.
+- Del 031: medir en el OPPO por cable el arranque con el perfil nuevo (`sh tools/bench.sh arranque <etiqueta> app`, y con `sinperfil`).
+- Dependabot (029) ha abierto sus dos primeras propuestas, https://github.com/TrasteaLabs/tiempo/pull/1 (acciones) y https://github.com/TrasteaLabs/tiempo/pull/2 (14 librerías). Sin fusionar: la segunda puede traer versiones que el plan del 029 dejó fuera (Compose, OkHttp 5, Kotlin, AGP); toca mirarlas ahora, con el 031 terminado.
 - Del 030: cuatro detalles menores, en su entrega (nieve muy floja, gotas tras «Para de llover», foco del lector bajo la barra, día sin horas).
 - Del 029: la alarma de respaldo cuenta desde cada arranque del proceso y no desde el último dato (peor caso ~77 min con ColorOS; ya pasaba). Solo en tests: Android 12, el traspaso entre móviles y los topes de gasto de Claude.
 - Del 025, para más adelante: letra grande del sistema en el widget (escalar roles hasta 1,3) y borrar el AVD `Tiempo025`.
-- Del 024: `saved_places.json.roto` aprobado por Álvaro el 29-11 (ya en `CLAUDE.md` y `PRIVACY.md`). Para más adelante, lo de su entrega (desenfoque fuera del hilo principal, ancho máximo en tableta). Retoques del 29-11: tarjetas de noche y tormenta con el cristal de Ajustes (`FROST_BELOW` en `Glass.kt`, Álvaro las ve bien en la beta 44) y `MainViewModelTest` sin carreras (almacenes con dispatcher inyectable).
+- Del 024: `saved_places.json.roto` aprobado por Álvaro el 29-11 (ya en `CLAUDE.md` y `PRIVACY.md`). Para más adelante, lo de su entrega (desenfoque fuera del hilo principal). Retoques del 29-11: tarjetas de noche y tormenta con el cristal de Ajustes (`FROST_BELOW` en `Glass.kt`, Álvaro las ve bien en la beta 44) y `MainViewModelTest` sin carreras (almacenes con dispatcher inyectable).
 - Play Protect (023): cuenta personal de Play Console «Trastea Labs» creada el 27-11-2026, declarada no comerciante; identidad y teléfono verificados. `com.trastealabs.tiempo` **registrado** el 27-11-2026 con la huella de `firma.sha256` (paquete «Registrada», clave «Verificado»), sin prueba de propiedad: no hizo falta `adi-registration.properties`. Primera prueba en el OPPO el 27-11-2026 a las 20:01, a las pocas horas del registro (APK de la beta 10 bajado con el navegador y reinstalado encima): **Play Protect sigue bloqueando**, mismo texto («Aplicación bloqueada para proteger tu dispositivo · Play Protect no conoce ninguna otra aplicación de este desarrollador. Puede que no sea segura.», con «Instalar de todas formas»). Siguiente: encargo 028, publicar en Play Store (Play para las apps publicadas allí, GitHub para las demás). Mientras, el README explica el «Instalar de todas formas».
 - Del 022 (para más adelante): el aviso «ColorOS cierra las apps…» sale también en móviles que no son OPPO; «Hay una beta nueva: 1.0.0» no dice el número si la instalada se llama igual; valorar «releases inmutables» de GitHub.
 - Del 020: los tests que fallaban a ratos: `WidgetMatchesAppTest` era la zona (arreglado en el 022); `MainViewModelTest` y `MoonIconTest` no han fallado en GitHub.
