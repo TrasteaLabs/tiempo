@@ -24,7 +24,7 @@ Más atrás: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-
 - [oppo] Mira el widget al sol y de noche, y el icono nuevo en tu escritorio, ¿te gustan? · Sí / Hay algo que cambiar · 031 · 2026-12-24
 - [oppo] Mira la beta nueva un par de días, de día y de noche, ¿te gusta cómo queda la principal? · Sí / Hay algo que cambiar · 030 · 2026-12-24
 - [oppo] Usa la beta 1.2.0 unos días, ¿se refresca bien el widget y llega el parte de la mañana? · Sí / No, veo algo raro · 029 · 2026-12-23
-- [sofá] ¿Activo en GitHub «Automatic dependency submission», para que avise también de fallos en las librerías que traen otras librerías? Es un ajuste gratis del repo · Sí / No · recomiendo Sí · 029 · 2026-12-23
+- [sofá] Decidido que sí (2026-12-24): falta pulsar «Automatic dependency submission» → «Enabled» en https://github.com/TrasteaLabs/tiempo/settings/security_analysis, que pide tu sesión de GitHub · Hecho / Lo hace Claude con la sesión iniciada · recomiendo Hecho · 029 · 2026-12-24
 
 ## Pendiente
 - Del 031: medir en el OPPO por cable el arranque con el perfil nuevo (`sh tools/bench.sh arranque <etiqueta> app`, y con `sinperfil`).
