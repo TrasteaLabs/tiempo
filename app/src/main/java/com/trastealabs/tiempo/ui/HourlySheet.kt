@@ -173,6 +173,10 @@ internal const val STACK_FROM = 1.15f
 @Composable
 internal fun stacksLabels(): Boolean = LocalDensity.current.fontScale > STACK_FROM
 
+/** 030: con la letra al 160 % o más, dos columnas no caben en un móvil estrecho («Humeda-d»): viento y humedad, uno debajo del otro. */
+@Composable
+internal fun stacksColumns(): Boolean = LocalDensity.current.fontScale >= 1.6f
+
 private val HourColumn = 52.dp
 /** «Madrugada» a 14,5 sp. */
 private val PartColumn = 84.dp

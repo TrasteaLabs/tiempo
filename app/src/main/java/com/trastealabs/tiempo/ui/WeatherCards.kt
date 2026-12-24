@@ -95,17 +95,24 @@ fun WeatherCards(
     val humidity = humidityInfo(snapshot.current)
     val sun = sunInfo(snapshot, now)
     if (wind != null || humidity != null) {
-        // 024: las dos del mismo alto aunque una lleve dos líneas de detalle.
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Rejilla de dos columnas, como la maqueta: si falta una, la otra se queda en su mitad.
-            val half = Modifier.weight(1f).fillMaxHeight()
-            if (wind != null) {
-                Tile(R.drawable.ic_wx_wind, stringResource(R.string.card_wind), wind.speed, wind.detail, half.testTag("wind_card"), onWindClick)
+        val windTile = @Composable { modifier: Modifier ->
+            if (wind != null) Tile(R.drawable.ic_wx_wind, stringResource(R.string.card_wind), wind.speed, wind.detail, modifier.testTag("wind_card"), onWindClick)
+        }
+        val humidityTile = @Composable { modifier: Modifier ->
+            if (humidity != null) Tile(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity), humidity.value, humidity.detail, modifier.testTag("humidity_card"), onHumidityClick)
+        }
+        if (stacksColumns()) {
+            windTile(Modifier.fillMaxWidth())
+            humidityTile(Modifier.fillMaxWidth())
+        } else {
+            // 024: las dos del mismo alto aunque una lleve dos líneas de detalle.
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Rejilla de dos columnas, como la maqueta: si falta una, la otra se queda en su mitad.
+                val half = Modifier.weight(1f).fillMaxHeight()
+                windTile(half)
+                humidityTile(half)
+                if (wind == null || humidity == null) Spacer(half)
             }
-            if (humidity != null) {
-                Tile(R.drawable.ic_wx_humidity, stringResource(R.string.card_humidity), humidity.value, humidity.detail, half.testTag("humidity_card"), onHumidityClick)
-            }
-            if (wind == null || humidity == null) Spacer(half)
         }
     }
     // De noche, la luna en lugar del sol (H7); con datos de antes no hay luna y sigue la del sol.

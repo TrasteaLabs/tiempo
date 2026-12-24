@@ -336,6 +336,8 @@ fun daySummary(snapshot: WeatherSnapshot, date: String, now: Long, zone: ZoneId)
         val top = hours.maxBy { it.temperatureC }
         val upTo = "hasta ${degreesText(shownDegrees(top.temperatureC))} hacia las ${clockAt(top.time, zone)}"
         return when {
+            // 030: si lo más alto es la hora en curso, ya está pasando y no se promete.
+            rest && top == hours.first() -> "Sin lluvia el resto del día"
             rest -> "Sin lluvia el resto del día, $upTo"
             day != null && day.showsRain() -> "Poca lluvia o ninguna, $upTo"
             else -> "Sin lluvia, $upTo"

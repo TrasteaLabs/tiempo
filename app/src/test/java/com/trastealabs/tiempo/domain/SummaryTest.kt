@@ -421,6 +421,9 @@ class SummaryTest {
         val afternoon = TestData.at(2025, 6, 10, 17, 20)
         val s = snap(afternoon) { t, h -> if (t.isAt(today, 18..18)) h.copy(temperatureC = 19.4) else h }
         assertEquals("Sin lluvia el resto del día, hasta 19° hacia las 18:00", daySummary(s, today.toString(), afternoon, zone))
+        // 030: con lo más alto en la hora en curso, no se promete.
+        val falling = snap(afternoon) { t, h -> if (t.isAt(today, 17..17)) h.copy(temperatureC = 24.0) else h }
+        assertEquals("Sin lluvia el resto del día", daySummary(falling, today.toString(), afternoon, zone))
         val rainy = snap(afternoon) { t, h -> if (t.toLocalDate() == today) h.copy(precipMm = 0.5) else h }
         assertEquals("Lluvia el resto del día · 3,5 mm", daySummary(rainy, today.toString(), afternoon, zone))
     }

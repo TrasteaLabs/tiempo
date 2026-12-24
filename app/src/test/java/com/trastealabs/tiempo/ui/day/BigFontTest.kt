@@ -89,10 +89,15 @@ class BigFontTest {
 
     @Test fun `la franja del dia crece con la letra`() {
         show {
-            MainScreen(UiState.Content(TestData.snapshot(now), now, offline = false, refreshing = false), {}, {}, {}, initialDayDate = "2025-06-12")
+            MainScreen(UiState.Content(TestData.snapshot(now).copy(hourly = hourly), now, offline = false, refreshing = false), {}, {}, {}, initialDayDate = "2025-06-12")
         }
         val band = rule.onAllNodesWithTag("day_band")[0].getUnclippedBoundsInRoot()
         assertTrue("${band.bottom - band.top}", band.bottom - band.top > 200.dp)
+        // Viento y humedad, uno debajo del otro: en dos columnas «Humedad» se partía.
+        val wind = rule.onAllNodesWithTag("day_wind", useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
+        val humidity = rule.onAllNodesWithTag("day_humidity", useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
+        assertEquals(wind.left, humidity.left)
+        assertTrue(humidity.top >= wind.bottom)
         rule.onNodeWithTag("day_window").assertExists()
     }
 }

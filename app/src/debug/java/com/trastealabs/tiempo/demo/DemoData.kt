@@ -187,10 +187,11 @@ fun demoState(
         // Amanece a las 07:58 y anochece a las 18:21 (la maqueta); cada día, 1 min antes de anochecer.
         var sunrise = date.atTime(LocalTime.of(7, 58)).atZone(zone).toEpochSecond()
         var sunset = date.atTime(LocalTime.of(18, 21)).atZone(zone).toEpochSecond() - offset * 60
-        if (!w.isDay && offset == 0) {
-            // Escenas de noche (010, P3): que ahora sea de noche de verdad, para que el widget pinte su foto y su luna.
-            sunrise = now + 6 * 3600
-            sunset = now - 3 * 3600
+        if (!w.isDay && offset == 0 && now in sunrise..sunset) {
+            // Escenas de noche (010, P3) lanzadas de día: que ahora sea de noche de verdad, para que el widget pinte su foto y
+            // su luna. 030: amanecer y anochecer del mismo día y en su orden (al revés, la ficha de la luna no salía).
+            sunset = now - 3600
+            sunrise = maxOf(date.atStartOfDay(zone).toEpochSecond() + 60, sunset - 10 * 3600)
         } else if (w.isDay && offset == 0 && (now < sunrise || now > sunset)) {
             // 018 P3: una escena de día lanzada de noche (las capturas del OPPO a las 00:00): que ahora sea de día, para ver su foto.
             sunrise = now - 3 * 3600

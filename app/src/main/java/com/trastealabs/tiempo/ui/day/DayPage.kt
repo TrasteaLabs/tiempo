@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui.day
 
+import com.trastealabs.tiempo.ui.stacksColumns
 import com.trastealabs.tiempo.domain.keepUnitsTogether
 import com.trastealabs.tiempo.domain.openingColumn
 import com.trastealabs.tiempo.domain.degreesText
@@ -410,7 +411,7 @@ private fun columnClick(onClick: (() -> Unit)?, label: String): Modifier {
         .clickable(interactionSource = remember { MutableInteractionSource() }, role = Role.Button, onClickLabel = label, onClick = onClick)
 }
 
-/** «Viento y humedad»: dos columnas con una raya fina entre ellas (solo la que tenga datos). */
+/** «Viento y humedad»: dos columnas con una raya fina entre ellas (solo la que tenga datos); con letra muy grande, una encima de otra. */
 @Composable
 private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (() -> Unit)?, onHumidity: (() -> Unit)?) {
     // 024: cada columna se lee como una frase («Viento: 22 km/h. Del suroeste…»), sin cifras sueltas; el clic se queda.
@@ -421,13 +422,10 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (()
         R.string.day_column_description, stringResource(R.string.card_humidity), humidity.label,
     )
     DayCard(stringResource(R.string.wind_and_humidity), Modifier.testTag("day_wind_humidity")) {
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        val windColumn = @Composable { modifier: Modifier ->
             if (wind != null) {
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().testTag("day_wind")
+                    modifier.testTag("day_wind")
                         .then(columnClick(onWind, stringResource(R.string.open_wind_day)))
                         .clearAndSetSemantics { contentDescription = windSpoken }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
@@ -441,12 +439,11 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (()
                     wind.peak?.let { Small(it) }
                 }
             }
-            if (wind != null && humidity != null) {
-                Box(Modifier.padding(vertical = 4.dp).width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.18f)))
-            }
+        }
+        val humidityColumn = @Composable { modifier: Modifier ->
             if (humidity != null) {
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().testTag("day_humidity")
+                    modifier.testTag("day_humidity")
                         .then(columnClick(onHumidity, stringResource(R.string.open_humidity_day)))
                         .clearAndSetSemantics { contentDescription = humiditySpoken }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
@@ -459,6 +456,22 @@ private fun WindHumidityCard(wind: DayWind?, humidity: DayHumidity?, onWind: (()
                         Text(stringResource(R.string.humidity_axis_max), color = OnSheet.Tertiary, style = sceneText(CristalType.labelSmall))
                     }
                 }
+            }
+        }
+        val both = wind != null && humidity != null
+        val line = Modifier.background(Color.White.copy(alpha = 0.18f))
+        val inset = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+        if (stacksColumns()) {
+            Column(inset, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                windColumn(Modifier.fillMaxWidth())
+                if (both) Box(line.fillMaxWidth().height(1.dp))
+                humidityColumn(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(inset.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (wind != null) windColumn(Modifier.weight(1f).fillMaxHeight())
+                if (both) Box(Modifier.padding(vertical = 4.dp).then(line).width(1.dp).fillMaxHeight())
+                if (humidity != null) humidityColumn(Modifier.weight(1f).fillMaxHeight())
             }
         }
     }
