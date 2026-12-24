@@ -17,9 +17,9 @@ Sirve para saber de un vistazo qué tiempo hace y hará, y la previsión está t
 
 Capturas de la demo, con datos inventados.
 
-<img width="270" src="docs/capturas/principal.png" alt="Pantalla principal">
-<img width="270" src="docs/capturas/widget.png" alt="Widget en el escritorio">
-<img width="270" src="docs/capturas/ajustes.png" alt="Ajustes">
+<img width="270" src="docs/capturas/principal.png" alt="Pantalla principal una tarde de sol en Madrid, con 24 grados y las próximas 24 horas">
+<img width="270" src="docs/capturas/widget.png" alt="Dos widgets en el escritorio, uno con lluvia y otro de noche, cada uno con el fondo del tiempo que hace">
+<img width="270" src="docs/capturas/noche.png" alt="Pantalla principal de noche, con la luna en su fase de hoy">
 
 ## Instalarla
 
