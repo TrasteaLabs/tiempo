@@ -1,12 +1,16 @@
 package com.trastealabs.tiempo.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.widget.RemoteViews
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
+import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.WeatherApp
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -30,4 +34,15 @@ class WeatherWidget : GlanceAppWidget() {
             WidgetContent(saved.first, System.currentTimeMillis() / 1000, saved.second)
         }
     }
+
+    /** 031 (PLAT-16): si algo falla al pintar, «Abre la app» en su sitio y con su toque, y no el cartel de error de Glance. */
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, widgetFallback(context))
+    }
+}
+
+/** La vista mínima, sin imagen pintada: lo que no puede fallar. */
+internal fun widgetFallback(context: Context) = RemoteViews(context.packageName, R.layout.widget_preview).apply {
+    val open = PendingIntent.getActivity(context, 0, widgetOpenIntent(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    setOnClickPendingIntent(R.id.widget_fallback, open)
 }

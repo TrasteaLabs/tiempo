@@ -77,7 +77,7 @@ fun summaryLines(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): List<Summa
     val window = snapshot.hourly.filter { it.time + HOUR > now }.take(24)
     if (window.isEmpty()) return emptyList()
     val evening = local(now, zone).hour >= EVENING
-    val sure = rainLine(snapshot, window, now, zone)
+    val sure = rainLine(snapshot, now, zone)
     val rain = sure ?: maybeTodayLine(snapshot, now, zone)
     val frost = frostLine(window, now, zone)
     val peak = peakToday(snapshot, now, zone)
@@ -220,30 +220,62 @@ private fun dayPhrase(date: LocalDate, today: LocalDate): String {
     }
 }
 
+/** 031: qué hace la lluvia en las 24 h: empieza, para, no para o llega al final de la previsión sin parar. */
+enum class RainTurn { STARTS, STOPS, ALL_DAY, TO_END }
+
 /**
- * 025: la lluvia de hoy y mañana dicha corta, para el widget: la misma regla (desde 0,2 mm, en las 24 h desde la hora en
- * curso) y las mismas horas que la línea del Resumen, sin la cantidad. «Lluvia a las 16:00», «Lluvia esta noche a las
- * 22:00», «Lluvia mañana a las 08:00», «Lluvia hasta las 13:00», «Lluvia hasta medianoche», «Lluvia hasta mañana a las
- * 01:00», «Lluvia todo el día» (o «Nieve…»). `null` si las 24 h están secas o no quedan horas.
+ * 031: el episodio de lluvia o nieve ([snow]) de las 24 h desde la hora en curso, con la única regla de cuándo empieza y
+ * cuándo para (desde 0,2 mm). De aquí salen la línea del Resumen, la del widget y su icono: nadie lo deduce del texto.
+ * [at]: la hora del cambio, solo con [RainTurn.STARTS] y [RainTurn.STOPS]. [gaps]: lloviendo ya, con horas secas en medio.
  */
-fun rainSoonText(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): String? {
+data class RainEpisode(val snow: Boolean, val turn: RainTurn, val at: Long? = null, val gaps: Boolean = false)
+
+/** El episodio que viene o el que está cayendo; `null` si las 24 h están secas o no quedan horas. */
+fun rainEpisode(snapshot: WeatherSnapshot, now: Long): RainEpisode? {
     val window = snapshot.hourly.filter { it.time + HOUR > now }.take(24)
     val current = window.firstOrNull() ?: return null
-    if (current.wet) {
-        val noun = if (skyOf(current.weatherCode) == Sky.SNOW) "Nieve" else "Lluvia"
-        val stop = rainStop(snapshot, window)
-        return when {
-            stop == null && window.size < 24 -> "$noun hasta el final de la previsión"
-            stop == null -> "$noun todo el día"
-            atMidnight(stop.time, zone) -> "$noun hasta medianoche"
-            sameDay(stop.time, now, zone) -> "$noun hasta las ${clockAt(stop.time, zone)}"
-            else -> "$noun hasta mañana a las ${clockAt(stop.time, zone)}"
+    fun snows(hour: HourPoint) = skyOf(hour.weatherCode) == Sky.SNOW
+    if (!current.wet) {
+        val start = window.firstOrNull { it.wet } ?: return null
+        return RainEpisode(snows(start), RainTurn.STARTS, start.time)
+    }
+    val stop = rainStop(snapshot, window)
+    // Con horas secas sueltas en medio no «para» en la primera: la gráfica de debajo enseña que sigue.
+    val gaps = window.any { !it.wet && (stop == null || it.time < stop.time) }
+    val turn = if (stop != null) RainTurn.STOPS else if (window.size < 24) RainTurn.TO_END else RainTurn.ALL_DAY
+    return RainEpisode(snows(current), turn, stop?.time, gaps)
+}
+
+/**
+ * La lluvia dicha corta, para el widget (025; en dos partes desde el 031): [noun] «Lluvia» o «Nieve» y [details], lo mismo
+ * dicho de más largo a más corto («esta noche a las 22:00», «a las 22:00»). En 24 h la hora no tiene dos lecturas.
+ */
+data class RainSoon(val snow: Boolean, val noun: String, val details: List<String>) {
+    /** Entera, en una línea: «Lluvia a las 16:00». Es la que lee TalkBack. */
+    val text: String get() = "$noun ${details.first()}"
+}
+
+/**
+ * [rainEpisode] en palabras: «Lluvia a las 16:00», «Lluvia esta noche a las 22:00», «Lluvia mañana a las 08:00», «Lluvia
+ * hasta las 13:00», «Lluvia hasta medianoche», «Lluvia hasta mañana a las 01:00», «Lluvia todo el día» (o «Nieve…»).
+ */
+fun rainSoon(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): RainSoon? {
+    val rain = rainEpisode(snapshot, now) ?: return null
+    val clock = rain.at?.let { clockAt(it, zone) }
+    val details = when (rain.turn) {
+        RainTurn.TO_END -> listOf("hasta el final de la previsión", "hasta el final")
+        RainTurn.ALL_DAY -> listOf("todo el día")
+        RainTurn.STOPS -> when {
+            atMidnight(rain.at!!, zone) -> listOf("hasta medianoche", "hasta las $clock")
+            sameDay(rain.at, now, zone) -> listOf("hasta las $clock")
+            else -> listOf("hasta mañana a las $clock", "hasta las $clock")
+        }
+        RainTurn.STARTS -> when (val word = whenWord(rain.at!!, now, zone)) {
+            "hoy" -> listOf("a las $clock")
+            else -> listOf("$word a las $clock", "a las $clock")
         }
     }
-    val start = window.firstOrNull { it.wet } ?: return null
-    val noun = if (skyOf(start.weatherCode) == Sky.SNOW) "Nieve" else "Lluvia"
-    val word = whenWord(start.time, now, zone).let { if (it == "hoy") "" else "$it " }
-    return "$noun ${word}a las ${clockAt(start.time, zone)}"
+    return RainSoon(rain.snow, if (rain.snow) "Nieve" else "Lluvia", details)
 }
 
 /** Con menos horas secas seguidas que estas, no ha parado: es lluvia «a ratos» (030). */
@@ -259,31 +291,26 @@ private fun rainStop(snapshot: WeatherSnapshot, window: List<HourPoint>): HourPo
 }
 
 /** Llueve ahora: cuándo para; si no, cuándo empieza, solo si es hoy o esta noche (030: la de mañana la dice [dryLine]). */
-private fun rainLine(snapshot: WeatherSnapshot, window: List<HourPoint>, now: Long, zone: ZoneId): SummaryLine? {
-    val current = window.first()
-    if (current.wet) {
-        val snow = skyOf(current.weatherCode) == Sky.SNOW
-        val stop = rainStop(snapshot, window)
-        // Con horas secas sueltas en medio no «para» en la primera: la gráfica de debajo enseña que sigue.
-        val gaps = window.any { !it.wet && (stop == null || it.time < stop.time) }
-        val noun = (if (snow) "Nieve" else "Lluvia") + if (gaps) " a ratos" else ""
-        val stops = if (snow) "Para de nevar" else "Para de llover"
-        val text = when {
-            stop == null && window.size < 24 -> "$noun hasta el final de la previsión"
-            stop == null -> "$noun todo el día"
-            atMidnight(stop.time, zone) -> if (gaps) "$noun hasta medianoche" else "$stops a medianoche"
-            sameDay(stop.time, now, zone) -> if (gaps) "$noun hasta las ${clockAt(stop.time, zone)}" else "$stops a las ${clockAt(stop.time, zone)}"
-            // En 24 h, otro día solo puede ser mañana (también de madrugada: «hasta mañana a las 01:00»).
-            else -> "$noun hasta mañana a las ${clockAt(stop.time, zone)}"
-        }
-        return SummaryLine(if (stop != null) SummaryIcon.RAIN_STOP else if (snow) SummaryIcon.SNOW else SummaryIcon.RAIN, text)
+private fun rainLine(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): SummaryLine? {
+    val rain = rainEpisode(snapshot, now) ?: return null
+    val snow = rain.snow
+    val falling = if (snow) SummaryIcon.SNOW else SummaryIcon.RAIN
+    if (rain.turn == RainTurn.STARTS) {
+        val word = whenWord(rain.at!!, now, zone)
+        if (word != "hoy" && word != "esta noche") return null
+        return SummaryLine(falling, "${if (snow) "Empieza a nevar" else "Empieza a llover"} $word a las ${clockAt(rain.at, zone)}")
     }
-    val start = window.firstOrNull { it.wet } ?: return null
-    val word = whenWord(start.time, now, zone)
-    if (word != "hoy" && word != "esta noche") return null
-    val snow = skyOf(start.weatherCode) == Sky.SNOW
-    val verb = if (snow) "Empieza a nevar" else "Empieza a llover"
-    return SummaryLine(if (snow) SummaryIcon.SNOW else SummaryIcon.RAIN, "$verb $word a las ${clockAt(start.time, zone)}")
+    val noun = (if (snow) "Nieve" else "Lluvia") + if (rain.gaps) " a ratos" else ""
+    val stops = if (snow) "Para de nevar" else "Para de llover"
+    val text = when {
+        rain.turn == RainTurn.TO_END -> "$noun hasta el final de la previsión"
+        rain.at == null -> "$noun todo el día"
+        atMidnight(rain.at, zone) -> if (rain.gaps) "$noun hasta medianoche" else "$stops a medianoche"
+        sameDay(rain.at, now, zone) -> if (rain.gaps) "$noun hasta las ${clockAt(rain.at, zone)}" else "$stops a las ${clockAt(rain.at, zone)}"
+        // En 24 h, otro día solo puede ser mañana (también de madrugada: «hasta mañana a las 01:00»).
+        else -> "$noun hasta mañana a las ${clockAt(rain.at, zone)}"
+    }
+    return SummaryLine(if (rain.turn == RainTurn.STOPS) SummaryIcon.RAIN_STOP else falling, text)
 }
 
 /** La racha mayor desde 50 km/h y su hora (la primera, si se repite). */

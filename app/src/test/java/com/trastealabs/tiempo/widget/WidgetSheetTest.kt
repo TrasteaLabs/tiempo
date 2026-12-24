@@ -14,10 +14,10 @@ import com.trastealabs.tiempo.demo.demoRain
 import com.trastealabs.tiempo.demo.demoState
 import com.trastealabs.tiempo.demo.demoWidgetReport
 import com.trastealabs.tiempo.domain.AiReport
-import com.trastealabs.tiempo.domain.MoonShow
 import com.trastealabs.tiempo.domain.Scene
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.WarningLevel
+import com.trastealabs.tiempo.ui.scene.MoonCache
 import com.trastealabs.tiempo.ui.scene.MoonLook
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -54,6 +54,9 @@ class WidgetSheetTest {
     private fun withTemp(state: StoredState, c: Double): StoredState =
         state.copy(snapshot = state.snapshot?.let { it.copy(current = it.current.copy(temperatureC = c)) })
 
+    private fun sky(state: StoredState, code: Int): StoredState =
+        state.copy(snapshot = state.snapshot?.let { it.copy(current = it.current.copy(weatherCode = code)) })
+
     private fun withReport(name: String, state: StoredState, now: Long, phrase: String) =
         Case(name, state, now, demoWidgetReport(phrase, state.snapshot!!, now))
 
@@ -87,6 +90,20 @@ class WidgetSheetTest {
             withReport("Frase IA de 55", demoRain(sun, "none", day), day, phraseLong),
             withReport("Frase IA y lluvia", demoRain(sun, "later", day), day, "Sol toda la mañana"),
             Case("Sitio largo", demoRain(demo(Scene.SUN_MILD, place = demoLongPlace), "none", day), day),
+            // 031: las noches con nubes, niebla y nieve, el calor de 30 a 37°, las lunas y lo que más aprieta.
+            Case("Calor, 33°", demoRain(withTemp(demo(Scene.SUN_HOT), 33.0), "none", day), day),
+            Case("Noche nublada", sky(demoRain(demo(Scene.NIGHT_CLEAR, now = night), "chance", night), 3), night),
+            Case("Noche de niebla", sky(demo(Scene.NIGHT_CLEAR, now = night), 45), night),
+            Case("Noche de nieve", sky(withTemp(demo(Scene.NIGHT_CLEAR, now = night), -2.0), 73), night),
+            Case("Noche de lluvia, sitio largo", demo(Scene.NIGHT_RAIN, now = night, place = demoLongPlace), night),
+            Case("Noche, luna llena", demoState(Scene.NIGHT_CLEAR, null, night, moonPhase = 0.5), night),
+            Case("Noche, luna creciente", demoState(Scene.NIGHT_CLEAR, null, night, moonPhase = 0.2), night),
+            Case("Noche, luna nueva", demoState(Scene.NIGHT_CLEAR, null, night, moonPhase = 0.01), night),
+            Case("−12°, aviso de frío y dato de ayer", withWarning(withTemp(demo(Scene.SNOW, DemoBadge.WARNING, now = day - 26 * 3600), -12.0), WarningLevel.ORANGE, "temperaturas mínimas").let { s ->
+                s.copy(snapshot = s.snapshot!!.copy(warnings = s.snapshot!!.warnings.map { it.copy(expires = day + 3 * 3600) }))
+            }, day),
+            Case("41°, aviso rojo y lluvia", withWarning(demoRain(demo(Scene.SUN_SCORCHING, DemoBadge.WARNING), "full", day), WarningLevel.RED, "temperaturas máximas"), day),
+            Case("Poco nuboso", sky(demo(Scene.CLOUDS), 2), day),
         )
     }
 
@@ -179,7 +196,6 @@ class WidgetSheetTest {
         val out = File("build/widget-sheet/$name").apply { mkdirs() }
         val density = 2f
         val cases = cases()
-        val lit = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(0xE8, 0xE4, 0xD8)) }
         val descriptions = StringBuilder()
         for ((label, size) in sizes) {
             val (w, h) = size
@@ -202,7 +218,7 @@ class WidgetSheetTest {
                 val x = gap + (i % cols) * (cellW + gap)
                 val y = 60 + (i / cols) * (cellH + labelH + gap)
                 val frame = widgetFrame(c.state, layout, c.now, context, widgetPhrase(c.state, c.report, c.now))
-                val moon = frame.moonPhase?.takeIf { frame.moon != MoonShow.NONE }?.let { MoonLook(it, frame.south, lit) }
+                val moon = frame.moonPhase?.let { MoonLook(it, frame.south, MoonCache.litNow(context, it, frame.south)) }
                 val image = paintWidget(context, frame, w, h, density, moon)
                 canvas.drawText(c.name, x.toFloat(), (y + 24).toFloat(), ink)
                 canvas.drawBitmap(image.bitmap, x.toFloat(), (y + labelH).toFloat(), null)

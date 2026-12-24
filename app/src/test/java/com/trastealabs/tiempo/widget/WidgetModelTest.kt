@@ -61,7 +61,7 @@ class WidgetModelTest {
 
     @Test fun `el aviso es el fenomeno entero y en mayuscula, igual en todos los tamanos (025)`() {
         val s = state(listOf(warning(WarningLevel.YELLOW, "temperaturas máximas")))
-        assertEquals(WidgetWarning(WarningLevel.YELLOW, "Temperaturas máximas", "Temperaturas máximas"), widgetWarning(s, now))
+        assertEquals(WidgetWarning(WarningLevel.YELLOW, "Temperaturas máximas", "Temperaturas máximas", listOf("Calor")), widgetWarning(s, now))
     }
 
     @Test fun `con dos avisos sale el de activeWarning, el de mas nivel`() {

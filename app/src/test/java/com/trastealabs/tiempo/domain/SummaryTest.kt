@@ -231,7 +231,7 @@ class SummaryTest {
 
     // ---------- 025 · la línea corta del widget, con la misma regla ----------
 
-    private fun soon(s: WeatherSnapshot, at: Long = now) = rainSoonText(s, at, zone)
+    private fun soon(s: WeatherSnapshot, at: Long = now) = rainSoon(s, at, zone)?.text
 
     @Test fun `la linea corta del widget dice lo mismo que la regla 1, sin cantidad (025)`() {
         assertEquals("Lluvia a las 16:00", soon(snap { t, h -> if (t.isAt(today, 16..18)) h.copy(precipMm = 2.0, weatherCode = 61) else h }))

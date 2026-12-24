@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lo que se ve antes de que Glance pinte: el fondo de sin datos del widget (026, LOADING_BACKDROP = CLOUDY, gris plata). -->
+<!-- Lo que se ve antes de que Glance pinte: el fondo de sin datos del widget (031, LOADING_BACKDROP = CLEAR_MILD, azul de cielo). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient
         android:angle="315"
-        android:startColor="#D3DAE3"
-        android:endColor="#A9B5C4" />
+        android:startColor="#2265B6"
+        android:endColor="#15448C" />
     <corners android:radius="22dp" />
 </shape>

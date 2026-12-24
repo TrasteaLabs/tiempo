@@ -6,13 +6,14 @@ import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.TestData
 import com.trastealabs.tiempo.domain.AiProvider
 import com.trastealabs.tiempo.domain.AiReport
-import com.trastealabs.tiempo.domain.MoonShow
+import com.trastealabs.tiempo.domain.Sky
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.WIDGET_MAX
 import com.trastealabs.tiempo.domain.Warning
 import com.trastealabs.tiempo.domain.WarningLevel
 import com.trastealabs.tiempo.domain.WeatherSnapshot
 import com.trastealabs.tiempo.domain.reportFacts
+import com.trastealabs.tiempo.ui.theme.weatherIcon
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,7 +83,7 @@ class WidgetFrameTest {
     @Test fun `la lluvia gana a la frase de la IA, y sin lluvia va la frase (025)`() {
         val wet = snapshot.copy(hourly = snapshot.hourly.map { if (it.time in now + 3 * 3600..now + 5 * 3600) it.copy(precipMm = 2.0, weatherCode = 61) else it })
         val withRain = widgetFrame(StoredState(wet, false), WidgetLayout.LARGE, now, context, "Sol toda la mañana")
-        assertEquals("Lluvia a las 14:00", withRain.rain)
+        assertEquals("Lluvia a las 14:00", withRain.rain?.text)
         assertNull(withRain.phrase)
         val dry = widgetFrame(StoredState(snapshot, false), WidgetLayout.LARGE, now, context, "Sol toda la mañana")
         assertNull(dry.rain)
@@ -107,7 +108,7 @@ class WidgetFrameTest {
         assertTrue(f.hours.isEmpty())
         assertNull(f.warning)
         assertNull(f.age)
-        assertEquals(MoonShow.NONE, f.moon)
+        assertNull(f.moonPhase)
         assertEquals("Abre la app para empezar", widgetDescription(f, context))
     }
 
@@ -185,18 +186,22 @@ class WidgetFrameTest {
         }
     }
 
-    @Test fun `la luna sale de noche segun el cielo y no de dia`() {
+    @Test fun `la luna real solo va en la noche despejada, en lugar del icono, y donde se aprecia (031)`() {
         val night = TestData.at(2025, 6, 10, 23, 30)
-        // Poco nuboso (código 2): de noche, luna velada; de día, ninguna. 026: con nublado (código 3 de TestData), fondo
-        // claro de tinta oscura, tampoco: sería un disco gris.
-        val nightSnapshot = TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = 2, isDay = false)) }
-        val nightFrame = frame(StoredState(nightSnapshot, false), at = night)
-        assertEquals(MoonShow.VEILED, nightFrame.moon)
-        assertTrue(nightFrame.moonPhase != null)
-        val cloudyNight = frame(StoredState(nightSnapshot.copy(current = nightSnapshot.current.copy(weatherCode = 3)), false), at = night)
-        assertEquals(MoonShow.NONE, cloudyNight.moon)
-        assertNull(cloudyNight.moonPhase)
-        assertEquals(MoonShow.NONE, frame().moon)
+        fun at(code: Int, phase: Double, layout: WidgetLayout): WidgetFrame {
+            val s = TestData.snapshot(night).let { s ->
+                s.copy(current = s.current.copy(weatherCode = code, isDay = false), daily = s.daily.map { it.copy(moonPhase = phase) })
+            }
+            return frame(StoredState(s, false), at = night, layout = layout)
+        }
+        for (layout in listOf(WidgetLayout.SMALL, WidgetLayout.LARGE, WidgetLayout.TALL)) {
+            assertEquals(layout.name, 0.3, at(0, 0.3, layout).moonPhase!!, 0.0)
+            // Con nubes el icono ya trae su creciente, y con luna nueva no se vería nada: en los dos casos, el icono.
+            for (code in listOf(2, 3, 45, 61, 73, 95)) assertNull("$layout $code", at(code, 0.3, layout).moonPhase)
+            assertNull(layout.name, at(0, 0.02, layout).moonPhase)
+        }
+        // En el 4×1, a 18 dp no se aprecia la fase: el creciente de siempre.
+        assertNull(at(0, 0.3, WidgetLayout.MEDIUM).moonPhase)
         assertNull(frame().moonPhase)
     }
 
@@ -209,7 +214,7 @@ class WidgetFrameTest {
     }
 
     @Test fun `menos 5 y 44 grados`() {
-        assertEquals("-5°", frame(StoredState(TestData.snapshot(now, currentC = -5.0), false)).temp)
+        assertEquals("−5°", frame(StoredState(TestData.snapshot(now, currentC = -5.0), false)).temp)
         val hot = TestData.at(2025, 6, 10, 15, 0)
         val f = frame(StoredState(TestData.snapshot(hot, currentC = 44.0), false), at = hot)
         assertEquals("44°", f.temp)
@@ -317,9 +322,40 @@ class WidgetFrameTest {
         assertEquals(widgetDescription(frame(layout = WidgetLayout.MEDIUM), context), widgetDescription(m, context))
     }
 
-    @Test fun `el mediano y el pequeno llevan luna de noche como el grande`() {
-        val night = TestData.at(2025, 6, 10, 23, 30)
-        val s = TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = 2, isDay = false)) }
-        for (layout in WidgetLayout.entries) assertEquals(MoonShow.VEILED, frame(StoredState(s, false), layout = layout, at = night).moon)
+    // ---------- 031 ----------
+
+    @Test fun `la hora se ve como 11 h y TalkBack sigue leyendo 11 00 (031)`() {
+        val h = frame().hours.first()
+        assertEquals("11 h", h.shown)
+        assertEquals("11:00", h.label)
+        assertEquals("00 h", h.copy(label = "00:00").shown)
+        // Una zona a media hora lleva la hora entera.
+        assertEquals("11:30", h.copy(label = "11:30").shown)
+        assertTrue(widgetDescription(frame(), context, hoursShown = 1).contains("11:00"))
+    }
+
+    @Test fun `el icono de la lluvia sale del episodio y no de leer el texto (031, C11)`() {
+        fun wet(code: Int) = snapshot.copy(hourly = snapshot.hourly.map { if (it.time in now + 3 * 3600..now + 5 * 3600) it.copy(precipMm = 2.0, weatherCode = code) else it })
+        val rain = frame(StoredState(wet(61), false))
+        val snow = frame(StoredState(wet(73), false))
+        assertEquals(weatherIcon(Sky.RAIN, true), rain.rainIcon)
+        assertEquals(weatherIcon(Sky.SNOW, true), snow.rainIcon)
+        assertTrue(snow.rain!!.snow && !rain.rain!!.snow)
+        // El icono grande es el del cielo de ahora (nublado), no el de la lluvia que viene.
+        assertEquals(weatherIcon(Sky.CLOUDY, true), rain.skyIcon)
+    }
+
+    @Test fun `el nombre corto del aviso es una palabra entera y TalkBack dice el oficial (031, W07)`() {
+        val names = mapOf(
+            "Temperaturas máximas" to "Calor", "Temperaturas mínimas" to "Frío", "Fenómenos costeros" to "Costa",
+            "Polvo en suspensión" to "Polvo", "Acumulación de nieve en 24 h" to "Nieve", "Tormentas" to "Tormentas", "Rissagas" to "Rissagas",
+        )
+        names.forEach { (official, short) -> assertEquals(official, short, shortPhenomenon(official)) }
+        val f = frame(withWarnings(warning(WarningLevel.RED, "temperaturas máximas")), layout = WidgetLayout.MEDIUM)
+        assertEquals(listOf("Calor"), f.warning!!.shorter)
+        assertTrue(widgetDescription(f, context).contains("Aviso rojo: Temperaturas máximas"))
+        // El corto con hora de fin se queda antes sin la hora que sin su nombre.
+        val storm = frame(withWarnings(warning(WarningLevel.RED, "tormentas", expires = TestData.at(2025, 6, 10, 21, 0))))
+        assertEquals(listOf("Tormentas"), storm.warning!!.shorter)
     }
 }

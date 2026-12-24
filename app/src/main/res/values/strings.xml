@@ -64,6 +64,7 @@
     </string-array>
     <string name="sky_clear">Despejado</string>
     <string name="sky_partly_cloudy">Parcialmente nuboso</string>
+    <string name="sky_partly_cloudy_short">Poco nuboso</string>
     <string name="sky_cloudy">Nublado</string>
     <string name="sky_fog">Niebla</string>
     <string name="sky_drizzle">Llovizna</string>
