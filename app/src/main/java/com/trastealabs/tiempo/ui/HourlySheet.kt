@@ -1,11 +1,11 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.domain.humidityAnswer
+import com.trastealabs.tiempo.domain.windAnswer
 import androidx.compose.ui.platform.LocalDensity
-import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.OnSheet
 import com.trastealabs.tiempo.ui.theme.CristalType
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,23 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.CompositionLocalProvider
-import com.trastealabs.tiempo.ui.scene.LocalBackdrop
-import com.trastealabs.tiempo.ui.theme.CristalColors
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,18 +27,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.HourPoint
 import com.trastealabs.tiempo.domain.SheetRow
@@ -81,10 +63,8 @@ private val Muted = OnSheet.Tertiary
 /**
  * H6. Las próximas 24 h desde [now], acotadas (2026-11-04): el viento en 8 tramos de 3 horas, con la flecha hacia donde
  * sopla, una barra (racha al 30 % y viento en blanco) y «14 · 28», siempre con la cifra; o la humedad en 4 partes del
- * día, con su barra de la mínima a la máxima, «45–78 %» y el rocío. Es un `ModalBottomSheet` de M3 (012, P5): se baja con
- * el dedo, el asa, el velo y atrás, con el movimiento y el velo de M3.
+ * día, con su barra de la mínima a la máxima, «45–78 %» y el rocío. 031: arriba, la respuesta ([AnswerSheet]).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HourlySheet(
     kind: HourlySheetKind,
@@ -104,61 +84,23 @@ fun HourlySheet(
             else -> humidityRows(hourly, now, zone)
         }
     }
-    val hint = when {
-        date != null -> stringResource(if (wind) R.string.sheet_wind_hint_day else R.string.sheet_humidity_hint_day, longDayLabel(date))
-        else -> stringResource(if (wind) R.string.sheet_wind_hint else R.string.sheet_humidity_hint)
-    }
+    val name = stringResource(if (wind) R.string.card_wind else R.string.card_humidity)
     val scale = windScaleKmh(rows)
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = CristalColors.SheetSurface,
-        contentColor = Color.White,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = OnSky.Control) },
+    AnswerSheet(
+        tag = "hourly_sheet",
+        icon = if (wind) R.drawable.ic_wx_wind else R.drawable.ic_wx_humidity,
+        // Qué horas son: las próximas 24 o, desde la ventana del día, las de ese día.
+        title = "$name · " + if (date != null) longDayLabel(date).lowercase() else stringResource(R.string.sheet_next_24),
+        answer = remember(rows, wind) { if (wind) windAnswer(rows) else humidityAnswer(rows) },
+        note = stringResource(if (wind) R.string.sheet_wind_note else R.string.sheet_humidity_note),
+        onDismiss = onDismiss,
     ) {
-        // Dentro, nada de la escena y sin la sombra del texto de la principal.
-        CompositionLocalProvider(
-            LocalTextStyle provides LocalTextStyle.current.copy(shadow = null),
-            LocalBackdrop provides null,
-        ) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                Row(
-                    Modifier.padding(start = 22.dp, end = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Image(
-                        painterResource(if (wind) R.drawable.ic_wx_wind else R.drawable.ic_wx_humidity),
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Text(
-                        stringResource(if (wind) R.string.card_wind else R.string.card_humidity),
-                        style = CristalType.titleLarge,
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .testTag("hourly_sheet")
-                        .fillMaxWidth()
-                        .padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
-                ) {
-                    Text(
-                        hint,
-                        color = OnSheet.Secondary,
-                        style = CristalType.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
-                    )
-                    HeadRow(wind)
-                    rows.forEach { row ->
-                        when (row) {
-                            is SheetRow.DayBreak -> DayBreakRow(row.label)
-                            is SheetRow.Wind -> WindRow(row, scale)
-                            is SheetRow.Humidity -> HumidityRow(row)
-                        }
-                    }
-                }
+        HeadRow(wind)
+        rows.forEach { row ->
+            when (row) {
+                is SheetRow.DayBreak -> DayBreakRow(row.label)
+                is SheetRow.Wind -> WindRow(row, scale)
+                is SheetRow.Humidity -> HumidityRow(row)
             }
         }
     }
@@ -178,8 +120,10 @@ internal fun stacksLabels(): Boolean = LocalDensity.current.fontScale > STACK_FR
 internal fun stacksColumns(): Boolean = LocalDensity.current.fontScale >= 1.6f
 
 private val HourColumn = 52.dp
-/** «Madrugada» a 14,5 sp. */
-private val PartColumn = 84.dp
+/** «Madrugada» en una línea con aire (031). */
+private val PartColumn = 104.dp
+/** «14 · 128» y la cabecera «viento · racha, km/h», que se mete en el hueco de la barra. */
+private val WindFigures = 70.dp
 
 @Composable
 private fun HeadRow(wind: Boolean) {
@@ -187,7 +131,7 @@ private fun HeadRow(wind: Boolean) {
     if (stacksLabels()) {
         if (wind) {
             Text(
-                stringResource(R.string.sheet_kmh), Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                stringResource(R.string.sheet_wind_column), Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
                 color = Muted, style = CristalType.labelMedium, textAlign = TextAlign.End,
             )
         }
@@ -197,9 +141,7 @@ private fun HeadRow(wind: Boolean) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (wind) {
             Text(stringResource(R.string.sheet_hours), style = style, modifier = Modifier.width(HourColumn))
-            Box(Modifier.width(22.dp))
-            Text(stringResource(R.string.sheet_wind_column), style = style, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.sheet_kmh), style = style, textAlign = TextAlign.End, modifier = Modifier.width(70.dp))
+            Text(stringResource(R.string.sheet_wind_column), style = style, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         } else {
             Box(Modifier.width(PartColumn))
             Text(stringResource(R.string.card_humidity), style = style, modifier = Modifier.weight(1f))
@@ -263,7 +205,7 @@ private fun WindRow(row: SheetRow.Wind, scale: Int) {
             withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(kmh?.toString() ?: "–") }
             if (gust != null) withStyle(SpanStyle(color = Muted)) { append(" · $gust") }
         }
-        Text(text, style = RowText, textAlign = TextAlign.End, modifier = if (stacked) Modifier else Modifier.width(70.dp))
+        Text(text, style = RowText, textAlign = TextAlign.End, modifier = if (stacked) Modifier else Modifier.width(WindFigures))
     }
 }
 

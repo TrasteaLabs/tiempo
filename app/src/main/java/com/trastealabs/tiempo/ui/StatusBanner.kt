@@ -1,5 +1,8 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.style.LineBreak
 import com.trastealabs.tiempo.ui.theme.CristalType
 import androidx.annotation.DrawableRes
@@ -24,6 +27,8 @@ import com.trastealabs.tiempo.ui.glass.translucent
 fun StatusBanner(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
     Row(
         modifier = modifier
+            // PLAT-06: «Actualizando…» y «Sin conexión» salen solos: TalkBack los dice al aparecer.
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .translucent(CircleShape)
             .padding(start = if (icon != null) 8.dp else 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

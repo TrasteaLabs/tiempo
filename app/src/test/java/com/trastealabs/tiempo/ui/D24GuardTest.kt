@@ -126,11 +126,16 @@ class D24GuardTest {
         assertTrue("$gesture.kt sigue", !File(root, "motion/$gesture.kt").exists())
     }
 
-    @Test fun `las seis hojas son ModalBottomSheet opacos de la casa`() {
-        listOf("HourlySheet.kt", "DaysSheet.kt", "WarningSheet.kt", "DeleteSheet.kt", "day/DayWindow.kt", "AskSheet.kt").forEach { name ->
+    @Test fun `las hojas son ModalBottomSheet opacos de la casa`() {
+        listOf("AnswerSheet.kt", "WarningSheet.kt", "DeleteSheet.kt", "day/DayWindow.kt", "AskSheet.kt").forEach { name ->
             val code = File(root, name).readText()
             assertTrue("$name no usa ModalBottomSheet", "ModalBottomSheet(" in code)
             assertTrue("$name no es opaca (CristalColors.SheetSurface)", "containerColor = CristalColors.SheetSurface" in code)
+        }
+        // 031: las cuatro de datos son la misma pieza.
+        listOf("HourlySheet.kt", "DaysSheet.kt").forEach { name ->
+            val code = File(root, name).readText()
+            assertTrue("$name no va en AnswerSheet", "AnswerSheet(" in code && "ModalBottomSheet(" !in code)
         }
     }
 

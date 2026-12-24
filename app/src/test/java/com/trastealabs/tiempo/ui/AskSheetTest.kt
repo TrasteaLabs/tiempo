@@ -3,11 +3,21 @@ package com.trastealabs.tiempo.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -98,9 +108,11 @@ class AskSheetTest {
 
     @Test fun `el contador cuenta n sobre 200`() {
         show()
-        rule.onNodeWithTag("ask_counter").assertTextEquals("0/200")
-        rule.onNodeWithTag("ask_field").performTextInput("¿Llueve hoy?")
-        rule.onNodeWithTag("ask_counter").assertTextEquals("12/200")
+        // 031: solo cuando queda poco.
+        rule.onNodeWithTag("ask_field").performTextInput("a".repeat(159))
+        rule.onNodeWithTag("ask_counter").assertDoesNotExist()
+        rule.onNodeWithTag("ask_field").performTextInput("a")
+        rule.onNodeWithTag("ask_counter").assertTextEquals("160/200")
     }
 
     @Test fun `pegar 250 caracteres deja 200 y avisa`() {
@@ -112,6 +124,18 @@ class AskSheetTest {
         // Al borrar algo, vuelve la línea de siempre.
         rule.onNodeWithTag("ask_field").performTextReplacement("a".repeat(150))
         rule.onNodeWithTag("ask_info").assertTextEquals("Lo que escribas se envía a Claude.")
+    }
+
+    @Test fun `un ejemplo rellena el campo y no envia nada`() {
+        show()
+        rule.onAllNodesWithTag("ask_example").assertCountEquals(3)
+        rule.onAllNodesWithTag("ask_example")[1].assertTouchAtLeast48("ejemplo")
+        rule.onAllNodesWithTag("ask_example")[1].performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("ask_field").assert(hasText("¿Llevo paraguas?"))
+        assertTrue(sent.isEmpty())
+        rule.onNodeWithTag("ask_send").performClick()
+        assertEquals(listOf("¿Llevo paraguas?"), sent)
     }
 
     @Test fun `la linea de bajo el campo lleva el nombre del proveedor elegido`() {
@@ -137,18 +161,36 @@ class AskSheetTest {
 
     // ---------- Respuesta ----------
 
-    @Test fun `la respuesta lleva su hora y no hay aviso de dato viejo si es de hace menos de 3 h`() {
+    @Test fun `la respuesta manda y al pie dice con que prevision`() {
         show(AskState.Answered("¿Puedo tender mañana?", answer(fetched = answerAt - 3 * 3600)))
         rule.onNodeWithTag("ask_question").assertTextEquals("¿Puedo tender mañana?")
         rule.onNodeWithTag("ask_answer").assertTextEquals("Sí, hoy secará bien: sol y 21° a las 16:00.")
-        rule.onNodeWithTag("ask_answer_label").assertTextEquals("IA · 14:52")
-        rule.onNodeWithTag("ask_stale").assertDoesNotExist()
+        rule.onNodeWithTag("ask_answer_label").assertTextEquals("IA, con la previsión de las 11:52")
+        // 031: enviada, «Pregunta por…» sobra.
+        rule.onNodeWithTag("ask_title").assertDoesNotExist()
     }
 
-    @Test fun `con dato de mas de 3 h dice con datos de las HH mm`() {
-        show(AskState.Answered("¿Puedo tender mañana?", answer(fetched = answerAt - 3 * 3600 - 60)))
-        // 14:52 menos 3 h y 1 min = 11:51.
-        rule.onNodeWithTag("ask_stale").assertTextEquals("Con datos de las 11:51")
+    @Test fun `con la prevision de ayer lo dice`() {
+        show(AskState.Answered("¿Puedo tender mañana?", answer(fetched = TestData.at(2026, 11, 19, 21, 30))))
+        rule.onNodeWithTag("ask_answer_label").assertTextEquals("IA, con la previsión de ayer a las 21:30")
+    }
+
+    @Test fun `PLAT-06 TalkBack dice cada cambio, contestando, respuesta y fallo, sin leer los botones`() {
+        show(AskState.Asking("¿Puedo tender mañana?"))
+        fun check(state: AskState, content: String) {
+            this.state = state
+            rule.waitForIdle()
+            rule.onNodeWithTag("ask_live").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            rule.onNode(hasTestTag(content) and hasAnyAncestor(hasTestTag("ask_live"))).assertExists()
+            rule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("ask_live"))).assertCountEquals(0)
+            rule.onNodeWithTag("ask_question").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        }
+        val id = rule.onNodeWithTag("ask_live").fetchSemanticsNode().id
+        check(AskState.Asking("¿Puedo tender mañana?"), "ask_working")
+        check(AskState.Answered("¿Puedo tender mañana?", answer()), "ask_answer")
+        check(AskState.Failed("¿Puedo tender mañana?", AskFailure.OFFLINE), "ask_failure")
+        // El mismo contenedor: si cambiara, Android no lo anunciaría.
+        assertEquals(id, rule.onNodeWithTag("ask_live").fetchSemanticsNode().id)
     }
 
     @Test fun `Otra pregunta vacia el campo y vuelve a escribir`() {
@@ -161,7 +203,7 @@ class AskSheetTest {
         assertEquals(1, cancels)
         state = AskState.Writing
         rule.waitForIdle()
-        rule.onNodeWithTag("ask_counter").assertTextEquals("0/200")
+        rule.onNodeWithTag("ask_field").assert(hasText("¿Puedo tender mañana?").not())
         rule.onNodeWithTag("ask_send").assertIsNotEnabled()
     }
 
@@ -195,7 +237,7 @@ class AskSheetTest {
         )
         assertEquals(
             listOf(
-                "No he podido contestar con seguridad.",
+                "Con estos datos no puedo asegurarlo. Prueba con una hora o un día concretos.",
                 "No hay conexión, así que no he podido preguntar.",
                 "Claude no acepta la clave. Puedes cambiarla en Ajustes, en «Inteligencia artificial».",
                 "La cuenta de Claude está sin saldo o con el tope de gasto alcanzado.",
@@ -220,7 +262,7 @@ class AskSheetTest {
 
     @Test fun `el tope y la falta de clave tambien tienen frase`() {
         assertEquals(
-            listOf("Mañana más: ya van 20 preguntas hoy.", "Falta la clave de Claude. Puedes ponerla en Ajustes, en «Inteligencia artificial»."),
+            listOf("Mañana más, que ya van 20 preguntas hoy.", "Falta la clave de Claude. Puedes ponerla en Ajustes, en «Inteligencia artificial»."),
             failureTexts(AskFailure.CAP, AskFailure.NO_KEY),
         )
     }
@@ -251,6 +293,6 @@ class AskSheetTest {
         rule.onNodeWithTag("ask_change").performClick()
         state = AskState.Writing
         rule.waitForIdle()
-        rule.onNodeWithTag("ask_counter").assertTextEquals("21/200")
+        rule.onNodeWithTag("ask_field").assert(hasText("¿Puedo tender mañana?"))
     }
 }

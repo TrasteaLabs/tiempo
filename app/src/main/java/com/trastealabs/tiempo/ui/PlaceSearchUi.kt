@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.semantics.heading
 import com.trastealabs.tiempo.domain.MAX_SAVED
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -140,7 +141,7 @@ fun GroupTitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         color = OnScreen.Secondary,
         style = sceneText(CristalType.titleSmall),
-        modifier = modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 6.dp),
+        modifier = modifier.semantics { heading() }.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 6.dp),
     )
 }
 

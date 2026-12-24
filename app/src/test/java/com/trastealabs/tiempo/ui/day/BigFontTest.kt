@@ -13,6 +13,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.trastealabs.tiempo.TestData
+import com.trastealabs.tiempo.domain.AirDay
+import com.trastealabs.tiempo.domain.AirLevel
+import com.trastealabs.tiempo.domain.PollenDay
+import com.trastealabs.tiempo.domain.PollenLevel
+import com.trastealabs.tiempo.ui.AirSheet
+import com.trastealabs.tiempo.ui.PollenSheet
 import com.trastealabs.tiempo.domain.DayPoint
 import com.trastealabs.tiempo.domain.DayReliability
 import com.trastealabs.tiempo.domain.ModelDay
@@ -68,6 +74,21 @@ class BigFontTest {
         // En una sola fila mediría unos 45 dp; con la barra debajo, más de 55.
         assertTrue(row.getUnclippedBoundsInRoot().let { it.bottom - it.top } > 55.dp)
         assertTrue("las cifras acaban a ${freeRight(row)} dp del canto", freeRight(row) >= 1.5f)
+    }
+
+    @Test fun `HOJ-01 la hoja del polen pasa a una lista por planta`() {
+        val days = listOf(PollenLevel.HIGH, PollenLevel.MODERATE, PollenLevel.LOW, PollenLevel.NONE).mapIndexed { i, l -> PollenDay("2025-06-1$i", l, PollenLevel.MODERATE) }
+        show { PollenSheet(days, "2025-06-10", {}) }
+        val cells = rule.onAllNodesWithTag("days_sheet_day").fetchSemanticsNodes().map { it.boundsInRoot }
+        assertEquals(8, cells.size)
+        assertEquals("cada día, en su línea", 1, cells.map { it.left }.distinct().size)
+    }
+
+    @Test fun `HOJ-01 en la hoja del aire el nivel mas largo baja de linea y cabe`() {
+        show { AirSheet(listOf(AirDay("2025-06-10", 134, AirLevel.EXTREMELY_POOR), AirDay("2025-06-11", 20, AirLevel.GOOD)), "2025-06-10", {}) }
+        val rows = rule.onAllNodesWithTag("days_sheet_day")
+        assertTrue(rows[0].getUnclippedBoundsInRoot().let { it.bottom - it.top } > 100.dp)
+        assertTrue(freeRight(rows[0]) >= 1f)
     }
 
     @Test fun `en la hoja del aviso la etiqueta va encima de su valor`() {

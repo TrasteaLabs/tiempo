@@ -1,5 +1,7 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import com.trastealabs.tiempo.domain.degreesText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -86,7 +88,7 @@ fun DeleteSheet(card: PlaceCardModel, bands: PhotoBands, onDismiss: () -> Unit, 
                     style = CristalType.titleLarge,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp),
+                    modifier = Modifier.semantics { heading() }.padding(start = 24.dp, end = 24.dp),
                 )
                 Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 26.dp)) {
                     Text(
@@ -145,7 +147,7 @@ fun ConfirmSheet(title: String, body: String, confirmText: String, onDismiss: ()
             LocalBackdrop provides null,
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 26.dp)) {
-                Text(title, color = Color.White, style = CristalType.titleLarge)
+                Text(title, color = Color.White, style = CristalType.titleLarge, modifier = Modifier.semantics { heading() })
                 Text(body, color = OnSheet.Secondary, style = CristalType.bodyLarge, modifier = Modifier.padding(top = 8.dp))
                 WhiteButton(
                     confirmText,

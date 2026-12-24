@@ -1,5 +1,7 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -94,7 +96,7 @@ fun WarningSheet(warning: Warning, now: Long, zone: ZoneId, onDismiss: () -> Uni
                     Text(
                         text = keepUnitsTogether(warning.phenomenon).replaceFirstChar { it.uppercase() },
                         style = CristalType.headlineSmall,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 12.dp),
+                        modifier = Modifier.semantics { heading() }.padding(top = 10.dp, bottom = 12.dp),
                     )
                     // 016 (H3): la explicación de la IA va encima y el texto oficial sigue debajo, entero.
                     if (plain != null) Field(stringResource(R.string.warning_plain), plain, Modifier.testTag("warning_plain"))

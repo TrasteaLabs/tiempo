@@ -278,7 +278,12 @@
     <string name="ask_pill_capped">Mañana más · ya van %1$d preguntas hoy</string>
     <string name="ask_title">Pregunta por %1$s</string>
     <string name="ask_subtitle">Con la previsión guardada de las %1$s · hasta el %2$s</string>
-    <string name="ask_hint">¿Puedo tender mañana?</string>
+    <string name="ask_hint">Escribe tu pregunta</string>
+    <string-array name="ask_examples">
+        <item>¿Puedo tender mañana?</item>
+        <item>¿Llevo paraguas?</item>
+        <item>¿Cuándo refresca?</item>
+    </string-array>
     <string name="ask_field_label">Tu pregunta</string>
     <string name="ask_send">Enviar</string>
     <string name="ask_sent_to">Lo que escribas se envía a %1$s.</string>
@@ -286,20 +291,19 @@
     <string name="ask_counter">%1$d/%2$d</string>
     <string name="ask_working">Mirando la previsión de %1$s…</string>
     <string name="ask_cancel">Cancelar</string>
-    <string name="ask_answer_label">IA · %1$s</string>
-    <string name="ask_stale">Con datos de las %1$s</string>
+    <string name="ask_answer_label">IA, con la previsión de %1$s</string>
     <string name="ask_again">Otra pregunta</string>
     <string name="ask_out_of_scope">Solo sé del tiempo de %1$s en los próximos 10 días, hasta el %2$s</string>
     <string name="ask_retry">Reintentar</string>
     <string name="ask_change">Cambiar la pregunta</string>
-    <string name="ask_fail_unsure">No he podido contestar con seguridad.</string>
+    <string name="ask_fail_unsure">Con estos datos no puedo asegurarlo. Prueba con una hora o un día concretos.</string>
     <string name="ask_fail_offline">No hay conexión, así que no he podido preguntar.</string>
     <string name="ask_fail_bad_key">%1$s no acepta la clave. Puedes cambiarla en Ajustes, en «Inteligencia artificial».</string>
     <string name="ask_fail_no_credit">La cuenta de %1$s está sin saldo o con el tope de gasto alcanzado.</string>
     <string name="ask_fail_timeout">%1$s ha tardado más de 20 s en contestar.</string>
     <string name="ask_fail_cut">La respuesta ha llegado cortada.</string>
     <string name="ask_fail_other">%1$s no ha podido contestar ahora.</string>
-    <string name="ask_fail_cap">Mañana más: ya van %1$d preguntas hoy.</string>
+    <string name="ask_fail_cap">Mañana más, que ya van %1$d preguntas hoy.</string>
     <string name="ask_fail_no_key">Falta la clave de %1$s. Puedes ponerla en Ajustes, en «Inteligencia artificial».</string>
     <!-- 018 · parte de la mañana -->
     <string name="morning_title_section">Parte de la mañana</string>
@@ -370,16 +374,14 @@
     <string name="sun_and_moon">Sol y luna</string>
     <string name="now_mark">ahora</string>
     <string name="open_next_24">Abre las próximas 24 horas</string>
-    <string name="sheet_wind_hint">Próximas 24 horas, de 3 en 3 · el viento y la racha más fuertes de cada tramo; la flecha apunta hacia donde sopla</string>
-    <string name="sheet_humidity_hint">Próximas 24 horas por partes del día · humedad mínima y máxima, y el punto de rocío más alto</string>
+    <string name="sheet_next_24">próximas 24 horas</string>
+    <string name="sheet_wind_note">Lo más fuerte de cada tramo. La flecha apunta hacia donde sopla.</string>
+    <string name="sheet_humidity_note">La mínima y la máxima de cada parte del día, y el punto de rocío más alto.</string>
     <string name="sheet_hours">Horas</string>
     <string name="sheet_humidity_range">mín–máx</string>
-    <string name="sheet_wind_column">Viento · rachas</string>
-    <string name="sheet_kmh">km/h</string>
+    <string name="sheet_wind_column">viento · racha, km/h</string>
     <string name="sheet_dew">Rocío</string>
     <!-- 024 · toques: la hoja de un día, la hora de la gráfica, el sol -->
-    <string name="sheet_wind_hint_day">%1$s, de 3 en 3 · el viento y la racha más fuertes de cada tramo; la flecha apunta hacia donde sopla</string>
-    <string name="sheet_humidity_hint_day">%1$s, por partes del día · humedad mínima y máxima, y el punto de rocío más alto</string>
     <string name="open_hour_day">Abre ese día</string>
     <string name="open_wind_day">Abre el viento hora a hora</string>
     <string name="open_humidity_day">Abre la humedad hora a hora</string>
@@ -389,11 +391,10 @@
     <string name="card_air">Aire</string>
     <string name="card_air_now">Aire ahora</string>
     <string name="card_pollen">Polen</string>
+    <string name="sheet_air_title">Calidad del aire</string>
     <string name="open_next_days">Abre los próximos días</string>
-    <string name="sheet_air_hint">Hoy y los 3 días siguientes · índice europeo de calidad del aire</string>
-    <string name="sheet_pollen_hint">Hoy y los 3 días siguientes · olivo y gramíneas</string>
-    <string name="sheet_air_note">El nivel de cada día es el de su peor hora. Escala europea: buena hasta 20, razonablemente buena hasta 40, regular hasta 60, desfavorable hasta 80, muy desfavorable hasta 100 y extremadamente desfavorable por encima.</string>
-    <string name="sheet_pollen_note">El nivel de cada día sale de la media de sus horas, con los umbrales de la Red Española de Aerobiología. Olivo: bajo hasta 50 granos/m³, moderado hasta 200 y alto por encima. Gramíneas: bajo hasta 25, moderado hasta 50 y alto por encima. Es la previsión del modelo CAMS, no lo que mide un captador.</string>
+    <string name="sheet_air_note">La peor hora de cada día, con el índice europeo. Cuanto más bajo, mejor.</string>
+    <string name="sheet_pollen_note">Media del día en granos/m³. Olivo, bajo hasta 50 y moderado hasta 200. Gramíneas, 25 y 50. Modelo CAMS.</string>
     <!-- TalkBack del arco de cada día en la hoja del aire: «índice 42» -->
     <string name="air_index">índice %1$d</string>
     <!-- 006 · varios sitios -->
