@@ -1,5 +1,6 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.trastealabs.tiempo.domain.showsRainMm
@@ -100,12 +101,18 @@ fun DailyList(
     val high = maxOf(days.maxOf { it.maxC }, nowC ?: -Double.MAX_VALUE, low + 1.0)
     // Las columnas de texto crecen lo que crece de verdad la letra de 14 (al 200 %, menos del doble).
     val k = with(LocalDensity.current) { (CristalType.bodyMedium.fontSize.toDp() / 14.dp).coerceIn(1f, 2f) }
+    // «100 % · 12,5» no cabe en el ancho de siempre: la columna crece con el texto más largo de la lista, igual en todas las filas.
+    val rains = days.map { rainText(it) }
+    val rainStyle = sceneText(RainText)
+    val measurer = rememberTextMeasurer()
+    val widest = with(LocalDensity.current) { rains.maxOf { measurer.measure(it, rainStyle, softWrap = false).size.width }.toDp() }
+    val rainWidth = maxOf(RainColumn * k, widest + 1.dp)
     BoxWithConstraints(modifier) {
-        val rainBelow = rainGoesBelow(maxWidth, k)
+        val rainBelow = rainGoesBelow(maxWidth, k, rainWidth)
         Column {
             days.forEach { day ->
                 if (day.date == lessSure) LessSureMark(sinceDayText(day.date, today))
-                DayRow(day, day.date == today, skies[day.date] ?: Sky.CLOUDY, low, high, nowC.takeIf { day.date == today }, levels[day.date], k, rainBelow, onDayClick)
+                DayRow(day, day.date == today, skies[day.date] ?: Sky.CLOUDY, low, high, nowC.takeIf { day.date == today }, levels[day.date], k, rainWidth.takeUnless { rainBelow }, onDayClick)
             }
         }
     }
@@ -129,10 +136,16 @@ private val MinBar = 44.dp
 
 /**
  * Si la lluvia baja a una segunda línea (PLAT-01): cuando, en una lista de [width] y con la letra a [k], la barra se
- * quedaría en menos de [MinBar]. Pasa al 130 % en un móvil de 360 dp y al 200 % en casi todos.
+ * quedaría en menos de [MinBar]. Pasa al 130 % en un móvil de 360 dp y al 200 % en casi todos. [rain] es lo que ocupa la lluvia.
  */
-internal fun rainGoesBelow(width: Dp, k: Float): Boolean =
-    width - 32.dp - 24.dp - 40.dp - (DayColumn + RainColumn + TempColumn * 2) * k < MinBar
+internal fun rainGoesBelow(width: Dp, k: Float, rain: Dp = RainColumn * k): Boolean =
+    width - 32.dp - 24.dp - 40.dp - rain - (DayColumn + TempColumn * 2) * k < MinBar
+
+/** «85 % · 9,6», solo si merece la pena mirarla (20 % o más, 0,05 mm). La unidad la dice el título (030). */
+private fun rainText(day: DayPoint): String = listOfNotNull(
+    percent(day.precipProbabilityMax).takeIf { day.showsRainProbability() },
+    mmFigure(day.precipSumMm).takeIf { day.showsRainMm() },
+).joinToString(" · ")
 
 @Composable
 private fun DayRow(
@@ -144,7 +157,8 @@ private fun DayRow(
     nowC: Double?,
     level: ReliabilityLevel?,
     k: Float,
-    rainBelow: Boolean,
+    /** El ancho de la columna de la lluvia; null, va en una segunda línea. */
+    rainWidth: Dp?,
     onDayClick: (date: String) -> Unit,
 ) {
     // Hoy, la misma máxima y mínima que la cabecera: nunca por debajo (o encima) de la cifra de ahora.
@@ -156,11 +170,7 @@ private fun DayRow(
         withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(if (isToday) today else weekday) }
         if (!isToday) append(" ${date.dayOfMonth}")
     }
-    // La lluvia, solo si merece la pena mirarla (20 % o más, 0,05 mm). La unidad la dice el título (030).
-    val rain = listOfNotNull(
-        percent(day.precipProbabilityMax).takeIf { day.showsRainProbability() },
-        mmFigure(day.precipSumMm).takeIf { day.showsRainMm() },
-    ).joinToString(" · ")
+    val rain = rainText(day)
     // TalkBack (PLAT-05): la fila entera como una frase, con la lluvia y la fiabilidad, que a la vista van aparte.
     val spoken = listOfNotNull(
         stringResource(R.string.day_row_spoken, if (isToday) today else longDayLabel(day.date), stringResource(skyLabel(sky)).lowercase(), max, min),
@@ -184,8 +194,8 @@ private fun DayRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(name, Modifier.width(DayColumn * k), color = OnCard.Text, style = sceneText(CristalType.bodyMedium.merge(Tabular)), maxLines = 1, softWrap = false)
             WeatherIcon(sky, isDay = true, size = 24.dp)
-            if (!rainBelow) {
-                Text(rain, Modifier.width(RainColumn * k), color = OnCard.Secondary, style = sceneText(RainText), maxLines = 1, softWrap = false)
+            if (rainWidth != null) {
+                Text(rain, Modifier.testTag("day_rain_column").width(rainWidth), color = OnCard.Secondary, style = sceneText(RainText), maxLines = 1, softWrap = false)
             }
             Text(
                 degreesText(min),
@@ -207,16 +217,18 @@ private fun DayRow(
                 softWrap = false,
             )
         }
-        if (rainBelow && rain.isNotEmpty()) {
+        if (rainWidth == null && rain.isNotEmpty()) {
             Text(rain, Modifier.padding(start = DayColumn * k + 8.dp), color = OnCard.Secondary, style = sceneText(RainText), maxLines = 1)
         }
     }
 }
 
-private val DayColumn = 52.dp
-/** «100 % · 12,5». */
+/** «Dom 27». */
+private val DayColumn = 54.dp
+/** «85 % · 9,6»; lo más largo («100 % · 12,5») la ensancha. */
 private val RainColumn = 66.dp
-private val TempColumn = 30.dp
+/** «−12°». */
+private val TempColumn = 32.dp
 private val RainText = CristalType.labelMedium.merge(Tabular)
 
 /** Mínima→máxima del día sobre la escala [low]–[high], del color de cada temperatura, y el punto de [nowC]. */

@@ -4,6 +4,9 @@ package com.trastealabs.tiempo.domain
 
 private val ModelDay.wet get() = precipMm >= RAIN_MM
 
+/** Sin llegar a [RAIN_MM], medio milímetro que la fila enseña: ni «un día seco» ni «no ven lluvia» (030). */
+private val ModelDay.almostDry get() = !wet && precipMm >= 0.5
+
 /** H9. Divididos, con la regla de la frase del 003: lluvia empatada (n ≥ 2), 3 o más que se apartan, o todos (n ≥ 2). */
 fun modelsDivided(verdicts: List<ModelVerdict>): Boolean {
     val n = verdicts.size
@@ -43,7 +46,8 @@ fun modelsPhrase(models: List<ModelDay>): String? {
     if (n == 1) return "Solo llega un modelo, ${models[0].model.spokenName}, ${if (wet == 1) "con lluvia" else "sin lluvia"} y ${degreesText(shownDegrees(models[0].maxC))}"
     val verdicts = modelVerdicts(models)
     val sameSky = wet == 0 || wet == n
-    val day = if (wet == 0) "un día seco" else "un día con lluvia"
+    val some = models.any { it.almostDry }
+    val day = if (wet == 0) (if (some) "un día casi seco" else "un día seco") else "un día con lluvia"
     val all = "Los $n modelos"
     if (modelsDivided(verdicts)) {
         return if (sameSky) {
@@ -58,7 +62,7 @@ fun modelsPhrase(models: List<ModelDay>): String? {
         rainOff.isNotEmpty() -> {
             val offWet = rainOff[0].day.wet
             val mm = rainOff.singleOrNull()?.takeIf { offWet }?.let { ", ${mmText(it.day.precipMm)}" }.orEmpty()
-            "${n - rainOff.size} de $n ${if (offWet) "no ven lluvia" else "ven lluvia"}; ${names(rainOff)} ${if (offWet) "sí" else "no"}$mm"
+            "${n - rainOff.size} de $n ${if (offWet) (if (some) "apenas ven lluvia" else "no ven lluvia") else "ven lluvia"}; ${names(rainOff)} ${if (offWet) "sí" else "no"}$mm"
         }
         maxOff.size == 1 -> {
             val off = maxOff[0].day

@@ -308,7 +308,7 @@ class DayWindowTest {
         inPage(d, hasText("18°") and hasAnyAncestor(hasTestTag("day_panel"))).assertIsDisplayed()
         inPage(d, hasText("9°") and hasContentDescription("Mínima 9°")).assertIsDisplayed()
         // 030: la franja lleva la frase, con la lluvia una sola vez, y ya no hay tarjeta de resumen.
-        inPage(d, hasTestTag("day_phrase") and hasText("Nublado. ", substring = true) and hasText(keepUnitsTogether("30 %, 1,5 mm"), substring = true)).assertIsDisplayed()
+        inPage(d, hasTestTag("day_phrase") and hasText("Nublado. ", substring = true) and hasText(keepUnitsTogether("ninguna (20 %) el resto del día"), substring = true)).assertIsDisplayed()
         inPage(d, hasText("Resumen del día")).assertDoesNotExist()
         inPage(d, hasText("Hora a hora")).assertExists()
         assertEquals(24, rule.onAllNodes(hasTestTag("hour") and page(d)).fetchSemanticsNodes().size)
@@ -452,7 +452,7 @@ class DayWindowTest {
         val d = "2025-06-11"
         inPage(d, hasTestTag("day_models")).performScrollTo()
         inPage(d, hasText("Fiabilidad media") and hasAnyAncestor(hasTestTag("day_models"))).assertIsDisplayed()
-        inPage(d, hasTestTag("models_phrase") and hasText("Los 3 modelos coinciden en un día seco, de 17 a 19°")).assertExists()
+        inPage(d, hasTestTag("models_phrase") and hasText("Los 3 modelos coinciden en un día casi seco, de 17 a 19°")).assertExists()
         inPage(d, hasTestTag("models_shown") and hasText("La previsión que ves, ", substring = true)).assertExists()
         inPage(d, hasText(keepUnitsTogether("Y de 122 simulaciones, el 72 % sin lluvia"))).assertExists()
         assertEquals(listOf("Europeo", "Americano", "Canadiense"), modelRows(d).map { texts(it).substringBefore(",") })

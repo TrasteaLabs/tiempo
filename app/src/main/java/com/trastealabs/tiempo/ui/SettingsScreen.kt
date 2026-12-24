@@ -132,7 +132,7 @@ fun SettingsScreen(
     /** «Versión de la app» (021). Null: no se enseña. */
     update: UpdateState? = null,
     onUpdate: (UpdateAction) -> Unit = {},
-    /** Se ha abierto desde la línea de versión nueva de la principal: baja hasta la sección. */
+    /** Se ha abierto desde el engranaje con versión nueva: baja hasta la sección. */
     focusUpdate: Boolean = false,
     /** Solo la demo y los tests: empieza en «Datos técnicos» ([Screen.TECH]) o en «Acerca de» ([Screen.ABOUT]). */
     initialPage: Screen? = null,

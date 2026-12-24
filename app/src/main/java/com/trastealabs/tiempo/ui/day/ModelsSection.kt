@@ -78,16 +78,16 @@ private val MinTrack = 64.dp
  * «Modelos», la última sección de la página del día (030; antes, un marcador y nueve fichas): lo que dicen en una frase y,
  * debajo, una fila por modelo que llega a ese día con su máxima como un punto en una escala común, del color de su
  * temperatura. La raya vertical es la máxima de la previsión que se ve en la app ([shown]): el que se aparta se ve
- * apartado, y además va apagado. Al pie, las simulaciones.
+ * apartado, y además va apagado. Hoy, nunca por debajo de [nowC], como en la franja. Al pie, las simulaciones.
  */
 @Composable
-fun ModelsSection(day: DayReliability, shown: DayPoint) {
+fun ModelsSection(day: DayReliability, shown: DayPoint, nowC: Double? = null) {
     val models = remember(day) { dimmedModels(day.models).map { (verdict, dimmed) -> verdict.day to dimmed } }
     Column(Modifier.fillMaxWidth()) {
         modelsPhrase(day.models)?.let {
             Text(keepUnitsTogether(it), Modifier.testTag("models_phrase"), color = OnSheet.Text, style = sceneText(CristalType.bodyLarge))
         }
-        if (models.isNotEmpty()) ModelsChart(models, shown.maxC, Modifier.padding(top = 10.dp))
+        if (models.isNotEmpty()) ModelsChart(models, maxOf(shown.maxC, nowC ?: shown.maxC), Modifier.padding(top = 10.dp))
         simulationsText(day)?.let {
             Text(keepUnitsTogether(it), Modifier.testTag("models_simulations").padding(top = 8.dp), color = OnSheet.Secondary, style = sceneText(CristalType.bodySmall))
         }

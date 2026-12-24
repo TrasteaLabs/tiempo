@@ -197,6 +197,31 @@ class SummaryTest {
         assertEquals("Para de llover a medianoche", texts(midnight, nine).first())
         val all = snap { _, h -> h.copy(precipMm = 1.0, weatherCode = 63) }
         assertEquals(SummaryLine(SummaryIcon.RAIN, "Lluvia todo el día"), lines(all).first())
+        // Una hora seca suelta no es que pare: la gráfica enseña que sigue. Con tres seguidas, sí.
+        fun wetHours(vararg hours: Int) = snap { t, h -> if (t.toLocalDate() == today && t.hour in hours) h.copy(precipMm = 0.5, weatherCode = 61) else h }
+        assertEquals("Lluvia a ratos hasta las 17:00", texts(wetHours(10, 11, 13, 16)).first())
+        assertEquals("Lluvia hasta las 17:00", soon(wetHours(10, 11, 13, 16)))
+        assertEquals("Para de llover a las 12:00", texts(wetHours(10, 11, 15)).first())
+        val onOff = snap { t, h -> if (t.hour % 2 == 0) h.copy(precipMm = 0.5, weatherCode = 73) else h }
+        assertEquals("Nieve a ratos todo el día", texts(onOff).first())
+    }
+
+    @Test fun `030 con gotas o un 50 por ciento antes de la lluvia de mañana, casi`() {
+        fun s(drops: (HourPoint) -> HourPoint) = snap { t, h ->
+            if (t.isAt(tomorrow, 8..9)) h.copy(precipMm = 1.0, weatherCode = 61) else if (t.isAt(tomorrow, 1..7)) drops(h) else h
+        }
+        assertEquals("Casi sin lluvia hasta mañana a las 08:00", texts(s { it.copy(precipMm = 0.1) }).first())
+        assertEquals("Casi sin lluvia hasta mañana a las 08:00", texts(s { it.copy(precipProbability = 60) }).first())
+        assertEquals("Sin lluvia hasta mañana a las 08:00", texts(s { it.copy(precipProbability = 20) }).first())
+    }
+
+    @Test fun `030 con la maxima ya pasada no se promete, y la minima de la noche es la de la noche`() {
+        val afternoon = TestData.at(2025, 6, 10, 15, 20)
+        // Tormenta que enfría: 6° a las 15:00, 20° a las 19:00 y 11° de madrugada, con 26° de máxima.
+        val s = snap(afternoon, day = { i, d -> if (i == 0) d.copy(maxC = 26.0) else d }, currentC = 10.0) { t, h ->
+            h.copy(temperatureC = if (t.isAt(today, 15..16)) 6.0 else if (t.isAt(today, 19..19)) 20.0 else if (t.isAt(tomorrow, 3..3)) 11.0 else 15.0)
+        }
+        assertEquals("Esta noche, mínima de 11°", texts(s, afternoon)[1])
     }
 
     // ---------- 025 · la línea corta del widget, con la misma regla ----------
@@ -396,6 +421,21 @@ class SummaryTest {
         assertEquals(DayPhrase("Lluvia por la mañana.", "Lluvia, 85 % · 3,2 mm"), phrase(s, date, Sky.RAIN, "Lluvia", ai = "Lluvia por la mañana."))
         assertEquals("Lluvia, 85 %", phrase(s, date, Sky.RAIN, "Lluvia", ai = "Caen 3 mm de lluvia.").rain)
         assertNull(phrase(s, date, Sky.RAIN, "Lluvia", ai = "Lluvia al 85 %, unos 3 mm.").rain)
+    }
+
+    @Test fun `030 hoy a medio pasar la lluvia es la que queda, no la del dia entero`() {
+        val evening = TestData.at(2025, 6, 10, 20, 20)
+        fun s(left: (ZonedDateTime, HourPoint) -> HourPoint) = snap(evening, day = { i, d -> if (i == 0) d.copy(precipSumMm = 9.6, precipProbabilityMax = 85) else d }) { t, h ->
+            if (t.isAt(today, 8..15)) h.copy(precipMm = 1.2, precipProbability = 85, weatherCode = 61) else left(t, h)
+        }
+        fun of(s: com.trastealabs.tiempo.domain.WeatherSnapshot, ai: String? = null) = phrase(s, today, Sky.RAIN, "Lluvia", ai, evening)
+        assertEquals(DayPhrase("Sin lluvia el resto del día", null), of(s { _, h -> h.copy(precipProbability = 0) }))
+        val late = s { t, h -> if (t.isAt(today, 22..22)) h.copy(precipMm = 0.6, precipProbability = 40, weatherCode = 61) else h.copy(precipProbability = 0) }
+        assertEquals(DayPhrase("Lluvia de 22:00 a 23:00 · 40 %, 0,6 mm", null), of(late))
+        val maybe = s { t, h -> h.copy(precipProbability = if (t.isAt(today, 22..22)) 30 else 0) }
+        assertEquals(DayPhrase("Poca lluvia o ninguna (30 %) el resto del día", null), of(maybe))
+        // La de la IA habla del día: su línea, también.
+        assertEquals("Lluvia, 85 % · 9,6 mm", of(late, ai = "Tarde de lluvia.").rain)
     }
 
     @Test fun `030 un dia con probabilidad y sin milimetros la dice, y sin horas no repite las cifras`() {

@@ -270,7 +270,7 @@ fun DayPage(
         if (reliability != null && level != null) {
             DayCard(stringResource(R.string.models), Modifier.testTag("day_models"), trailing = { LevelPill(level) }) {
                 Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp)) {
-                    ModelsSection(reliability, day)
+                    ModelsSection(reliability, day, snapshot.current.temperatureC.takeIf { isToday })
                 }
             }
         }

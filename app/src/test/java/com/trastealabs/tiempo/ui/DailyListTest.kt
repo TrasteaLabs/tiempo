@@ -86,8 +86,21 @@ class DailyListTest {
         assertTrue("acaba a $right dp del canto", right in 14f..22f)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `la lluvia mas larga cabe entera en su columna`() {
+        val days = (0 until 3).map { DayPoint("2025-06-${10 + it}", 24.0, 12.0, 100, 12.5) }
+        rule.setContent { WeatherTheme { DailyList(days, emptyList(), TestData.zone, "2025-06-10", Modifier.width(416.dp)) } }
+        val image = rule.onAllNodesWithTag("day")[1].captureToImage()
+        val pixels = IntArray(image.width * image.height).also { image.readPixels(it) }
+        val density = image.width / 416f
+        // Empieza a 110 dp; en los 66 de siempre se cortaba a 176 y se leía «100 % · 12,».
+        val inked = ((177 * density).toInt()..(184 * density).toInt()).any { x -> (0 until image.height).any { y -> pixels[y * image.width + x] != pixels[0] } }
+        assertTrue(inked)
+    }
+
     @Test fun `la lluvia baja al segundo renglon solo si la barra se queda sin sitio`() {
         assertEquals(false, rainGoesBelow(328.dp, 1f))
+        assertEquals(true, rainGoesBelow(328.dp, 1f, rain = 75.dp))
         assertEquals(true, rainGoesBelow(328.dp, 1.3f))
         assertEquals(false, rainGoesBelow(416.dp, 1.3f))
         assertEquals(true, rainGoesBelow(416.dp, 2f))

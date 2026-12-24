@@ -72,6 +72,9 @@ class ModelBoardTest {
 
     @Test fun `el que se aparta por la lluvia, con sus milimetros`() {
         assertEquals("5 de 6 no ven lluvia; el francés sí, 2,8 mm", modelsPhrase(oneApart))
+        // Las filas enseñan 0,8 mm: ni «no ven» ni «seco».
+        assertEquals("5 de 6 apenas ven lluvia; el francés sí, 2,8 mm", modelsPhrase(oneApart.map { if (it.model == GEM) it.copy(precipMm = 0.8) else it }))
+        assertEquals("Los 6 modelos coinciden en un día casi seco, de 20 a 22°", modelsPhrase(agree.map { if (it.model == GEM) it.copy(precipMm = 0.8) else it }))
         val oneDry = agree.map { if (it.model == METEO_FRANCE) it else it.copy(precipMm = 4.0) }
         assertEquals("5 de 6 ven lluvia; el francés no", modelsPhrase(oneDry))
         val two = agree.map { if (it.model == METEO_FRANCE || it.model == GEM) it.copy(precipMm = 4.0) else it }

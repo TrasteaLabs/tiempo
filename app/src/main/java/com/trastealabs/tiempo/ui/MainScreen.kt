@@ -202,7 +202,7 @@ fun MainScreen(
     bare: Boolean = false,
     /** Solo la demo (009, P3): sin textos ni tarjetas, solo la foto y el velo de la cabecera, para medir su contraste. */
     bareHeader: Boolean = false,
-    /** El actualizador (021): la línea de la principal y «Versión de la app» en Ajustes. Null: no se enseña nada. */
+    /** El actualizador (021): el punto del engranaje y «Versión de la app» en Ajustes. Null: no se enseña nada. */
     update: UpdateState? = null,
     onUpdate: (UpdateAction) -> Unit = {},
     /** Solo la demo: empieza en Ajustes, en «Versión de la app». */
@@ -234,7 +234,7 @@ fun MainScreen(
     // Ajustes es otra «pantalla» dentro de esta, con la misma escena detrás (H11); volver la cierra. Las banderas
     // siguen siendo la verdad (se guardan); el host (011) anima hacia ellas y lleva el «atrás».
     var settingsOpen by rememberSaveable { mutableStateOf(initialSettings || initialUpdateFocus || initialSettingsPage != null) }
-    // Abierto desde la línea de versión nueva (021): Ajustes baja hasta «Versión de la app».
+    // Abierto desde el engranaje con versión nueva (021, 030): Ajustes baja hasta «Versión de la app».
     var focusUpdate by rememberSaveable { mutableStateOf(initialUpdateFocus) }
     // 024: Ajustes se abre en cualquier estado (sin permiso, sin conexión, sin datos) con lo que da el ViewModel; sin él
     // (tests de antes), con lo que lleva la previsión.
