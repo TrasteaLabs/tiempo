@@ -133,6 +133,68 @@ class RefreshSummaryTest {
         assertEquals("1.200 KB", kbText(1_228_800))
     }
 
+    // ---------- 031: el titular y la lista con los seguidos juntos ----------
+
+    @Test fun `esta al dia desde el primero tras el ultimo hueco`() {
+        val entries = listOf(ok(now - 6 * h), ok(now - 5 * h), ok(now - 90 * min), ok(now - 60 * min), ok(now - 20 * min))
+        assertEquals(Freshness.Since(now - 90 * min), refreshSummary(entries, now).freshness)
+        assertEquals(null, refreshSummary(listOf(ok(now, RefreshOutcome.OFFLINE)), now).freshness)
+    }
+
+    @Test fun `con mas de una hora desde el ultimo bueno deja de estar al dia, aunque se haya intentado`() {
+        val entries = listOf(ok(now - 61 * min), ok(now - 5 * min, RefreshOutcome.OFFLINE))
+        val s = refreshSummary(entries, now)
+        assertEquals(Freshness.Stale(now - 61 * min), s.freshness)
+        assertEquals(RefreshItem.Gap(now - 61 * min, null), s.timeline.first())
+        // Justo una hora no es un hueco.
+        assertEquals(Freshness.Since(now - 60 * min), refreshSummary(listOf(ok(now - 60 * min)), now).freshness)
+    }
+
+    @Test fun `sin huecos en 24 horas esta al dia todo el dia`() {
+        val entries = (0..60).map { ok(now - it * 30 * min) }.reversed()
+        val s = refreshSummary(entries, now)
+        assertEquals(Freshness.AllDay, s.freshness)
+        val run = s.timeline.single() as RefreshItem.Run
+        assertEquals(30, run.everyMinutes)
+        assertEquals(now - 24 * h, run.from)
+    }
+
+    @Test fun `el hueco va entre lo de antes y lo de despues, con los intentos fallidos dentro`() {
+        val a = ok(now - 6 * h)
+        val fail1 = ok(now - 4 * h, RefreshOutcome.OFFLINE)
+        val fail2 = ok(now - 3 * h, RefreshOutcome.OFFLINE)
+        val b = ok(now - 40 * min)
+        val c = ok(now - 10 * min)
+        assertEquals(
+            listOf(
+                RefreshItem.Run(listOf(b, c)),
+                RefreshItem.Gap(a.at, b.at),
+                RefreshItem.Run(listOf(fail1, fail2)),
+                RefreshItem.Run(listOf(a)),
+            ),
+            refreshSummary(listOf(a, fail1, fail2, b, c), now).timeline,
+        )
+    }
+
+    @Test fun `un refresco con AEMET caido no se esconde entre los buenos, y el aviso de la manana va aparte`() {
+        val a = ok(now - 90 * min)
+        val bad = ok(now - 60 * min).copy(aemet = AemetOutcome.FAILED)
+        val notice = RefreshLogEntry(
+            now - 40 * min, RefreshOrigin.MORNING, RefreshOutcome.OK, AemetOutcome.NOT_APPLICABLE, 0,
+            com.trastealabs.tiempo.data.MorningMark(now - 45 * min, withAi = true),
+        )
+        val c = ok(now - 30 * min)
+        assertEquals(
+            listOf(RefreshItem.Run(listOf(c)), RefreshItem.Notice(notice), RefreshItem.Run(listOf(bad)), RefreshItem.Run(listOf(a))),
+            refreshSummary(listOf(a, bad, notice, c), now).timeline,
+        )
+    }
+
+    @Test fun `un hueco que empezo antes de la ventana sale entero`() {
+        val s = refreshSummary(listOf(ok(now - 30 * h), ok(now - 20 * h), ok(now - 19 * h - 30 * min)), now)
+        assertEquals(RefreshItem.Gap(now - 30 * h, now - 20 * h), s.timeline.last())
+    }
+
     @Test fun `la linea de aviso de la manana no es un refresco, ni ultimo ni hueco, pero sale en la lista`() {
         val refresh = ok(now - 3 * h)
         val notice = RefreshLogEntry(

@@ -9,11 +9,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -58,8 +55,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.trastealabs.tiempo.ui.glass.sceneText
-import com.trastealabs.tiempo.ui.glass.translucent
-import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.OnScreen
 import com.trastealabs.tiempo.ui.theme.CristalType
 import com.trastealabs.tiempo.ui.theme.CristalColors
@@ -134,8 +129,9 @@ private fun openNotificationSettings(context: Context) {
 }
 
 /**
- * La tarjeta de «Parte de la mañana» (018 P2, H13): interruptor, hora y, encendida, la última vez que avisó. Encender pide
- * el permiso; si se niega, el interruptor queda apagado y sale cómo darlo. Translúcida, sin cristal en vivo.
+ * «Parte de la mañana» (018 P2, H13; 031 una fila de Ajustes): el interruptor y, solo encendida, la fila de la hora con la
+ * última vez que avisó. Encender pide el permiso; si se niega, el interruptor queda apagado y sale cómo darlo. Va dentro de
+ * la tarjeta de Ajustes: no pinta la suya.
  */
 @Composable
 fun MorningSection(
@@ -159,17 +155,13 @@ fun MorningSection(
         onDispose { lifecycle.removeObserver(observer) }
     }
     val on = state.enabled && !state.denied
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .testTag("morning_card")
-            .translucent(RoundedCornerShape(28.dp))
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-    ) {
-        Row(
+    val time = morningClock(state.minuteOfDay)
+    Column(Modifier.fillMaxWidth().testTag("morning_card")) {
+        SettingsRowContent(
+            R.drawable.ic_wx_twilight,
+            stringResource(R.string.morning_title_section),
+            if (on) stringResource(R.string.morning_on, time) else stringResource(R.string.morning_switch_hint),
             Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
                 .testTag("morning_switch")
                 .toggleable(value = on, role = Role.Switch) { want ->
                     when {
@@ -187,77 +179,45 @@ fun MorningSection(
                             if (ok) onToggle(true) else if (state.enabled) onToggle(false)
                         }
                     }
-                }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.morning_switch), color = Color.White, style = sceneText(CristalType.titleSmall))
-                Text(
-                    stringResource(R.string.morning_switch_hint),
-                    color = OnScreen.Secondary,
-                    style = sceneText(CristalType.bodyMedium),
-                )
-            }
-            Switch(
-                checked = on,
-                onCheckedChange = null,
-                thumbContent = if (on) {
-                    { Icon(painterResource(R.drawable.ic_wx_check), null, Modifier.size(16.dp)) }
-                } else {
-                    null
                 },
-                colors = cristalSwitchColors(),
-            )
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .testTag("morning_time_row")
-                .clickable(enabled = on, role = Role.Button) { picking = true }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Apagada, la fila se lee en secundario (019: sin alfa sobre el texto) y 024: la hora baja de tamaño y dice por qué
-            // no se toca, así no parece un botón.
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.morning_time),
-                    color = if (on) OnScreen.Text else OnScreen.Secondary,
-                    style = sceneText(CristalType.titleSmall),
-                )
-                if (!on) {
-                    Text(
-                        stringResource(R.string.morning_time_off),
-                        color = OnScreen.Secondary,
-                        style = sceneText(CristalType.bodySmall),
-                        modifier = Modifier.testTag("morning_time_off"),
-                    )
+            trailing = { CristalSwitch(on) },
+        )
+        // La hora, solo con el parte encendido (031): apagado no hay nada que elegir.
+        if (on) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .testTag("morning_time_row")
+                    .clickable(role = Role.Button) { picking = true }
+                    .padding(start = SettingsInset + 40.dp, end = SettingsInset, top = 4.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.morning_time), color = OnScreen.Text, style = sceneText(CristalType.titleSmall))
+                    if (state.lastAt != null && state.last != null) {
+                        Text(
+                            lastText(state.lastAt, state.last, now, zone),
+                            color = OnScreen.Secondary,
+                            style = sceneText(CristalType.bodySmall),
+                            modifier = Modifier.testTag("morning_last"),
+                        )
+                    }
                 }
+                Text(
+                    time,
+                    color = OnScreen.Text,
+                    style = sceneText(CristalType.titleLarge.merge(Tabular)),
+                    modifier = Modifier.testTag("morning_time_value"),
+                )
             }
-            Text(
-                morningClock(state.minuteOfDay),
-                color = if (on) OnScreen.Text else OnScreen.Secondary,
-                style = sceneText((if (on) CristalType.titleLarge else CristalType.bodyMedium).merge(Tabular)),
-                modifier = Modifier.testTag("morning_time_value"),
-            )
-        }
-        if (on && state.lastAt != null && state.last != null) {
-            Text(
-                lastText(state.lastAt, state.last, now, zone),
-                color = OnScreen.Secondary,
-                style = sceneText(CristalType.bodySmall),
-                modifier = Modifier.testTag("morning_last").padding(bottom = 8.dp),
-            )
         }
         if (deniedHere || state.denied) {
             Column(
                 Modifier
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp)
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -286,7 +246,22 @@ fun MorningSection(
     }
 }
 
-/** «Última: hoy a las 07:30, con IA» (024: el cuándo con `whenText`, como en el resto de Ajustes). */
+/** El interruptor de Cristal, con la marca dentro cuando está encendido; lo toca su fila. */
+@Composable
+internal fun CristalSwitch(on: Boolean) {
+    Switch(
+        checked = on,
+        onCheckedChange = null,
+        thumbContent = if (on) {
+            { Icon(painterResource(R.drawable.ic_wx_check), null, Modifier.size(16.dp)) }
+        } else {
+            null
+        },
+        colors = cristalSwitchColors(),
+    )
+}
+
+/** «Última vez hoy a las 07:30, con reglas» (024: el cuándo con `whenText`, como en el resto de Ajustes). */
 @Composable
 private fun lastText(at: Long, mark: MorningMark, now: Long, zone: ZoneId): String {
     val how = stringResource(if (mark.withAi) R.string.morning_last_ai else R.string.morning_last_rules)

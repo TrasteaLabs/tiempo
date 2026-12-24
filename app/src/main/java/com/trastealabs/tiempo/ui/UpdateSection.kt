@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -30,7 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +46,6 @@ import com.trastealabs.tiempo.ui.theme.CristalType
 import com.trastealabs.tiempo.ui.theme.OnScreen
 import com.trastealabs.tiempo.ui.theme.OnSky
 import com.trastealabs.tiempo.ui.theme.Tabular
-import com.trastealabs.tiempo.ui.theme.cristalSwitchColors
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,44 +67,58 @@ sealed interface UpdateAction {
     data object Dismiss : UpdateAction
 }
 
+/** «1.1.0, al día»: la fila «Versión» de Ajustes (031). */
+@Composable
+internal fun versionText(state: UpdateState): String = stringResource(
+    when {
+        !state.enabled -> R.string.version_dev
+        state.available != null -> R.string.version_new
+        state.lastCheck <= 0 -> R.string.version_never
+        state.lastFailure != null -> R.string.version_failed
+        else -> R.string.version_current
+    },
+    state.installedName,
+)
+
 /**
- * «Versión de la app» en Ajustes (021): la instalada, si hay una nueva (con sus notas y el botón de bajarla), cuándo se
- * comprobó, «Buscar ahora» y el interruptor de betas. Se llama así para no confundirla con «Refrescos», que es el dato
- * del tiempo. En la versión de desarrollo solo dice que no se actualiza.
+ * La página «Versión» (021; 031 fuera de Ajustes): una nueva si la hay, la instalada con cuándo se comprobó y «Buscar ahora»,
+ * y el interruptor de betas. En la versión de desarrollo solo dice que no se actualiza.
  */
 @Composable
 fun UpdateSection(state: UpdateState, now: Long, zone: ZoneId, onUpdate: (UpdateAction) -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .testTag("update_card")
-            .translucent(RoundedCornerShape(28.dp))
-            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        val available = state.available.takeIf { state.enabled }
-        if (available == null) {
-            // 024: al día (o sin comprobar, o sin poder), en una línea con «Buscar ahora» al lado.
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (state.enabled) state.available?.let { NewVersionCard(it, state.download, onUpdate) }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .testTag("update_card")
+                .translucent(SettingsCardShape)
+                .padding(start = SettingsInset, end = SettingsInset, top = 14.dp, bottom = if (state.enabled) 8.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             StatusLine(state, now, zone, onUpdate)
-        } else {
-            Text(
-                stringResource(R.string.update_installed, state.installedName, state.installedCode),
-                color = OnScreen.Text,
-                style = sceneText(CristalType.titleSmall.merge(Tabular)),
-            )
-            Available(available, state.download, onUpdate)
-            Text(
-                stringResource(R.string.update_checked_at, state.lastCheck.takeIf { it > 0 }?.let { whenText(it, now, zone) }.orEmpty()),
-                color = OnScreen.Secondary,
-                style = sceneText(CristalType.bodySmall),
-            )
-            CheckButton(state.checking, onUpdate, Modifier.fillMaxWidth())
-        }
-        if (state.enabled) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
-            BetaSwitch(state.beta) { onUpdate(UpdateAction.SetBeta(it)) }
+            if (state.enabled) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
+                BetaSwitch(state.beta) { onUpdate(UpdateAction.SetBeta(it)) }
+            }
         }
     }
+}
+
+/**
+ * La versión nueva (031, AJU-01): su número a 22 sp, las novedades y un solo botón, el de bajarla. Sale encima de todo en
+ * Ajustes y en la página «Versión», solo cuando la hay.
+ */
+@Composable
+internal fun NewVersionCard(release: AppRelease, download: DownloadState, onUpdate: (UpdateAction) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag("update_new")
+            .translucent(SettingsCardShape)
+            .padding(start = SettingsInset, end = SettingsInset, top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) { Available(release, download, onUpdate) }
 }
 
 /**
@@ -122,6 +133,11 @@ private fun StatusLine(state: UpdateState, now: Long, zone: ZoneId, onUpdate: (U
             stringResource(R.string.update_line_dev, state.installedName),
             stringResource(R.string.update_dev),
             "update_dev",
+        )
+        state.available != null -> Triple(
+            stringResource(R.string.update_line_installed, state.installedName),
+            stringResource(R.string.update_checked_at, checked.orEmpty()),
+            "update_installed",
         )
         state.lastCheck <= 0 -> Triple(
             stringResource(R.string.update_line_never, state.installedName),
@@ -139,12 +155,21 @@ private fun StatusLine(state: UpdateState, now: Long, zone: ZoneId, onUpdate: (U
             "update_current",
         )
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f).testTag(tag).semantics(mergeDescendants = true) {}) {
+    val line = @Composable { modifier: Modifier ->
+        Column(modifier.testTag(tag).semantics(mergeDescendants = true) {}) {
             Text(title, color = Color.White, style = sceneText(CristalType.bodyLarge.merge(Tabular)), modifier = Modifier.testTag("update_line"))
-            Text(detail, color = OnScreen.Secondary, style = sceneText(CristalType.bodySmall))
+            Text(detail, color = OnScreen.Secondary, style = sceneText(CristalType.bodyMedium))
         }
-        if (state.enabled) CheckButton(state.checking, onUpdate, Modifier.width(IntrinsicSize.Max))
+    }
+    // Con letra grande el botón se comería el texto: baja a su propia línea (031).
+    if (stacksLabels()) {
+        line(Modifier.fillMaxWidth())
+        if (state.enabled) CheckButton(state.checking, onUpdate, Modifier.fillMaxWidth())
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            line(Modifier.weight(1f))
+            if (state.enabled) CheckButton(state.checking, onUpdate, Modifier.width(IntrinsicSize.Max))
+        }
     }
 }
 
@@ -171,11 +196,14 @@ private fun CheckButton(checking: Boolean, onUpdate: (UpdateAction) -> Unit, mod
 private fun Available(release: AppRelease, download: DownloadState, onUpdate: (UpdateAction) -> Unit) {
     val uri = LocalUriHandler.current
     Column(Modifier.testTag("update_available"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            stringResource(if (release.prerelease) R.string.update_available_beta else R.string.update_available, release.versionName),
-            color = Color.White,
-            style = sceneText(CristalType.titleMedium),
-        )
+        Column(Modifier.semantics(mergeDescendants = true) { heading() }.testTag("update_new_title")) {
+            Text(
+                stringResource(if (release.prerelease) R.string.update_new_beta else R.string.update_new),
+                color = OnScreen.Secondary,
+                style = sceneText(CristalType.titleSmall),
+            )
+            Text(release.versionName, color = Color.White, style = sceneText(CristalType.titleLarge.merge(Tabular)))
+        }
         val notes = plainNotes(release.notes)
         if (notes.isNotEmpty()) {
             Text(
@@ -280,16 +308,7 @@ private fun BetaSwitch(on: Boolean, onToggle: (Boolean) -> Unit) {
             Text(stringResource(R.string.update_beta), color = Color.White, style = sceneText(CristalType.titleSmall))
             Text(stringResource(R.string.update_beta_hint), color = OnScreen.Secondary, style = sceneText(CristalType.bodyMedium))
         }
-        Switch(
-            checked = on,
-            onCheckedChange = null,
-            thumbContent = if (on) {
-                { Icon(painterResource(R.drawable.ic_wx_check), null, Modifier.size(16.dp)) }
-            } else {
-                null
-            },
-            colors = cristalSwitchColors(),
-        )
+        CristalSwitch(on)
     }
 }
 

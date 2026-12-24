@@ -70,6 +70,9 @@ fun whenText(at: Long, now: Long, zone: ZoneId): String {
     }
 }
 
+/** [whenText] detrás de «desde»: «las 14:22», «ayer a las 22:40» o «el 24/11 a las 09:00» (031). */
+fun sinceText(at: Long, now: Long, zone: ZoneId): String = whenText(at, now, zone).removePrefix("hoy a ")
+
 /** «24°» y, bajo cero, con el signo menos de verdad («−3°», no un guion) (030). */
 fun degreesText(value: Int): String = if (value < 0) "−${-value}°" else "$value°"
 

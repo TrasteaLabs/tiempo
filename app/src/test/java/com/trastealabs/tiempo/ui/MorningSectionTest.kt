@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
@@ -51,12 +50,11 @@ class MorningSectionTest {
         }
     }
 
-    @Test fun `de salida esta apagada y la fila de la hora tambien`() {
+    @Test fun `de salida esta apagada y sin la fila de la hora (031)`() {
         show(MorningPanel())
-        rule.onNodeWithText("Notificación cada mañana").assertIsDisplayed()
+        rule.onNodeWithTag("morning_switch").assertTextContains("Parte de la mañana").assertTextContains("Una notificación con el tiempo de hoy")
         rule.onNodeWithTag("morning_switch").assertIsOff()
-        rule.onNodeWithTag("morning_time_row").assertIsNotEnabled()
-        rule.onNodeWithTag("morning_time_row").assertTextContains("07:30")
+        rule.onAllNodesWithTag("morning_time_row").assertCountEquals(0)
     }
 
     @Test fun `encender sin permiso lo pide y solo enciende si lo dan`() {
@@ -106,6 +104,7 @@ class MorningSectionTest {
     @Test fun `encendida el interruptor esta encendido, la hora se puede tocar y apagar avisa`() {
         show(MorningPanel(enabled = true, minuteOfDay = 8 * 60 + 5))
         rule.onNodeWithTag("morning_switch").assertIsOn()
+        rule.onNodeWithTag("morning_switch").assertTextContains("Cada día a las 08:05")
         rule.onNodeWithTag("morning_time_row").assertIsEnabled()
         rule.onNodeWithTag("morning_time_row").assertTextContains("08:05")
         rule.onNodeWithTag("morning_switch").performClick()
@@ -115,25 +114,25 @@ class MorningSectionTest {
     @Test fun `un permiso quitado desde el sistema apaga el interruptor y enseña la ayuda`() {
         show(MorningPanel(enabled = true, denied = true))
         rule.onNodeWithTag("morning_switch").assertIsOff()
-        rule.onNodeWithTag("morning_time_row").assertIsNotEnabled()
+        rule.onAllNodesWithTag("morning_time_row").assertCountEquals(0)
         rule.onNodeWithTag("morning_denied").assertIsDisplayed()
     }
 
     @Test fun `la ultima vez sale con el dia, la hora real y con que texto`() {
         val at = TestData.at(2026, 11, 16, 7, 34)
         show(MorningPanel(enabled = true, last = MorningMark(TestData.at(2026, 11, 16, 7, 30), withAi = true), lastAt = at))
-        rule.onNodeWithTag("morning_last").assertTextContains("Última: hoy a las 07:34, con IA")
+        rule.onNodeWithTag("morning_last", useUnmergedTree = true).assertTextContains("Última vez hoy a las 07:34, con inteligencia artificial")
     }
 
     @Test fun `la ultima vez de ayer con reglas, y apagada no sale`() {
         val at = TestData.at(2026, 11, 15, 7, 41)
         show(MorningPanel(enabled = true, last = MorningMark(TestData.at(2026, 11, 15, 7, 30), withAi = false), lastAt = at))
-        rule.onNodeWithTag("morning_last").assertTextContains("Última: ayer a las 07:41, con reglas")
+        rule.onNodeWithTag("morning_last", useUnmergedTree = true).assertTextContains("Última vez ayer a las 07:41, con reglas")
     }
 
     @Test fun `apagada no enseña la ultima vez`() {
         show(MorningPanel(enabled = false, last = MorningMark(1, true), lastAt = now - 3600))
-        rule.onAllNodesWithTag("morning_last").assertCountEquals(0)
+        rule.onAllNodesWithTag("morning_last", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun `encendida sin permiso, si se niega al tocar, se apaga del todo`() {

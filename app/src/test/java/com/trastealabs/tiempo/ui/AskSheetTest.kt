@@ -197,7 +197,7 @@ class AskSheetTest {
             listOf(
                 "No he podido contestar con seguridad.",
                 "No hay conexión, así que no he podido preguntar.",
-                "Claude no acepta la clave. Puedes cambiarla en Ajustes → IA.",
+                "Claude no acepta la clave. Puedes cambiarla en Ajustes, en «Inteligencia artificial».",
                 "La cuenta de Claude está sin saldo o con el tope de gasto alcanzado.",
                 "Claude ha tardado más de 20 s en contestar.",
                 "La respuesta ha llegado cortada.",
@@ -209,7 +209,7 @@ class AskSheetTest {
 
     @Test fun `con otro proveedor las frases llevan su nombre`() {
         assertEquals(
-            listOf("Gemini no acepta la clave. Puedes cambiarla en Ajustes → IA."),
+            listOf("Gemini no acepta la clave. Puedes cambiarla en Ajustes, en «Inteligencia artificial»."),
             failureTexts(AskFailure.BAD_KEY, provider = AiProvider.GEMINI),
         )
         providerNow = AiProvider.OPENAI
@@ -220,7 +220,7 @@ class AskSheetTest {
 
     @Test fun `el tope y la falta de clave tambien tienen frase`() {
         assertEquals(
-            listOf("Mañana más: ya van 20 preguntas hoy.", "Falta la clave de Claude. Puedes ponerla en Ajustes → IA."),
+            listOf("Mañana más: ya van 20 preguntas hoy.", "Falta la clave de Claude. Puedes ponerla en Ajustes, en «Inteligencia artificial»."),
             failureTexts(AskFailure.CAP, AskFailure.NO_KEY),
         )
     }

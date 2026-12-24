@@ -241,7 +241,7 @@ class CristalTypeTest {
     @Test fun `Ajustes usa solo la escala`() {
         rule.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialSettings = true) }
         assertLetter("Ajustes", minTexts = 10)
-        assertTrue(texts().any { it.first == "Widget y refrescos" })
+        assertTrue(texts().any { it.first == "Refrescos del widget" })
     }
 
     @Test fun `Datos tecnicos usa solo la escala`() {

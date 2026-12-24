@@ -227,10 +227,11 @@ class DemoActivity : ComponentActivity() {
                 initialPlaces = intent.getStringExtra("screen") == "places",
                 initialQuery = initialQuery,
                 initialSettings = intent.getStringExtra("screen") == "settings",
-                initialUpdateFocus = intent.getStringExtra("screen") == "update",
-                // 024: `--es screen tech|about` abre Ajustes dentro de «Datos técnicos» o de «Acerca de».
+                // 024, 031: `--es screen ai|tech|update|about` abre Ajustes dentro de esa página.
                 initialSettingsPage = when (intent.getStringExtra("screen")) {
+                    "ai" -> Screen.AI
                     "tech" -> Screen.TECH
+                    "update" -> Screen.VERSION
                     "about" -> Screen.ABOUT
                     else -> null
                 },

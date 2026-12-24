@@ -205,11 +205,9 @@ fun MainScreen(
     /** El actualizador (021): el punto del engranaje y «Versión de la app» en Ajustes. Null: no se enseña nada. */
     update: UpdateState? = null,
     onUpdate: (UpdateAction) -> Unit = {},
-    /** Solo la demo: empieza en Ajustes, en «Versión de la app». */
-    initialUpdateFocus: Boolean = false,
     /** Lo de Ajustes, también sin previsión (024); null: lo que lleve el estado con datos. */
     settings: SettingsPanel? = null,
-    /** Solo la demo: empieza en Ajustes, dentro de «Datos técnicos» o de «Acerca de». */
+    /** Solo la demo: empieza en Ajustes, dentro de una de sus páginas. */
     initialSettingsPage: Screen? = null,
     /** Las fotos del cielo; `null`: las suyas. Los tests ponen unas que cargan sin saltar de hilo. */
     photoCache: PhotoCache? = null,
@@ -233,9 +231,7 @@ fun MainScreen(
     val scroll = rememberScrollState()
     // Ajustes es otra «pantalla» dentro de esta, con la misma escena detrás (H11); volver la cierra. Las banderas
     // siguen siendo la verdad (se guardan); el host (011) anima hacia ellas y lleva el «atrás».
-    var settingsOpen by rememberSaveable { mutableStateOf(initialSettings || initialUpdateFocus || initialSettingsPage != null) }
-    // Abierto desde el engranaje con versión nueva (021, 030): Ajustes baja hasta «Versión de la app».
-    var focusUpdate by rememberSaveable { mutableStateOf(initialUpdateFocus) }
+    var settingsOpen by rememberSaveable { mutableStateOf(initialSettings || initialSettingsPage != null) }
     // 024: Ajustes se abre en cualquier estado (sin permiso, sin conexión, sin datos) con lo que da el ViewModel; sin él
     // (tests de antes), con lo que lleva la previsión.
     val settingsData = settings ?: content?.let { SettingsPanel(it.usage, it.refreshes, it.ai, it.morning, it.now) }
@@ -300,7 +296,6 @@ fun MainScreen(
     LaunchedEffect(goHere) {
         goHere.collect {
             settingsOpen = false
-            focusUpdate = false
             placesOpen = false
             dayDate = null
             sheetWarningId = null
@@ -337,12 +332,7 @@ fun MainScreen(
                         ScreenHost(
                             target = target,
                             onBack = {
-                                if (settingsOpen) {
-                                    settingsOpen = false
-                                    focusUpdate = false
-                                } else {
-                                    placesOpen = false
-                                }
+                                if (settingsOpen) settingsOpen = false else placesOpen = false
                             },
                             onSecondaryActive = { secondaryActive = it },
                             main = {
@@ -367,7 +357,6 @@ fun MainScreen(
                                             update = update,
                                             // El punto del engranaje se va al abrirlo: esa versión ya se ha visto (030).
                                             onOpenUpdate = {
-                                                focusUpdate = true
                                                 settingsOpen = true
                                                 onUpdate(UpdateAction.Dismiss)
                                             },
@@ -384,14 +373,11 @@ fun MainScreen(
                                         when (screen) {
                                             Screen.SETTINGS -> settingsData?.let {
                                                 SettingsScreen(
-                                                    it.usage, it.now, onBack = {
-                                                        settingsOpen = false
-                                                        focusUpdate = false
-                                                    },
+                                                    it.usage, it.now, onBack = { settingsOpen = false },
                                                     refreshes = it.refreshes,
                                                     ai = it.ai, onAi = onAi,
                                                     morning = it.morning, onMorningToggle = onMorningToggle, onMorningTime = onMorningTime,
-                                                    update = update, onUpdate = onUpdate, focusUpdate = focusUpdate,
+                                                    update = update, onUpdate = onUpdate,
                                                     initialPage = initialSettingsPage,
                                                 )
                                             }

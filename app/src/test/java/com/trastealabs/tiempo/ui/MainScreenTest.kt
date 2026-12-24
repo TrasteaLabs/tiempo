@@ -564,11 +564,21 @@ class MainScreenTest {
         }
         rule.onNodeWithText("Para que el widget no se congele").assertIsDisplayed()
         rule.onNodeWithText("Ubicación: «Permitir todo el tiempo»").assertIsDisplayed()
-        rule.onNodeWithText("Activa «Actividad en segundo plano» e «Inicio automático».").assertIsDisplayed()
+        // PLAT-17 (031): el móvil de las pruebas no lleva ColorOS y no se le habla de sus ajustes.
+        rule.onNodeWithText("ColorOS", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Activa «Actividad en segundo plano» e «Inicio automático».").assertDoesNotExist()
         rule.onNodeWithText("Abrir ajustes").performClick()
         // Sin animaciones (aquí no hay reloj del cielo) el diálogo funde 150 ms antes de avisar (011, H12).
         rule.waitForIdle()
         assertEquals(1, settings)
+    }
+
+    @Test fun `en OPPO, OnePlus y realme el consejo de bateria lleva los pasos de ColorOS (PLAT-17)`() {
+        for (brand in listOf("OPPO", "OnePlus", "realme")) assertTrue(brand, isColorOs(brand))
+        for (brand in listOf("Google", "samsung", "", null)) assertFalse("$brand", isColorOs(brand))
+        rule.setContent { BatteryDialog({}, {}, colorOs = true) }
+        rule.onNodeWithText("ColorOS", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Activa «Actividad en segundo plano» e «Inicio automático».").assertIsDisplayed()
     }
 
     @Test fun `ahora no cierra el consejo de bateria`() {
@@ -1270,19 +1280,21 @@ class MainScreenTest {
         rule.waitForIdle()
     }
 
-    /** 024: el consumo está en «Datos técnicos», que se abre desde «Widget y refrescos». */
+    /** 024: el consumo está en «Datos técnicos», que se abre desde «Refrescos del widget». */
     private fun openTech() {
-        rule.onNodeWithTag("refresh_line_card").performScrollTo().performClick()
+        rule.onNodeWithTag("refresh_line").performScrollTo().performClick()
         rule.waitForIdle()
     }
 
-    @Test fun `el engranaje abre Ajustes y Widget y refrescos el consumo de Open-Meteo (H11, 024)`() {
+    @Test fun `el engranaje abre Ajustes y Refrescos del widget el consumo de Open-Meteo (H11, 024)`() {
         show(withUsage())
         openSettings()
         rule.onNodeWithTag("settings_screen").assertIsDisplayed()
         rule.onAllNodesWithText("Consumo de Open-Meteo", ignoreCase = true).assertCountEquals(0)
         openTech()
         rule.onNodeWithTag("tech_screen").assertIsDisplayed()
+        // 031: el consumo va debajo de los refrescos.
+        rule.onNodeWithText("Estimación de esta app", substring = true).performScrollTo()
         rule.onNodeWithText("Consumo de Open-Meteo", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText("Hoy", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText("214 llamadas").assertIsDisplayed()

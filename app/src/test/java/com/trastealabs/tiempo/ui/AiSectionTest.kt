@@ -40,22 +40,9 @@ class AiSectionTest {
     private val zone = TestData.zone
     private val actions = mutableListOf<AiAction>()
 
-    private fun show(panel: AiPanel, configure: Boolean = true) {
+    private fun show(panel: AiPanel) {
         actions.clear()
         rule.setContent { WeatherTheme { Box { AiSection(panel, now, zone) { actions += it } } } }
-        if (configure) configure()
-    }
-
-    /** 024: proveedor, clave, «Probar» y «Borrar» van tras «Configurar». */
-    private fun configure() {
-        rule.onNodeWithTag("ai_configure").performClick()
-        rule.waitForIdle()
-    }
-
-    /** 024: la explicación larga y la privacidad entera van tras «Más». */
-    private fun more() {
-        rule.onNodeWithTag("ai_more").performClick()
-        rule.waitForIdle()
     }
 
     @Test fun `los proveedores tienen 48 dp de zona (019)`() {
@@ -72,7 +59,6 @@ class AiSectionTest {
 
     @Test fun `sin clave explica que hace y que hace falta`() {
         show(AiPanel())
-        more()
         rule.onNodeWithTag("ai_intro").assertIsDisplayed()
         rule.onNodeWithTag("ai_intro").assertTextContains("clave de API", substring = true)
         rule.onNodeWithTag("ai_key_field").assertIsDisplayed()
@@ -92,11 +78,9 @@ class AiSectionTest {
                 },
             ) { WeatherTheme { Box { AiSection(AiPanel(provider = AiProvider.GEMINI), now, zone) { actions += it } } } }
         }
-        configure()
-        more()
-        rule.onNodeWithTag("ai_intro").assertTextContains("Opcional", substring = true)
+        rule.onNodeWithTag("ai_intro").assertTextContains("Es opcional", substring = true)
         rule.onNodeWithTag("ai_intro").assertTextContains("pago por uso", substring = true)
-        rule.onNodeWithTag("ai_privacy").assertTextContains("sin tu ubicación ni el nombre del sitio", substring = true)
+        rule.onNodeWithTag("ai_privacy").assertTextContains("nunca dónde estás ni el nombre del sitio", substring = true)
         rule.onNodeWithTag("ai_privacy").assertTextContains("cifrada y solo en este móvil", substring = true)
         rule.onNodeWithText("Dónde sacar una clave de Gemini").performClick()
         rule.onNodeWithTag("ai_key_where").assertTouchAtLeast48("dónde sacar la clave")
@@ -105,7 +89,6 @@ class AiSectionTest {
 
     @Test fun `con clave sigue diciendo que sale del movil y ya no ofrece sacar otra (021)`() {
         show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234")))
-        more()
         rule.onNodeWithTag("ai_privacy").assertIsDisplayed()
         rule.onNodeWithTag("ai_key_where").assertDoesNotExist()
     }
@@ -113,7 +96,7 @@ class AiSectionTest {
     @Test fun `con clave enseña los 4 ultimos y nunca la clave entera`() {
         show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234")))
         rule.onNodeWithTag("ai_key_hint").assertTextContains("…1234", substring = true)
-        rule.onNodeWithTag("ai_intro").assertDoesNotExist()
+        rule.onNodeWithTag("ai_intro").assertDoesNotExist()   // 031: para qué sirve, solo mientras no hay clave
         rule.onNodeWithTag("ai_key_field").assertDoesNotExist()
         rule.onNodeWithText("clave-de-prueba-1234", substring = true).assertDoesNotExist()
     }
@@ -156,7 +139,6 @@ class AiSectionTest {
         var panel by mutableStateOf(AiPanel())
         actions.clear()
         rule.setContent { WeatherTheme { Box { AiSection(panel, now, zone) { actions += it } } } }
-        configure()
         rule.onNodeWithTag("ai_key_field").performTextInput("clave-de-prueba-1234")
         rule.onNodeWithTag("ai_save").performClick()
         panel = AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"))
@@ -207,10 +189,23 @@ class AiSectionTest {
         rule.onNodeWithText("Probar ahora").assertDoesNotExist()
     }
 
-    @Test fun `probando enseña el aviso en lugar del boton`() {
-        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), testing = true))
+    // PLAT-06 (031): el hueco que TalkBack vigila está siempre, y dentro aparece «Probando…» o el resultado.
+    @Test fun `probando lo dice en voz alta y apaga el boton`() {
+        var panel by mutableStateOf(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234")))
+        actions.clear()
+        rule.setContent { WeatherTheme { Box { AiSection(panel, now, zone) { actions += it } } } }
+        val live = { rule.onNodeWithTag("ai_test_live").fetchSemanticsNode() }
+        val id = live().id
+        assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, live().config[SemanticsProperties.LiveRegion])
+        panel = panel.copy(testing = true)
+        rule.waitForIdle()
         rule.onNodeWithTag("ai_testing").assertIsDisplayed()
-        rule.onNodeWithText("Probar ahora").assertDoesNotExist()
+        rule.onNodeWithTag("ai_test").performClick()
+        assertTrue(actions.isEmpty())
+        panel = panel.copy(testing = false, testText = "Hoy sol.")
+        rule.waitForIdle()
+        rule.onNodeWithTag("ai_test_result").assertTextContains("Hoy sol.", substring = true)
+        assertEquals("el mismo hueco en los tres momentos", id, live().id)
     }
 
     @Test fun `cada fallo sale con su texto llano`() {
@@ -227,7 +222,6 @@ class AiSectionTest {
         assertEquals(AiFailure.entries.toSet(), expected.keys)
         var panel by mutableStateOf(AiPanel())
         rule.setContent { WeatherTheme { Box { AiSection(panel, now, zone) {} } } }
-        configure()
         for ((failure, text) in expected) {
             panel = AiPanel(status = AiStatus(now - 60, failure))
             rule.waitForIdle()
@@ -272,24 +266,20 @@ class AiSectionTest {
         rule.onNodeWithTag("ai_usage_today").assertTextContains("0 preguntas de 20", substring = true)
     }
 
-    // ---------- 024: la tarjeta compacta ----------
+    // ---------- 031: su propia página, sin nada plegado ----------
 
-    @Test fun `024 sin configurar solo se ven el estado, la privacidad corta, los botones y el gasto`() {
-        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), status = AiStatus(now - 60, null), testText = "Parte"), configure = false)
-        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude · …1234 · funciona")
-        rule.onNodeWithTag("ai_privacy_short").assertIsDisplayed()
+    @Test fun `031 el estado, la clave, la privacidad y el gasto se ven sin desplegar nada`() {
+        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), status = AiStatus(now - 60, null)))
+        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude, funciona")
         rule.onNodeWithTag("ai_status").assertTextContains("Último intento hoy a las 10:19: bien")
-        for (tag in listOf("ai_provider", "ai_key_hint", "ai_test", "ai_clear", "ai_test_result", "ai_privacy", "ai_intro")) {
-            rule.onNodeWithTag(tag).assertDoesNotExist()
+        for (tag in listOf("ai_provider", "ai_key_hint", "ai_test", "ai_clear", "ai_privacy", "ai_usage_today", "ai_usage_month")) {
+            rule.onNodeWithTag(tag).assertIsDisplayed()
         }
-        rule.onNodeWithText("Configurar").performClick()
-        rule.onNodeWithText("Cerrar").assertIsDisplayed()
-        rule.onNodeWithTag("ai_test_result").assertIsDisplayed()
     }
 
     @Test fun `024 un fallo dice no funciona en la linea de estado`() {
-        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), status = AiStatus(now - 60, AiFailure.BAD_KEY)), configure = false)
-        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude · …1234 · no funciona")
+        show(AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), status = AiStatus(now - 60, AiFailure.BAD_KEY)))
+        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude, no funciona")
     }
 
     @Test fun `024 el ultimo intento de otro proveedor no se ensena`() {
@@ -298,9 +288,8 @@ class AiSectionTest {
                 provider = AiProvider.GEMINI, hints = mapOf(AiProvider.GEMINI to "9876"),
                 status = AiStatus(now - 60, AiFailure.BAD_KEY), statusProvider = AiProvider.CLAUDE,
             ),
-            configure = false,
         )
-        rule.onNodeWithTag("ai_status_line").assertTextContains("Gemini · …9876")
+        rule.onNodeWithTag("ai_status_line").assertTextContains("Gemini, sin probar")
         rule.onNodeWithTag("ai_status").assertDoesNotExist()
     }
 
@@ -310,7 +299,7 @@ class AiSectionTest {
         rule.waitForIdle()
         assertTrue(actions.isEmpty())
         rule.onNodeWithTag("ai_pending_provider").assertTextContains("Sin clave de Gemini: sigue Claude", substring = true)
-        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude · …1234")
+        rule.onNodeWithTag("ai_status_line").assertTextContains("Claude, sin probar")
         // Su clave va a Gemini, no a Claude.
         rule.onNodeWithTag("ai_key_field").performTextInput("clave-de-prueba-9876")
         rule.onNodeWithTag("ai_save").performClick()
@@ -324,7 +313,7 @@ class AiSectionTest {
     }
 
     @Test fun `024 una llamada y una pregunta van en singular`() {
-        show(AiPanel(usage = AiUsage("2026-11-12", dayHere = 1, month = "2026-11", monthCalls = 1)), configure = false)
+        show(AiPanel(usage = AiUsage("2026-11-12", dayHere = 1, month = "2026-11", monthCalls = 1)))
         rule.onNodeWithTag("ai_usage_today").assertTextContains("Hoy: 1 llamada · 0 preguntas de 20")
         rule.onNodeWithTag("ai_usage_month").assertTextContains("Este mes: 1 llamada · 0 tokens")
     }
