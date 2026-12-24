@@ -1,15 +1,14 @@
 # Estado del proyecto
 
-Actualizado: 2026-12-23. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1708 tests, verde; también en GitHub). Estable 1.1.0 publicada el 30-11-2026 (= beta 64). La 1.2.0 está en betas y reúne los encargos 029, 030 y 031.
+Actualizado: 2026-12-24. Proyecto al día con Becario 1.0 y Cristal 1.6 (`.claude/becario.json` 1.0.2). `check`: `./gradlew :buildSrc:test lintDebug testDebugUnitTest` (1738 tests, verde). Estable 1.1.0 publicada el 30-11-2026 (= beta 64). La 1.2.0 está en betas y reúne los encargos 029, 030 y 031.
 
 ## Encargo en curso
-030-principal · fase: revisión
-Plan en `docs/encargos/030-principal/plan.md`.
-Último entregado: **029-fiabilidad** (`docs/encargos/029-fiabilidad/entrega.md`): tocar el widget lleva siempre a «donde estoy», sin ubicación se refresca el último sitio y se dice por qué, la previsión se guarda en cuanto llega, el arranque enseña el cielo de verdad y al cambiar de móvil viajan solo los sitios y la hora del parte.
-Sigue, aprobado por Álvaro el 23-12-2026 y también en la 1.2.0: **031-widget-icono-ajustes**, cuando el 030 esté en `main`. Lo lanza la sesión principal.
+030-principal · fase: entregado
+Entrega en `docs/encargos/030-principal/entrega.md`: tarjetas de color, barra plegada con Ajustes arriba, un resumen que contesta a hoy, días con número y la ventana del día sin repetir.
+Sigue, aprobado por Álvaro el 23-12-2026 y también en la 1.2.0: **031-widget-icono-ajustes**. Lo lanza la sesión principal.
 Después, en cola: 027, elegir el sitio de cada widget (decidido por Álvaro el 29-11; al retomarlo se le preguntan sus dos decisiones que faltan, que son si se refrescan en segundo plano los sitios guardados y si se guarda el sitio de cada widget, que cambia la lista de datos de la privacidad); 028, publicar en Play Store.
 
-Anterior: 026-fondo-widgets (`docs/encargos/026-fondo-widgets/entrega.md`): los widgets llevan un fondo de color por tipo de tiempo (`widget/WidgetBackdrop.kt`), sin foto ni velo, con texto oscuro en nublado, niebla y nieve; solo el despejado de noche tiene fondo propio.
+Anteriores: 029-fiabilidad y 026-fondo-widgets, cada uno con su `entrega.md`.
 
 Más atrás: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-completa (`docs/encargos/024-revision-completa/entrega.md`); 023-registro-google (`docs/encargos/023-registro-google/entrega.md`); 022 (`docs/encargos/022-tiempo-publicada/entrega.md`).
 
@@ -22,18 +21,20 @@ Más atrás: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
 
 ## Del usuario
+- [oppo] Mira la beta nueva un par de días, de día y de noche, ¿te gusta cómo queda la principal? · Sí / Hay algo que cambiar · 030 · 2026-12-24
 - [oppo] Usa la beta 1.2.0 unos días, ¿se refresca bien el widget y llega el parte de la mañana? · Sí / No, veo algo raro · 029 · 2026-12-23
 - [sofá] ¿Activo en GitHub «Automatic dependency submission», para que avise también de fallos en las librerías que traen otras librerías? Es un ajuste gratis del repo · Sí / No · recomiendo Sí · 029 · 2026-12-23
 
 ## Pendiente
 - Dependabot (029) ha abierto sus dos primeras propuestas, https://github.com/TrasteaLabs/tiempo/pull/1 (acciones) y https://github.com/TrasteaLabs/tiempo/pull/2 (14 librerías). Sin fusionar: la segunda puede traer versiones que el plan del 029 dejó fuera (Compose, OkHttp 5, Kotlin, AGP); se miran después del 031.
-- Del 029: la alarma de respaldo cuenta desde cada arranque del proceso y no desde el último dato (peor caso ~77 min con ColorOS; ya pasaba); tocar el widget deja la principal desplazada donde estaba (encaja en el 030). Solo en tests: Android 12, el traspaso entre móviles y los topes de gasto de Claude.
+- Del 030: cuatro detalles menores, en su entrega (nieve muy floja, gotas tras «Para de llover», foco del lector bajo la barra, día sin horas).
+- Del 029: la alarma de respaldo cuenta desde cada arranque del proceso y no desde el último dato (peor caso ~77 min con ColorOS; ya pasaba). Solo en tests: Android 12, el traspaso entre móviles y los topes de gasto de Claude.
 - Del 025, para más adelante: letra grande del sistema en el widget (escalar roles hasta 1,3) y borrar el AVD `Tiempo025`.
 - Del 024: `saved_places.json.roto` aprobado por Álvaro el 29-11 (ya en `CLAUDE.md` y `PRIVACY.md`). Para más adelante, lo de su entrega (desenfoque fuera del hilo principal, ancho máximo en tableta). Retoques del 29-11: tarjetas de noche y tormenta con el cristal de Ajustes (`FROST_BELOW` en `Glass.kt`, Álvaro las ve bien en la beta 44) y `MainViewModelTest` sin carreras (almacenes con dispatcher inyectable).
 - Play Protect (023): cuenta personal de Play Console «Trastea Labs» creada el 27-11-2026, declarada no comerciante; identidad y teléfono verificados. `com.trastealabs.tiempo` **registrado** el 27-11-2026 con la huella de `firma.sha256` (paquete «Registrada», clave «Verificado»), sin prueba de propiedad: no hizo falta `adi-registration.properties`. Primera prueba en el OPPO el 27-11-2026 a las 20:01, a las pocas horas del registro (APK de la beta 10 bajado con el navegador y reinstalado encima): **Play Protect sigue bloqueando**, mismo texto («Aplicación bloqueada para proteger tu dispositivo · Play Protect no conoce ninguna otra aplicación de este desarrollador. Puede que no sea segura.», con «Instalar de todas formas»). Siguiente: encargo 028, publicar en Play Store (Play para las apps publicadas allí, GitHub para las demás). Mientras, el README explica el «Instalar de todas formas».
 - Del 022 (para más adelante): el aviso «ColorOS cierra las apps…» sale también en móviles que no son OPPO; «Hay una beta nueva: 1.0.0» no dice el número si la instalada se llama igual; valorar «releases inmutables» de GitHub.
 - Del 020: los tests que fallaban a ratos: `WidgetMatchesAppTest` era la zona (arreglado en el 022); `MainViewModelTest` y `MoonIconTest` no han fallado en GitHub.
-- Del 019: franja del día a 196 dp fijos (a 200 % recorta), tira de `DeleteSheet` sin medir.
+- Del 019: tira de `DeleteSheet` sin medir.
 - Abiertos menores del 018 y 017 (sin probar a mano): girar con la hoja abierta y tocar la notificación; «He cortado lo pegado…» al teclear el 201.º; demo con lunas de noche en escenas de día; captura del 4×2 con pocas horas.
 - Si la notificación de la mañana llega algún día más de 30 min tarde: pasar a `setAlarmClock`.
 - Para más adelante: Navigation 3 en lugar de `ScreenHost`; `targetSdk` 37 con pruebas de ColorOS; fase 3 del parte; si llega Play Store, los permisos `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` y `ACCESS_BACKGROUND_LOCATION` y dejar fuera el actualizador.
