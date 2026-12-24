@@ -1,11 +1,14 @@
 package com.trastealabs.tiempo.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import com.trastealabs.tiempo.ui.glass.navigationBar
-import androidx.compose.material3.minimumInteractiveComponentSize
 import com.trastealabs.tiempo.ui.theme.CristalType
 import com.trastealabs.tiempo.ui.theme.OnScreen
 import androidx.activity.compose.BackHandler
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -54,6 +58,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,14 +70,15 @@ import com.trastealabs.tiempo.domain.MAX_SAVED
 import com.trastealabs.tiempo.domain.PlaceCardModel
 import com.trastealabs.tiempo.domain.PlaceRef
 import com.trastealabs.tiempo.ui.glass.GlassTopBar
+import com.trastealabs.tiempo.ui.glass.QuietButton
 import com.trastealabs.tiempo.ui.glass.translucent
 import com.trastealabs.tiempo.ui.glass.sceneText
 import com.trastealabs.tiempo.ui.scene.PhotoBands
 
 /**
  * La pantalla Sitios (010, Cristal): como Ajustes, dentro de la misma ventana y con la escena desenfocada detrás. Arriba,
- * volver y «Editar»/«Hecho»; «Sitios» grande; el campo «Buscar un sitio»; la postal de «donde estoy» y las de los
- * guardados en su orden, cada una con el trozo de su foto ([bands]). Borrar sube la hoja [DeleteSheet].
+ * volver; «Sitios» grande; el campo «Buscar un sitio»; la postal de «donde estoy» y las de los
+ * guardados en su orden, cada una con el color de su tiempo o el trozo de su foto ([bands]). «Borrar» (031) va en la línea de «Guardados»; sube la hoja [DeleteSheet].
  *
  * Al tocar el campo, las postales se van y queda el buscador ([SearchField] y los resultados en una tarjeta de cristal
  * entre el campo y el teclado). Atrás o la flecha del campo vuelven a las postales. [initialQuery] (solo la demo)
@@ -87,6 +94,8 @@ fun PlacesScreen(
     onSaveAndOpen: (PlaceHit) -> Unit,
     onDelete: (String) -> Unit,
     bands: PhotoBands,
+    /** 031: «Dar permiso» en la postal de «Donde estoy» sin él. */
+    onGrant: () -> Unit = {},
     modifier: Modifier = Modifier,
     initialQuery: String? = null,
     /** Solo la demo: postales sin textos (solo la foto y su velo), para medir el contraste. */
@@ -119,10 +128,13 @@ fun PlacesScreen(
                 },
             )
         } else {
-            CardsPane(cards, bands, bare, onBack, onSelect, onDelete, onSearch = { searching = true })
+            CardsPane(cards, bands, bare, onBack, onSelect, onDelete, onGrant, onSearch = { searching = true })
         }
     }
 }
+
+/** El hueco entre postales. */
+private val GridGap = 10.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,6 +145,7 @@ private fun CardsPane(
     onBack: () -> Unit,
     onSelect: (PlaceRef) -> Unit,
     onDelete: (String) -> Unit,
+    onGrant: () -> Unit,
     onSearch: () -> Unit,
 ) {
     val here = cards.firstOrNull { it.ref == PlaceRef.Here }
@@ -148,7 +161,6 @@ private fun CardsPane(
         confirm?.let { id -> saved.firstOrNull { it.ref == PlaceRef.Saved(id) } }?.let { doomed = it }
     }
     BackHandler(enabled = editing && confirm == null) { editMode = false }
-    val pill = RoundedCornerShape(percent = 50)
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.testTag("places_scroll").nestedScroll(scroll.nestedScrollConnection),
@@ -159,32 +171,18 @@ private fun CardsPane(
                 title = stringResource(R.string.places),
                 onBack = onBack,
                 scrollBehavior = scroll,
-                actions = {
-                    if (saved.isNotEmpty()) {
-                        Text(
-                            text = stringResource(if (editing) R.string.places_done else R.string.places_edit),
-                            color = Color.White,
-                            style = sceneText(CristalType.labelLarge),
-                            modifier = Modifier
-                                .padding(end = 14.dp)
-                                .minimumInteractiveComponentSize()
-                                .translucent(pill)
-                                .clip(pill)
-                                .clickable(role = Role.Button) { editMode = !editing }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                    }
-                },
             )
         },
     ) { inner ->
-      Column(Modifier.padding(inner).verticalScroll(rememberScrollState())) {
+      // 031 (TAB-01): en la tablet, las postales van en rejilla; lo demás, con el ancho de lectura y pegado a su canto.
+      Column(Modifier.padding(inner).verticalScroll(rememberScrollState()).contentWidth(GridMaxWidth)) {
         // El campo de búsqueda en cristal: tocarlo abre el buscador.
         val field = RoundedCornerShape(percent = 50)
         val fieldPress = remember { MutableInteractionSource() }
         Row(
             Modifier
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                .widthIn(max = ContentMaxWidth)
                 .fillMaxWidth()
                 .height(52.dp)
                 .translucent(field)
@@ -198,26 +196,48 @@ private fun CardsPane(
             Text(stringResource(R.string.search_place), color = Color.White, style = sceneText(CristalType.bodyLarge))
         }
         if (here != null) {
-            PlaceCard(here, onClick = if (editing) null else ({ onSelect(here.ref) }), modifier = Modifier.padding(top = 10.dp), bands = bands, bare = bare)
+            PlaceCard(
+                here,
+                onClick = if (editing) null else ({ onSelect(here.ref) }),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                onGrant = if (editing) null else onGrant,
+                bands = bands,
+                bare = bare,
+            )
         }
-        Text(
-            if (saved.isEmpty()) stringResource(R.string.saved_title) else stringResource(R.string.saved_count, saved.size, MAX_SAVED),
-            color = Color.White,
-            style = sceneText(CristalType.titleMedium),
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 2.dp),
-        )
+        // 031 (SIT-04): «Borrar» va con lo que afecta, en la línea de «Guardados», y no en la barra.
+        Row(
+            Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp, top = 8.dp).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (saved.isEmpty()) stringResource(R.string.saved_title) else stringResource(R.string.saved_count, saved.size, MAX_SAVED),
+                color = Color.White,
+                style = sceneText(CristalType.titleMedium),
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            if (saved.isNotEmpty()) {
+                QuietButton(
+                    text = stringResource(if (editing) R.string.places_done else R.string.places_edit),
+                    said = stringResource(if (editing) R.string.places_done else R.string.places_edit_said),
+                    onClick = { editMode = !editing },
+                    modifier = Modifier.testTag("places_edit"),
+                )
+            }
+        }
         if (editing) {
             Text(
                 stringResource(R.string.places_edit_hint),
                 color = OnScreen.Secondary,
                 style = sceneText(CristalType.bodyMedium),
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp).testTag("places_edit_hint"),
+                modifier = Modifier.padding(start = 32.dp, end = 32.dp, bottom = 6.dp).testTag("places_edit_hint"),
             )
         }
         if (saved.isEmpty()) {
             Row(
                 Modifier
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp)
+                    .widthIn(max = ContentMaxWidth)
                     .fillMaxWidth()
                     .translucent(RoundedCornerShape(22.dp))
                     .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -231,16 +251,25 @@ private fun CardsPane(
                 )
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
-            saved.forEach { card ->
-                val id = (card.ref as PlaceRef.Saved).id
-                PlaceCard(
-                    card,
-                    onClick = { onSelect(card.ref) },
-                    onDelete = if (editing) ({ confirm = id }) else null,
-                    bands = bands,
-                    bare = bare,
-                )
+        BoxWithConstraints(Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp)) {
+            val columns = gridColumns(maxWidth, GridColumnMin * LocalDensity.current.fontScale.coerceAtLeast(1f), GridGap)
+            Column(verticalArrangement = Arrangement.spacedBy(GridGap)) {
+                saved.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(GridGap)) {
+                        row.forEach { card ->
+                            val id = (card.ref as PlaceRef.Saved).id
+                            PlaceCard(
+                                card,
+                                onClick = { onSelect(card.ref) },
+                                modifier = Modifier.weight(1f),
+                                onDelete = if (editing) ({ confirm = id }) else null,
+                                bands = bands,
+                                bare = bare,
+                            )
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(26.dp + navigationBar()))
@@ -268,7 +297,7 @@ private fun SearchPane(
     val focus = remember { FocusRequester() }
     // El teclado sube al entrar (la ventana es de borde a borde: el hueco del teclado lo pone quien la enseña).
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
+    Column(Modifier.contentWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
         SearchField(query, onQueryChange, onBack, focus, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
         // Una lista perezosa: con 60 resultados, cada letra solo compone las filas que se ven (H4).
         val strings = SearchStrings(

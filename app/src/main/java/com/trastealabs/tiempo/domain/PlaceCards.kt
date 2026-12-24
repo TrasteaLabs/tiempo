@@ -24,6 +24,10 @@ data class PlaceCardModel(
     val noPermission: Boolean,
     /** El sitio que se ve: borde de 2 dp. */
     val isShown: Boolean,
+    /** 031: `true` si allí es de día: la postal lleva el color de su tiempo; de noche y en la hora dorada, su foto. */
+    val daylight: Boolean = true,
+    /** 031: `true` si allí es de noche: el icono del cielo es el de noche. */
+    val night: Boolean = false,
 )
 
 fun placeCard(
@@ -38,18 +42,22 @@ fun placeCard(
     val snapshot = stored.snapshot
         ?: return PlaceCardModel(ref, name, null, null, null, null, null, null, null, noPermission, shown)
     val zone = ZoneId.of(snapshot.zoneId)
-    val day = today(snapshot, now)
+    val moment = momentNow(snapshot, now)
+    // 031 (SIT-03): con la temperatura de ahora dentro, como en la principal: nunca «−5°» con «Mín −3°».
+    val maxMin = today(snapshot, now)?.let { shownMaxMin(it, snapshot.current.temperatureC) }
     return PlaceCardModel(
         ref = ref,
         name = name,
         photo = if (noPermission) null else skyPhotoNow(snapshot, now),
         sky = skyOf(snapshot.current.weatherCode),
         temp = shownDegrees(snapshot.current.temperatureC),
-        max = day?.let { shownDegrees(it.maxC) },
-        min = day?.let { shownDegrees(it.minC) },
+        max = maxMin?.first,
+        min = maxMin?.second,
         ageLabel = dataAgeLabel(snapshot.fetchedAt, now, zone),
         localTime = if (otherOffset(now, zone, phoneZone)) clockAt(now, zone) else null,
         noPermission = noPermission,
         isShown = shown,
+        daylight = moment == DayMoment.DAY,
+        night = moment == DayMoment.NIGHT,
     )
 }

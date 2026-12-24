@@ -241,7 +241,7 @@ class CristalTypeTest {
     @Test fun `Ajustes usa solo la escala`() {
         rule.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialSettings = true) }
         assertLetter("Ajustes", minTexts = 10)
-        assertTrue(texts().any { it.first == "Widget y refrescos" })
+        assertTrue(texts().any { it.first == "Refrescos del widget" })
     }
 
     @Test fun `Datos tecnicos usa solo la escala`() {
@@ -276,7 +276,7 @@ class CristalTypeTest {
 
     @Test fun `la hoja de borrar usa solo la escala`() {
         rule.setContent { MainScreen(content(), {}, {}, {}, phoneZone = TestData.zone, initialPlaces = true, placeCards = cards) }
-        rule.onNodeWithText("Borrar sitios").performClick()
+        rule.onNodeWithTag("places_edit").performScrollTo().performClick()
         rule.onNode(hasContentDescription("Borrar Sevilla")).performClick()
         rule.waitForIdle()
         assertTrue(texts().any { it.first == "Borrar Sevilla" })

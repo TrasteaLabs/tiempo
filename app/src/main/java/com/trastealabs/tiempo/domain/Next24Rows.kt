@@ -16,8 +16,11 @@ sealed interface SheetRow {
      */
     data class Wind(val label: String, val windKmh: Int?, val gustKmh: Int?, val fromDeg: Int?) : SheetRow
 
-    /** Una parte del día («Madrugada», «Mañana», «Tarde», «Noche») con su humedad mínima y máxima y el rocío más alto. */
-    data class Humidity(val label: String, val minPct: Int, val maxPct: Int, val dewC: Double?) : SheetRow
+    /**
+     * Una parte del día («Madrugada», «Mañana», «Tarde», «Noche») con su humedad mínima y máxima y el rocío más alto.
+     * [dayPart] es la misma en una frase, «Por la mañana»: la que oye TalkBack y la que va en la respuesta de la hoja.
+     */
+    data class Humidity(val label: String, val dayPart: String, val minPct: Int, val maxPct: Int, val dewC: Double?) : SheetRow
 
     /** "MIÉRCOLES, 4 DE NOVIEMBRE". */
     data class DayBreak(val label: String) : SheetRow
@@ -31,7 +34,8 @@ private const val WIND_BLOCKS = 8
 /** Partes del día de la humedad: 4 de 6 horas. */
 private const val PART_H = 6
 private const val PARTS = 4
-// 024: «Por la mañana», no «Mañana», que se confunde con el día de mañana.
+// 031: en la tabla, una palabra, que en columna con «Tarde» y «Noche» no se confunde con el día de mañana. En una frase, entera.
+private val partLabels = listOf("Madrugada", "Mañana", "Tarde", "Noche")
 private val partNames = listOf("De madrugada", "Por la mañana", "Por la tarde", "Por la noche")
 
 /**
@@ -88,7 +92,7 @@ private fun holdsNow(hours: List<HourPoint>, now: Long): Boolean = hours.any { i
 private fun humidityRow(part: Int, hours: List<HourPoint>): SheetRow.Humidity? {
     val values = hours.mapNotNull { it.humidityPct }
     if (values.isEmpty()) return null
-    return SheetRow.Humidity(partNames[part], values.min(), values.max(), hours.mapNotNull { it.dewPointC }.maxOrNull())
+    return SheetRow.Humidity(partLabels[part], partNames[part], values.min(), values.max(), hours.mapNotNull { it.dewPointC }.maxOrNull())
 }
 
 /** El viento de la hoja: tramos de 3 horas desde el de [now], con la raya del día nuevo. */
@@ -134,5 +138,5 @@ fun windRowSpoken(row: SheetRow.Wind): String {
 /** Una fila de humedad como la lee TalkBack (030): «Por la tarde, humedad del 45 al 78 %, rocío de 11 grados». */
 fun humidityRowSpoken(row: SheetRow.Humidity): String {
     val range = if (row.minPct == row.maxPct) "del ${row.maxPct} %" else "del ${row.minPct} al ${row.maxPct} %"
-    return "${row.label}, humedad $range" + (row.dewC?.let { ", rocío de ${shownDegrees(it)} grados" } ?: "")
+    return "${row.dayPart}, humedad $range" + (row.dewC?.let { ", rocío de ${shownDegrees(it)} grados" } ?: "")
 }

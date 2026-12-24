@@ -21,7 +21,7 @@ enum class WidgetInk(val color: Int, val primary: Float, val secondary: Float, v
     /** Texto blanco, sobre los fondos oscuros. */
     LIGHT(0xFFFFFFFF.toInt(), 1f, 0.88f, argb(0.36f, 0x0A, 0x10, 0x28), argb(0.7f, 0xFF, 0xFF, 0xFF)),
 
-    /** Texto tinta (`#151C2B`), sobre la niebla, el nublado y la nieve. */
+    /** Texto tinta (`#151C2B`), sobre la niebla, el nublado y la nieve de día. */
     DARK(0xFF151C2B.toInt(), 1f, 0.74f, argb(0.10f, 0x15, 0x1C, 0x2B), argb(0.7f, 0x15, 0x1C, 0x2B)),
 }
 
@@ -33,17 +33,17 @@ enum class WidgetInk(val color: Int, val primary: Float, val secondary: Float, v
  * en el peor punto lo fija `WidgetBackdropTest`; [colorAt] es lo que pinta el pintor.
  */
 enum class WidgetBackdrop(
-    val top: Int, val bottom: Int, val glow: Int, val glowAlpha: Float,
-    val glowX: Float, val glowY: Float, val glowRadius: Float, val ink: WidgetInk,
-) {
+    override val top: Int, override val bottom: Int, override val glow: Int, override val glowAlpha: Float,
+    override val glowX: Float, override val glowY: Float, override val glowRadius: Float, val ink: WidgetInk,
+) : SkyPaint {
     /** Despejado por debajo de 20°: azul frío, hacia el turquesa. */
     CLEAR_COOL(0xFF13709A.toInt(), 0xFF0B4A6E.toInt(), 0xFFA6E0F5.toInt(), 0.12f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
 
     /** De 20 a 29°: azul de cielo limpio, con el brillo del sol arriba a la derecha. */
     CLEAR_MILD(0xFF2265B6.toInt(), 0xFF15448C.toInt(), 0xFFFFDC90.toInt(), 0.15f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
 
-    /** De 30 a 37°: el mismo azul, que se calienta en ámbar desde abajo a la derecha. */
-    CLEAR_HOT(0xFF1F5A98.toInt(), 0xFF1A4476.toInt(), 0xFFC8661F.toInt(), 0.8f, 0.9f, 1.35f, 1.15f, WidgetInk.LIGHT),
+    /** De 30 a 37°: el mismo azul, que llega a la brasa de abajo a la derecha por el malva (031: por el gris era ceniza). */
+    CLEAR_HOT(0xFF2360A6.toInt(), 0xFF4A4474.toInt(), 0xFFD9702E.toInt(), 0.64f, 0.95f, 1.3f, 0.95f, WidgetInk.LIGHT),
 
     /** Desde 38°: ámbar tostado entero. */
     SCORCHING(0xFFA8461A.toInt(), 0xFF5E1E0E.toInt(), 0xFFFFA040.toInt(), 0.16f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
@@ -68,7 +68,26 @@ enum class WidgetBackdrop(
 
     /** Despejado de noche: azul tinta, con la luna. */
     NIGHT_CLEAR(0xFF1B2A5A.toInt(), 0xFF0A1130.toInt(), 0xFF3D5BA8.toInt(), 0.25f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
-    ;
+
+    /** 031: nublado de noche, más gris que el despejado. Una placa clara a las 23:00 era lo más brillante del móvil. */
+    NIGHT_CLOUDY(0xFF2F3B55.toInt(), 0xFF141B2E.toInt(), 0xFF8294BC.toInt(), 0.22f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
+
+    /** 031: niebla de noche, con la luz en medio, como la de día. */
+    NIGHT_FOG(0xFF36405A.toInt(), 0xFF1A2033.toInt(), 0xFF9AA3B5.toInt(), 0.2f, 0.5f, 0.5f, 0.9f, WidgetInk.LIGHT),
+
+    /** 031: nieve de noche, azul frío. */
+    NIGHT_SNOW(0xFF3B4F70.toInt(), 0xFF1A2740.toInt(), 0xFFB9CBE6.toInt(), 0.2f, 0.85f, -0.15f, 0.75f, WidgetInk.LIGHT),
+}
+
+/** 031: un fondo de color del tiempo, el mismo en el widget ([WidgetBackdrop]) y en las postales de Sitios (`PostalTone`). */
+interface SkyPaint {
+    val top: Int
+    val bottom: Int
+    val glow: Int
+    val glowAlpha: Float
+    val glowX: Float
+    val glowY: Float
+    val glowRadius: Float
 
     /** El color (opaco, ARGB) en (x, y) de un widget de [w] × [h], en las unidades que sean. */
     fun colorAt(x: Float, y: Float, w: Float, h: Float): Int {
@@ -101,15 +120,15 @@ fun glowFade(d: Float): Float {
 }
 
 /**
- * El fondo del widget sin datos: el nublado, con «Abre la app» en su píldora. Con `get()`: un valor guardado en este
+ * El fondo del widget sin datos: el azul de cielo (031; el nublado parecía desactivado), con «Abre la app» en su píldora. Con `get()`: un valor guardado en este
  * fichero se inicializa a medias (null) si lo pide primero el enum, que usa [argb] de aquí.
  */
-val LOADING_BACKDROP: WidgetBackdrop get() = WidgetBackdrop.CLOUDY
+val LOADING_BACKDROP: WidgetBackdrop get() = WidgetBackdrop.CLEAR_MILD
 
 /**
- * 026: la regla del fondo. Un fondo por tipo de tiempo, igual de día que de noche, salvo el despejado: de noche el suyo
- * ([WidgetBackdrop.NIGHT_CLEAR]); de día (también en la hora dorada, que el widget no tiene) por la temperatura que se
- * enseña, con los escalones de la app (20, 30 y 38). Sin cielo (sin datos), [LOADING_BACKDROP].
+ * 026: la regla del fondo. Un fondo por tipo de tiempo. De noche (031), el despejado, el nublado, la niebla y la nieve
+ * llevan el suyo, oscuro; los demás ya lo son y valen igual. El despejado de día (también en la hora dorada, que el widget
+ * no tiene) va por la temperatura que se enseña, con los escalones de la app (20, 30 y 38). Sin datos, [LOADING_BACKDROP].
  */
 fun widgetBackdropOf(sky: Sky?, night: Boolean, shownC: Double): WidgetBackdrop = when (sky) {
     null -> LOADING_BACKDROP
@@ -125,11 +144,11 @@ fun widgetBackdropOf(sky: Sky?, night: Boolean, shownC: Double): WidgetBackdrop 
         }
     }
     Sky.PARTLY_CLOUDY -> WidgetBackdrop.PARTLY_CLOUDY
-    Sky.CLOUDY -> WidgetBackdrop.CLOUDY
-    Sky.FOG -> WidgetBackdrop.FOG
+    Sky.CLOUDY -> if (night) WidgetBackdrop.NIGHT_CLOUDY else WidgetBackdrop.CLOUDY
+    Sky.FOG -> if (night) WidgetBackdrop.NIGHT_FOG else WidgetBackdrop.FOG
     Sky.DRIZZLE, Sky.RAIN -> WidgetBackdrop.RAIN
     Sky.STORM -> WidgetBackdrop.STORM
-    Sky.SNOW -> WidgetBackdrop.SNOW
+    Sky.SNOW -> if (night) WidgetBackdrop.NIGHT_SNOW else WidgetBackdrop.SNOW
 }
 
 /** El fondo de ahora para lo guardado: el cielo de ahora, de noche con la misma regla que la foto de la app ([momentNow]). */
@@ -150,12 +169,24 @@ fun warningColor(level: WarningLevel): Int = when (level) {
 fun warningTextColor(level: WarningLevel): Int = if (level == WarningLevel.RED) 0xFFFFFFFF.toInt() else 0xFF2A1804.toInt()
 
 /**
+ * 031: el rojo sobre el teja de 38° o más solo se salvaba por el filo: ahí la píldora se da la vuelta, crema con la letra
+ * roja. En los demás fondos el rojo destaca y sigue rojo, para que el color oficial no cambie según el día.
+ */
+private fun flips(level: WarningLevel, backdrop: WidgetBackdrop) = level == WarningLevel.RED && backdrop == WidgetBackdrop.SCORCHING
+
+/** El fondo de la píldora de un aviso de [level] sobre [backdrop]. */
+fun warningPill(level: WarningLevel, backdrop: WidgetBackdrop): Int = if (flips(level, backdrop)) 0xFFFFF4EE.toInt() else warningColor(level)
+
+/** El texto y el icono de esa píldora. */
+fun warningPillText(level: WarningLevel, backdrop: WidgetBackdrop): Int = if (flips(level, backdrop)) 0xFFB3261E.toInt() else warningTextColor(level)
+
+/**
  * Si la píldora de aviso de [level] necesita borde sobre [backdrop]: cuando, en algún punto del fondo, el color de la
  * píldora no llega a 3:1 con lo de alrededor (WCAG 1.4.11). El amarillo sobre la niebla o el rojo sobre el calor fuerte
  * se confundían con el fondo.
  */
 fun needsRim(level: WarningLevel, backdrop: WidgetBackdrop): Boolean =
-    backdropExtremes(backdrop).any { contrast(warningColor(level), it) < 3f }
+    backdropExtremes(backdrop).any { contrast(warningPill(level, backdrop), it) < 3f }
 
 /** El color más claro y el más oscuro de [backdrop] (muestreado en una rejilla): los peores puntos para cada tinta. */
 fun backdropExtremes(backdrop: WidgetBackdrop, w: Float = 328f, h: Float = 146f): List<Int> {

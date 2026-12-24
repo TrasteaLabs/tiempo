@@ -44,21 +44,40 @@ const val WIDGET_STALE_S = 90 * 60L
  */
 data class DataTime(val shown: String, val spoken: String)
 
-/** El aviso de hoy (el de la franja de la app): [text] el que se ve, [spoken] el fenómeno entero para TalkBack. */
-data class WidgetWarning(val level: WarningLevel, val text: String, val spoken: String)
+/**
+ * El aviso de hoy (el de la franja de la app): [text] el que se ve, [spoken] el fenómeno entero para TalkBack. 031: [shorter],
+ * lo que se ve si [text] no cabe entero, de más largo a más corto y siempre en palabras completas («Calor»).
+ */
+data class WidgetWarning(val level: WarningLevel, val text: String, val spoken: String, val shorter: List<String> = emptyList())
 
 /** De cuándo es el dato y si es viejo (falló el último intento o tiene más de [WIDGET_STALE_S]). */
 data class WidgetAge(val time: DataTime, val stale: Boolean)
 
 /**
  * 025: el aviso es el mismo que la franja de la app ([activeWarning]), con el fenómeno entero y en mayúscula en todos
- * los tamaños («Temperaturas máximas»; el pintor lo recorta con «…» solo si no cabe). `null` sin aviso o sin datos.
+ * los tamaños («Temperaturas máximas»; 031: si no cabe, su nombre corto, [shortPhenomenon]). `null` sin aviso o sin datos.
  */
 fun widgetWarning(state: StoredState, now: Long): WidgetWarning? {
     val snapshot = state.snapshot ?: return null
     val warning = activeWarning(snapshot.warnings, now) ?: return null
     val text = warning.phenomenon.capitalized()
-    return WidgetWarning(warning.level, text, text)
+    return WidgetWarning(warning.level, text, text, listOf(shortPhenomenon(text)).filter { it != text })
+}
+
+/**
+ * 031: el fenómeno de AEMET en una palabra, para cuando el nombre oficial no cabe entero: «Calor» antes que «Tempe…».
+ * TalkBack y la app dicen siempre el oficial.
+ */
+fun shortPhenomenon(name: String): String {
+    val low = name.lowercase()
+    return when {
+        "máxima" in low -> "Calor"
+        "mínima" in low -> "Frío"
+        "costero" in low -> "Costa"
+        "polvo" in low -> "Polvo"
+        "nieve" in low || "nevada" in low -> "Nieve"
+        else -> name.substringBefore(' ')
+    }
 }
 
 /** 025: la edad del dato, aparte del aviso: un aviso ya no la tapa (hallazgo 1). `null` sin datos. */

@@ -81,4 +81,9 @@ class WhenTextTest {
         // Una palabra que empieza como una unidad no se pega: «2 horas», «5 metros».
         assertEquals("En 2 horas y 5 metros", keepUnitsTogether("En 2 horas y 5 metros"))
     }
+
+    @Test fun `el final de un tramo no repite el dia (031)`() {
+        assertEquals("20:31", shortUntil(at(2025, 6, 9, 17, 1), at(2025, 6, 9, 20, 31), now, zone))
+        assertEquals(clockAt(now, zone), shortUntil(at(2025, 6, 9, 21, 31), now, now, zone))
+    }
 }

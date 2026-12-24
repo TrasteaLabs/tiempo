@@ -70,6 +70,9 @@ fun whenText(at: Long, now: Long, zone: ZoneId): String {
     }
 }
 
+/** [whenText] detrás de «desde»: «las 14:22», «ayer a las 22:40» o «el 24/11 a las 09:00» (031). */
+fun sinceText(at: Long, now: Long, zone: ZoneId): String = whenText(at, now, zone).removePrefix("hoy a ")
+
 /** «24°» y, bajo cero, con el signo menos de verdad («−3°», no un guion) (030). */
 fun degreesText(value: Int): String = if (value < 0) "−${-value}°" else "$value°"
 
@@ -131,4 +134,11 @@ fun shortWhen(at: Long, now: Long, zone: ZoneId): String {
         today.minusDays(1) -> "ayer $clock"
         else -> "${shortDate(time.toLocalDate())} $clock"
     }
+}
+
+
+/** El final de un tramo que empezó en [from] (031): sin repetir el día si es el mismo, «De ayer 17:01 a 20:31». */
+fun shortUntil(from: Long, to: Long, now: Long, zone: ZoneId): String {
+    fun day(at: Long) = Instant.ofEpochSecond(at).atZone(zone).toLocalDate()
+    return if (day(from) == day(to)) clockAt(to, zone) else shortWhen(to, now, zone)
 }

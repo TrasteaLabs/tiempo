@@ -4,6 +4,7 @@
 #
 # Uso (Git Bash, desde la raíz del repo):
 #   sh tools/medir.sh arranque|quieta|cielos|desplazar|dias|sitios|transiciones|cpu|memoria|apk|check [etiqueta]
+#   sh tools/medir.sh memoria <etiqueta> app      # 031: MainActivity (con la previsión inventada de DemoReceiver) en vez de la demo
 #   sh tools/medir.sh transiciones <etiqueta> [parte del nombre]   # 011: una transición o todas (ver plan.md del 011)
 #
 #   RAW=<carpeta> sh tools/medir.sh …   # además guarda los volcados crudos de framestats (transiciones, desplazar, quieta)
@@ -299,15 +300,15 @@ case "$WHAT" in
     }
 
     SCENE="--es scene RAIN --es badge WARNING"
-    transition "Ajustes"         "$SCENE"                   ' text="Ajustes"'                   scroll back
+    transition "Ajustes"         "$SCENE"                   'content-desc="Ajustes'              "" back
     transition "Sitios"          "$SCENE --es saved full"   'content-desc="[^"]*Cambiar de sitio"' "" back
     transition "Buscador"        "--es screen places --es saved full" ' text="Buscar un sitio"'  "" back2
     transition "Postal"          "--es screen places --es saved full" 'content-desc="Sevilla, '  "" 'content-desc="[^"]*Cambiar de sitio"'
-    transition "Ventana del día" "$SCENE"                   ' text="[0-9]+°"'                   "" back
+    transition "Ventana del día" "$SCENE"                   'content-desc="Hoy[:,] [^"]*máxima'     scroll back
     transition "Hoja de días"    "$SCENE"                   'content-desc="Calidad del aire'    scroll back
     transition "Hoja de horas"   "$SCENE"                   ' text="Viento"'                    scroll back
     transition "Hoja del aviso"  "$SCENE"                   ' text="Aviso '                     "" back
-    transition "Hoja de borrar"  "--es screen places --es saved full" 'content-desc="Borrar '   "" back ' text="Editar"'
+    transition "Hoja de borrar"  "--es screen places --es saved full" 'content-desc="Borrar '   "" back 'content-desc="Borrar sitios"'
     adb shell input keyevent HOME >/dev/null   # al acabar, Inicio
     ;;
   cpu)
@@ -328,10 +329,19 @@ case "$WHAT" in
     ;;
   memoria)
     need_phone
-    demo --es scene NIGHT_CLEAR --es clock 23:04
+    what="demo"
+    if [ "$3" = "app" ]; then
+      # 031 (REN-09): la app de verdad carga además la lista de lugares y lo guardado. Escribe datos inventados en «Tiempo dev».
+      what="MainActivity"
+      adb shell am broadcast --include-stopped-packages -a com.trastealabs.tiempo.debug.DEMO -n "$P/com.trastealabs.tiempo.demo.DemoReceiver" --es scene NIGHT_CLEAR >/dev/null
+      sleep 3
+      adb shell am start -S -n "$P/com.trastealabs.tiempo.ui.MainActivity" >/dev/null
+    else
+      demo --es scene NIGHT_CLEAR --es clock 23:04
+    fi
     sleep 10
     kb=$(adb shell dumpsys meminfo "$P" | awk '/TOTAL PSS:/ {print $3; exit}')
-    say "TOTAL PSS $(awk "BEGIN {printf \"%.1f\", $kb / 1024}") MB"
+    say "$what | TOTAL PSS $(awk "BEGIN {printf \"%.1f\", $kb / 1024}") MB"
     ;;
   apk)
     ./gradlew assembleRelease assemblePerf --console=plain -q || exit 1

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
@@ -206,7 +207,7 @@ class GlassTopBarTest {
         rule.onNodeWithTag("glass_top_bar").assertIsDisplayed()
         rule.onAllNodesWithText("Sitios").onFirst().assertIsDisplayed()
         rule.onNode(hasContentDescription("Volver")).assertIsDisplayed()
-        rule.onNodeWithText("Borrar sitios").assertIsDisplayed()
+        rule.onNodeWithTag("places_edit").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun `Sitios con la letra al 200 - Sitios no se corta`() {
@@ -216,7 +217,7 @@ class GlassTopBarTest {
 
     @Test fun `Sitios con la letra al 200 - Editar sigue a la vista`() {
         showPlaces(fontScale = 2f)
-        val edit = rule.onNodeWithText("Borrar sitios").fetchSemanticsNode().boundsInRoot
+        val edit = rule.onNodeWithTag("places_edit").fetchSemanticsNode().boundsInRoot
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         assertTrue("Editar $edit se sale de $root", edit.right <= root.right + 0.5f && edit.left >= root.left - 0.5f)
     }

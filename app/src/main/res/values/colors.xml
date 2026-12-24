@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Pantalla de arranque: el primer color de la escena de nubes, para no dar un salto al abrir (H19). -->
-    <color name="splash_background">#56709F</color>
-    <color name="icon_background">#3D5A8A</color>
+    <!-- Pantalla de arranque: el azul del icono a media altura (031), para que icono, arranque y app sean lo mismo. -->
+    <color name="splash_background">#2A5C93</color>
 </resources>

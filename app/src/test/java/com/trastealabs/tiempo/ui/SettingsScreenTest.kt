@@ -46,8 +46,8 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 
 /**
- * Ajustes (010, H3; 024 nuevo): de arriba abajo, el parte de la mañana, la IA, la versión, «Widget y refrescos» y
- * «Acerca de» en una línea; el consumo y los refrescos en «Datos técnicos» y «Acerca de» en su pantalla.
+ * Ajustes (010, H3; 031 en cinco filas): el parte de la mañana y, en páginas propias, la inteligencia artificial, los
+ * refrescos del widget («Datos técnicos», con el consumo), la versión y «Acerca de».
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h1800dp")
@@ -65,93 +65,96 @@ class SettingsScreenTest {
     private fun show(usage: ApiUsage, at: Long = now, onBack: () -> Unit = {}, page: Screen? = null) =
         rule.setContent { WeatherTheme { Box { SettingsScreen(usage, at, onBack, zone, initialPage = page) } } }
 
-    // ---------- 024: Ajustes nuevo ----------
+    // ---------- 031: cinco filas ----------
 
-    @Test fun `024 de arriba abajo van la manana, la IA, la version, widget y refrescos y Acerca de`() {
-        val update = UpdateState(
-            enabled = true, installedName = "1.1.0", installedCode = 700, beta = false, checking = false,
-            lastCheck = now - 3600, lastFailure = null, available = null, dismissedCode = 0, download = DownloadState.Idle,
-        )
-        rule.setContent { WeatherTheme { Box { SettingsScreen(usage(now, 0, 0), now, {}, zone, update = update) } } }
-        val order = listOf("Parte de la mañana", "IA", "Versión de la app", "Widget y refrescos", "Acerca de").map { title ->
-            rule.onNodeWithText(title).performScrollTo().fetchSemanticsNode().positionInRoot.y + scrolled()
-        }
-        assertEquals(order.sorted(), order)
-        // Ya no hay consumo ni cifras de llamadas en Ajustes: está en «Datos técnicos».
-        rule.onAllNodesWithText("Consumo de Open-Meteo").assertCountEquals(0)
-        rule.onAllNodesWithTag("settings_section").assertCountEquals(0)
-        rule.onNodeWithTag("update_line", useUnmergedTree = true).assertTextEquals("Al día · 1.1.0")
-    }
+    private val upToDate = UpdateState(
+        enabled = true, installedName = "1.1.0", installedCode = 700, beta = false, checking = false,
+        lastCheck = now - 3600, lastFailure = null, available = null, dismissedCode = 0, download = DownloadState.Idle,
+    )
+    private val release = AppRelease(
+        versionName = "1.2.0", versionCode = 800, tag = "v1.2.0", notes = "Cosas", prerelease = false,
+        apkName = "tiempo-1.2.0-800.apk", apkUrl = "https://example.com/a.apk", apkSize = 9_000_000,
+        sha256 = "0".repeat(64), pageUrl = "https://example.com/r",
+    )
 
-    /** Lo que se ha desplazado la lista, para comparar posiciones de cosas que no caben a la vez. */
-    private fun scrolled(): Float = 0f
-
-    @Test fun `024 con version nueva, la version sube arriba del todo con Bajar e instalar`() {
-        val release = AppRelease(
-            versionName = "1.2.0", versionCode = 800, tag = "v1.2.0", notes = "Cosas", prerelease = false,
-            apkName = "tiempo-1.2.0-800.apk", apkUrl = "https://example.com/a.apk", apkSize = 9_000_000,
-            sha256 = "0".repeat(64), pageUrl = "https://example.com/r",
-        )
-        val update = UpdateState(
-            enabled = true, installedName = "1.1.0", installedCode = 700, beta = false, checking = false,
-            lastCheck = now - 3600, lastFailure = null, available = release, dismissedCode = 0, download = DownloadState.Idle,
-        )
-        rule.setContent { WeatherTheme { Box { SettingsScreen(usage(now, 0, 0), now, {}, zone, update = update) } } }
-        val version = rule.onNodeWithText("Versión de la app").fetchSemanticsNode().positionInRoot.y
-        val morning = rule.onNodeWithText("Parte de la mañana").fetchSemanticsNode().positionInRoot.y
-        assertTrue(version < morning)
-        rule.onNodeWithTag("update_download").assertExists()
-    }
-
-    @Test fun `024 widget y refrescos es una linea con el ultimo, como acabo y el peor hueco, y abre Datos tecnicos`() {
-        var backs = 0
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h740dp")
+    fun `031 son cinco filas de 72 dp en una tarjeta, en su orden, y caben sin bajar`() {
         rule.setContent {
             WeatherTheme {
                 Box {
                     SettingsScreen(
-                        usage(now, 2140, 10460), now, { backs++ }, zone,
-                        refreshes = listOf(line(TestData.at(2025, 6, 10, 9, 39)), line(TestData.at(2025, 6, 10, 10, 15), RefreshOrigin.APP)),
+                        usage(now, 0, 0), now, {}, zone, update = upToDate,
+                        refreshes = listOf(line(TestData.at(2025, 6, 10, 10, 15))),
+                        ai = AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"), status = com.trastealabs.tiempo.data.ai.AiStatus(now - 60, null)),
                     )
                 }
             }
         }
-        rule.onNodeWithTag("refresh_line", useUnmergedTree = true).performScrollTo().assertTextEquals("Último refresco 10:15 · bien · peor hueco 36 min")
-        val card = rule.onNodeWithTag("refresh_line_card")
-        assertEquals("Abre los datos técnicos", card.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
-        card.performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("tech_screen").assertExists()
-        rule.onNodeWithText("214 llamadas").assertExists()
-        rule.onNodeWithTag("refresh_last").assertExists()
-        // La flecha de «Datos técnicos» vuelve a Ajustes, no cierra Ajustes.
-        rule.onNode(hasContentDescription("Volver") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("tech_screen"))).performClick()
-        rule.waitForIdle()
-        rule.onAllNodesWithTag("tech_screen").assertCountEquals(0)
-        rule.onNodeWithTag("settings_screen").assertExists()
+        val rows = listOf("morning_switch", "ai_line", "refresh_line", "version_line", "about_line")
+        val boxes = rows.map { rule.onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+        assertEquals(boxes.map { it.top }.sorted(), boxes.map { it.top })
+        val density = rule.density.density
+        for ((tag, box) in rows.zip(boxes)) assertTrue("$tag mide ${box.height / density}", box.height / density >= 72f)
+        rule.onNodeWithTag("ai_line").assertTextContains("Inteligencia artificial").assertTextContains("Claude, funciona")
+        rule.onNodeWithTag("refresh_line").assertTextContains("Refrescos del widget").assertTextContains("Último a las 10:15")
+        rule.onNodeWithTag("version_line").assertTextContains("Versión").assertTextContains("1.1.0, al día")
+        rule.onNodeWithTag("about_line").assertTextContains("Acerca de")
+        // Lo de taller está en sus páginas: ni consumo, ni claves, ni «Buscar ahora», ni el interruptor de betas.
+        for (tag in listOf("settings_section", "ai_card", "update_check_now", "update_beta", "about_card", "update_new")) {
+            rule.onAllNodesWithTag(tag).assertCountEquals(0)
+        }
+    }
+
+    @Test fun `031 con version nueva sale arriba su tarjeta con un solo boton`() {
+        rule.setContent { WeatherTheme { Box { SettingsScreen(usage(now, 0, 0), now, {}, zone, update = upToDate.copy(available = release)) } } }
+        val fresh = rule.onNodeWithTag("update_new").fetchSemanticsNode().boundsInRoot
+        val rows = rule.onNodeWithTag("settings_card").fetchSemanticsNode().boundsInRoot
+        assertTrue(fresh.bottom <= rows.top)
+        rule.onNodeWithTag("update_new_title").assertTextContains("Hay una versión nueva").assertTextContains("1.2.0")
+        rule.onNodeWithTag("update_download").assertExists()
+        rule.onAllNodesWithTag("update_check_now").assertCountEquals(0)
+        rule.onNodeWithTag("version_line").assertTextContains("1.1.0, hay una nueva")
+    }
+
+    @Test fun `031 cada fila abre su pagina y su flecha vuelve a Ajustes`() {
+        var backs = 0
+        rule.setContent { WeatherTheme { Box { SettingsScreen(usage(now, 0, 0), now, { backs++ }, zone, update = upToDate) } } }
+        val pages = listOf(
+            Triple("ai_line", "Abre la inteligencia artificial", "ai_screen"),
+            Triple("refresh_line", "Abre los datos técnicos", "tech_screen"),
+            Triple("version_line", "Abre la versión", "version_screen"),
+            Triple("about_line", "Abre Acerca de", "about_screen"),
+        )
+        for ((row, label, screen) in pages) {
+            assertEquals(label, rule.onNodeWithTag(row).fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+            rule.onNodeWithTag(row).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithTag(screen).assertExists()
+            rule.onNode(hasContentDescription("Volver") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag(screen))).performClick()
+            rule.waitForIdle()
+            rule.onAllNodesWithTag(screen).assertCountEquals(0)
+            rule.onNodeWithTag("settings_screen").assertExists()
+        }
         assertEquals(0, backs)
     }
 
-    @Test fun `024 Acerca de es una linea con el nombre y la version que abre su pantalla`() {
-        show(usage(now, 0, 0))
-        val appName = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-            .getString(com.trastealabs.tiempo.R.string.app_name)
-        val line = rule.onNodeWithTag("about_line").performScrollTo()
-        line.assertTextContains("$appName ${com.trastealabs.tiempo.BuildConfig.VERSION_NAME}")
-        assertEquals("Abre Acerca de", line.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
-        // En Ajustes ya no está la tarjeta de «Acerca de».
-        rule.onAllNodesWithTag("about_card").assertCountEquals(0)
-        line.performClick()
+    @Test fun `031 la fila de los refrescos dice el ultimo, y como acabo si no fue bien`() {
+        var refreshes by mutableStateOf(emptyList<RefreshLogEntry>())
+        rule.setContent { WeatherTheme { Box { SettingsScreen(usage(now, 0, 0), now, {}, zone, refreshes = refreshes) } } }
+        rule.onNodeWithTag("refresh_line").assertTextContains("Aún no hay refrescos registrados")
+        refreshes = listOf(line(TestData.at(2025, 6, 9, 22, 40)))
         rule.waitForIdle()
-        rule.onNodeWithTag("about_screen").assertExists()
-        rule.onNodeWithTag("about_card").assertExists()
+        rule.onNodeWithTag("refresh_line").assertTextContains("Último ayer a las 22:40")
+        refreshes = listOf(line(TestData.at(2025, 6, 10, 10, 15), outcome = RefreshOutcome.OFFLINE))
+        rule.waitForIdle()
+        rule.onNodeWithTag("refresh_line").assertTextContains("Último a las 10:15, sin conexión")
     }
 
-    @Test fun `024 sin refrescos la linea dice que aun no hay y tambien abre Datos tecnicos`() {
-        show(usage(now, 0, 0))
-        rule.onNodeWithTag("refresh_line", useUnmergedTree = true).performScrollTo().assertTextEquals("Aún no hay refrescos registrados")
-        rule.onNodeWithTag("refresh_line_card").performClick()
-        rule.waitForIdle()
-        rule.onNodeWithTag("tech_screen").assertExists()
+    @Test fun `031 el interruptor de betas y Buscar ahora estan en la pagina de la version`() {
+        rule.setContent { WeatherTheme { Box { SettingsScreen(usage(now, 0, 0), now, {}, zone, update = upToDate, initialPage = Screen.VERSION) } } }
+        rule.onNodeWithTag("update_beta").assertIsDisplayed()
+        rule.onNodeWithTag("update_check_now").assertIsDisplayed()
+        rule.onNodeWithTag("update_line", useUnmergedTree = true).assertTextEquals("Al día · 1.1.0")
     }
 
     // ---------- «Datos técnicos»: el consumo (de antes, 010 y 017) ----------
@@ -234,14 +237,14 @@ class SettingsScreenTest {
         // 024: la versión sale una sola vez en la pantalla.
         rule.onAllNodesWithText(version, substring = true).assertCountEquals(1)
         rule.onNodeWithText("Versión $version (${com.trastealabs.tiempo.BuildConfig.VERSION_CODE})").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Luna: NASA").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Datos del tiempo de Open-Meteo.com · CC BY 4.0").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("información elaborada utilizando, entre otras, la obtenida de la Agencia Estatal de Meteorología", substring = true)
+        rule.onNodeWithText("NASA").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Open-Meteo.com, CC BY 4.0").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Avisos: información elaborada utilizando, entre otras, la obtenida de la Agencia Estatal de Meteorología", substring = true)
             .performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Lugares: GeoNames · CC BY 4.0").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("GeoNames, CC BY 4.0").performScrollTo().assertIsDisplayed()
         // 024: CAMS ya no va en el pie de la principal: los créditos completos están aquí.
-        rule.onNodeWithText("Aire y polen: CAMS (Copernicus), vía Open-Meteo").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Letra: Google Sans Flex, con licencia OFL").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("CAMS (Copernicus), vía Open-Meteo").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Google Sans Flex, licencia OFL").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Trastea Labs · por Álvaro García · Córdoba").performScrollTo().assertIsDisplayed()
     }
 
@@ -290,7 +293,7 @@ class SettingsScreenTest {
             opened,
         )
         // 022: el correo se lee entero y, manteniendo pulsado, se copia.
-        rule.onNodeWithText("Por correo: hola@trastealabs.com").assertExists()
+        rule.onNodeWithText("hola@trastealabs.com").assertExists()
         rule.onNodeWithTag("about_email").performTouchInput { longClick() }
         val clipboard = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSystemService(android.content.ClipboardManager::class.java)
@@ -300,7 +303,7 @@ class SettingsScreenTest {
             "Copiar el correo",
             rule.onNodeWithTag("about_email").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label,
         )
-        rule.onNodeWithText("Código abierto (GPL-3.0)").assertExists()
+        rule.onNodeWithText("En GitHub, con licencia GPL-3.0").assertExists()
         rule.onAllNodesWithText("OkHttp · Apache 2.0").assertCountEquals(0)
         rule.onNodeWithTag("about_licenses").performScrollTo().performClick()
         rule.onNodeWithText("OkHttp · Apache 2.0").performScrollTo().assertIsDisplayed()
@@ -339,32 +342,31 @@ class SettingsScreenTest {
         )
 
         rule.onNodeWithText("Refrescos").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Último refresco").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("refresh_last").assertTextContains("10:15", substring = true)
-        rule.onNodeWithTag("refresh_last").assertTextContains("Al abrir", substring = true)
-        rule.onNodeWithText("Peor hueco en 24 h").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Pasaron 3 h 45 min sin dato nuevo").performScrollTo().assertIsDisplayed()
+        // 031: el titular, desde cuándo está al día (el primero tras el hueco), y debajo el último y el peor hueco.
+        rule.onNodeWithTag("refresh_last").assertTextContains("Al día desde las 09:45")
+        rule.onNodeWithTag("refresh_last").assertTextContains("Último a las 10:15, al abrir, bien")
+        rule.onNodeWithTag("refresh_last").assertTextContains("Peor hueco en 24 h, 3 h 45 min")
 
+        // Los dos seguidos van juntos, y el hueco, en su fila destacada entre ellos y lo de antes.
+        rule.onNodeWithTag("refresh_gap").assertTextEquals("3 h 45 min sin dato nuevo, de 06:00 a 09:45")
         val rows = rule.onAllNodesWithTag("refresh_row")
-        rows.assertCountEquals(4)
-        rows[0].assertTextContains("10:15", substring = true)
-        rows[0].assertTextContains("Al abrir", substring = true)
-        rows[0].assertTextContains("Bien", substring = true)
-        rows[0].assertTextContains("AEMET sin cambios", substring = true)
-        rows[1].assertTextContains("09:45", substring = true)
-        rows[1].assertTextContains("Segundo plano", substring = true)
-        rows[1].assertTextContains("AEMET nuevos · 344 KB", substring = true)
-        rows[2].assertTextContains("08:00", substring = true)
-        rows[2].assertTextContains("Sin conexión", substring = true)
-        rows[3].assertTextContains("06:00", substring = true)
-        rows[3].assertTextContains("Alarma de respaldo", substring = true)
+        rows.assertCountEquals(3)
+        rows[0].assertTextContains("De 09:45 a 10:15, dos veces, bien")
+        rows[0].assertTextContains("Segundo plano 1, al abrir 1 · AEMET nuevos · 344 KB")
+        rows[1].assertTextContains("08:00, sin conexión")
+        rows[1].assertTextContains("Segundo plano")
+        rows[2].assertTextContains("06:00, bien")
+        rows[2].assertTextContains("Alarma de respaldo · AEMET sin cambios")
+        val gap = rule.onNodeWithTag("refresh_gap").fetchSemanticsNode().boundsInRoot
+        assertTrue(rows.fetchSemanticsNodes()[0].boundsInRoot.bottom <= gap.top && gap.bottom <= rows.fetchSemanticsNodes()[1].boundsInRoot.top)
     }
 
     @Test fun `solo una fila sin conexion no lleva linea de AEMET y no hay peor hueco`() {
         showRefreshes(
             listOf(line(TestData.at(2025, 6, 10, 10, 0), outcome = RefreshOutcome.NO_LOCATION, aemet = AemetOutcome.NOT_APPLICABLE)),
         )
-        rule.onNodeWithTag("refresh_last").assertTextContains("Sin ubicación", substring = true)
+        rule.onNodeWithTag("refresh_last").assertTextContains("sin ubicación", substring = true)
+        rule.onNodeWithTag("refresh_last").assertTextContains("Aún sin ningún dato")
         rule.onAllNodesWithText("Peor hueco", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText("AEMET", substring = true).assertCountEquals(0)
     }
@@ -372,7 +374,7 @@ class SettingsScreenTest {
     @Test fun `sin cambios pero con KB de red enseña los KB y nuevos con 0 bytes no dice nuevos`() {
         showRefreshes(
             listOf(
-                line(TestData.at(2025, 6, 10, 9, 0), aemet = AemetOutcome.UNCHANGED, bytes = 155_000),
+                line(TestData.at(2025, 6, 10, 8, 0), aemet = AemetOutcome.UNCHANGED, bytes = 155_000),
                 line(TestData.at(2025, 6, 10, 10, 0), aemet = AemetOutcome.NEW, bytes = 0),
             ),
         )
@@ -392,7 +394,7 @@ class SettingsScreenTest {
         rule.onNodeWithText("Refrescos").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Aún no hay refrescos registrados").performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText("Peor hueco", substring = true).assertCountEquals(0)
-        rule.onAllNodesWithText("Último refresco").assertCountEquals(0)
+        rule.onAllNodesWithTag("refresh_last").assertCountEquals(0)
         rule.onAllNodesWithText("0 min", substring = true).assertCountEquals(0)
         rule.onAllNodesWithTag("refresh_row").assertCountEquals(0)
     }
@@ -408,13 +410,13 @@ class SettingsScreenTest {
         val rows = rule.onAllNodesWithTag("refresh_row")
         rows.assertCountEquals(2)
         rows[0].assertTextContains("10:00", substring = true)
-        rows[1].assertTextContains("ayer 23:50", substring = true)
+        rows[1].assertTextContains("Ayer 23:50", substring = true)
     }
 
     @Test fun `con el ultimo de hace mas de 24 horas la lista dice que no hay ninguno`() {
         showRefreshes(listOf(line(TestData.at(2025, 6, 8, 12, 0))))
         // 024: la fecha corta es la de toda la app, «8/6».
-        rule.onNodeWithTag("refresh_last").assertTextContains("8/6 12:00", substring = true)
+        rule.onNodeWithTag("refresh_last").assertTextContains("Sin dato nuevo desde el 8/6 a las 12:00")
         rule.onAllNodesWithTag("refresh_row").assertCountEquals(0)
         rule.onNodeWithText("Ningún refresco en las últimas 24 h").performScrollTo().assertIsDisplayed()
     }
@@ -433,23 +435,35 @@ class SettingsScreenTest {
             listOf(line(TestData.at(2026, 10, 25, 1, 30)), line(TestData.at(2026, 10, 25, 4, 0))),
             at = at,
         )
-        rule.onNodeWithText("Pasaron 3 h 30 min sin dato nuevo").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("refresh_gap").performScrollTo().assertTextEquals("3 h 30 min sin dato nuevo, de 01:30 a 04:00")
         val rows = rule.onAllNodesWithTag("refresh_row")
         rows[0].assertTextContains("04:00", substring = true)
         rows[1].assertTextContains("01:30", substring = true)
     }
 
-    // ---------- 016 P3: la sección «IA» dentro de Ajustes ----------
+    // 031: los seguidos van juntos, con cada cuánto; un hueco que sigue abierto, arriba del todo.
+    @Test fun `031 una noche entera cabe en tres filas y el hueco de ahora va arriba`() {
+        val night = (0..10).map { line(TestData.at(2025, 6, 10, 0, 0) + it * 1800L + it % 2 * 60) }
+        showRefreshes(night, at = TestData.at(2025, 6, 10, 8, 20))
+        rule.onNodeWithTag("refresh_last").assertTextContains("Sin dato nuevo desde las 05:00")
+        rule.onNodeWithTag("refresh_gap").assertTextEquals("3 h 20 min sin dato nuevo, desde las 05:00")
+        val rows = rule.onAllNodesWithTag("refresh_row")
+        rows.assertCountEquals(1)
+        rows[0].assertTextContains("De 00:00 a 05:00, cada 30 min, bien")
+        assertTrue(rule.onNodeWithTag("refresh_gap").fetchSemanticsNode().boundsInRoot.top < rows[0].fetchSemanticsNode().boundsInRoot.top)
+    }
 
-    @Test fun `Ajustes lleva la seccion IA y reenvia sus acciones, y borrar la clave pide confirmar (024)`() {
+    // ---------- 016 P3, 031: la inteligencia artificial, en su página ----------
+
+    @Test fun `la pagina de la IA reenvia sus acciones, y borrar la clave pide confirmar (024)`() {
         val actions = mutableListOf<AiAction>()
         val ai = AiPanel(hints = mapOf(AiProvider.CLAUDE to "1234"))
         rule.setContent {
             WeatherTheme { Box { SettingsScreen(usage(now, 0, 0), now, {}, zone, ai = ai, onAi = { actions += it }) } }
         }
-        rule.onNodeWithTag("ai_card").performScrollTo()
-        rule.onNodeWithTag("ai_status_line").assertTextEquals("Claude · …1234")
-        rule.onNodeWithTag("ai_configure").performClick()
+        rule.onNodeWithTag("ai_line").assertTextContains("Claude, sin probar").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("ai_status_line").assertTextEquals("Claude, sin probar")
         rule.onNodeWithTag("ai_key_hint").assertTextContains("…1234", substring = true)
         rule.onNodeWithTag("ai_clear").performScrollTo().performClick()
         rule.waitForIdle()
@@ -461,32 +475,20 @@ class SettingsScreenTest {
     }
 
     @Test fun `con el panel de IA por defecto no hay clave ni boton de probar`() {
-        show(usage(now, 0, 0))
-        rule.onNodeWithTag("ai_card").performScrollTo()
+        show(usage(now, 0, 0), page = Screen.AI)
         rule.onNodeWithTag("ai_status_line").assertTextEquals("Sin clave")
         rule.onAllNodesWithTag("ai_test").assertCountEquals(0)
         rule.onAllNodesWithTag("ai_key_hint").assertCountEquals(0)
-    }
-
-    @Test fun `024 la privacidad de la IA va siempre en una linea y el detalle en Mas`() {
-        show(usage(now, 0, 0))
-        rule.onNodeWithText("A la IA van cifras y horas, nunca dónde estás.").performScrollTo().assertIsDisplayed()
-        rule.onAllNodesWithTag("ai_privacy").assertCountEquals(0)
-        rule.onAllNodesWithTag("ai_intro").assertCountEquals(0)
-        rule.onNodeWithTag("ai_more").performClick()
-        rule.onNodeWithTag("ai_privacy").assertExists()
-        rule.onNodeWithTag("ai_intro").assertExists()
-        assertTrue(rule.onNodeWithTag("ai_privacy").fetchSemanticsNode().config[SemanticsProperties.Text].first().text.startsWith("Qué sale del móvil"))
     }
 
     // ---------- 024 A5: lector de pantalla ----------
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
-    @Test fun `024 los titulos de seccion de Ajustes, Datos tecnicos y Acerca de son encabezados`() {
-        show(usage(now, 0, 0))
-        for (title in listOf("Parte de la mañana", "IA", "Widget y refrescos", "Acerca de")) {
-            rule.onNode(hasText(title) and isHeading).performScrollTo().assertExists()
+    @Test fun `031 los titulos de las paginas son encabezados`() {
+        show(usage(now, 0, 0), page = Screen.AI)
+        for (title in listOf("Inteligencia artificial", "Qué sale del móvil", "Gasto")) {
+            assertTrue(title, rule.onAllNodes(hasText(title) and isHeading).fetchSemanticsNodes().isNotEmpty())
         }
     }
 
@@ -498,17 +500,22 @@ class SettingsScreenTest {
 
     @Test fun `024 el titulo de Acerca de es un encabezado`() {
         show(usage(now, 0, 0), page = Screen.ABOUT)
-        assertTrue(rule.onAllNodes(hasText("Acerca de") and isHeading).fetchSemanticsNodes().isNotEmpty())
+        for (title in listOf("Acerca de", "Tiempo es abierto", "De dónde salen los datos")) {
+            assertTrue(title, rule.onAllNodes(hasText(title) and isHeading).fetchSemanticsNodes().isNotEmpty())
+        }
     }
 
     @Test fun `024 las barras de consumo dan su progreso al lector de pantalla`() {
-        show(usage(now, 2140, 10460), page = Screen.TECH)
-        val bars = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNodes()
-        assertEquals(2, bars.size)
-        val today = bars[0].config[SemanticsProperties.ProgressBarRangeInfo]
-        assertEquals(0.0214f, today.current, 0.0005f)
+        // 031: la barra solo sale desde la mitad del tope; por debajo no hay nada que vigilar.
+        var u by mutableStateOf(usage(now, 2140, 10460))
+        rule.setContent { WeatherTheme { Box { SettingsScreen(u, now, {}, zone, initialPage = Screen.TECH) } } }
+        val isBar = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        rule.onAllNodes(isBar).assertCountEquals(0)
+        u = usage(now, 60_000, 60_000)
+        rule.waitForIdle()
+        val today = rule.onNode(isBar).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(0.6f, today.current, 0.0005f)
         assertEquals(0f..1f, today.range)
-        assertEquals(0.00349f,bars[1].config[SemanticsProperties.ProgressBarRangeInfo].current, 0.0005f)
     }
 
     @Test fun `024 las licencias de terceros dicen si estan desplegadas o plegadas y que hace tocar`() {

@@ -152,7 +152,7 @@ class WeatherWidgetTest {
         all.forEach { size ->
             widget(size, cold) { onNode(describes(description(size, cold))).assertExists() }
             widget(size, hot) { onNode(describes(description(size, hot))).assertExists() }
-            assertTrue(description(size, cold).contains("-3°") && description(size, hot).contains("43°"))
+            assertTrue(description(size, cold).contains("−3°") && description(size, hot).contains("43°"))
         }
     }
 
@@ -246,5 +246,14 @@ class WeatherWidgetTest {
             widget(size) { onNode(hasClickAction()).assertExists() }
             widget(size, StoredState(null, false)) { onNode(hasClickAction()).assertExists() }
         }
+    }
+
+    @Test fun `si falla al pintar queda Abre la app en su pildora, con el toque que abre la app (031, PLAT-16)`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val view = widgetFallback(context).apply(context, android.widget.FrameLayout(context))
+        assertTrue(view.hasOnClickListeners())
+        val texts = ArrayList<android.view.View>()
+        view.findViewsWithText(texts, "Abre la app", android.view.View.FIND_VIEWS_WITH_TEXT)
+        assertEquals(1, texts.size)
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.trastealabs.tiempo.data.PlaceHit
 import com.trastealabs.tiempo.data.SearchResults
@@ -54,8 +55,9 @@ class PlacesScreenTest {
         localTime: String? = null,
         noPermission: Boolean = false,
         shown: Boolean = false,
+        sky: Sky = Sky.PARTLY_CLOUDY,
     ) = PlaceCardModel(
-        ref = ref, name = name, photo = photo, sky = photo?.let { Sky.PARTLY_CLOUDY },
+        ref = ref, name = name, photo = photo, sky = photo?.let { sky },
         temp = photo?.let { 22 }, max = photo?.let { 24 }, min = photo?.let { 11 },
         ageLabel = age, localTime = localTime, noPermission = noPermission, isShown = shown,
     )
@@ -106,7 +108,7 @@ class PlacesScreenTest {
         val tops = order.map(::top)
         assertEquals(tops.sorted(), tops)
         rule.onNodeWithText("Donde estoy", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Borrar sitios").assertExists()
+        rule.onNodeWithTag("places_edit").assertExists()
     }
 
     @Test fun `tocar una postal llama a select con su sitio (H8)`() {
@@ -125,7 +127,7 @@ class PlacesScreenTest {
     @Test fun `sin guardados sale la frase y no sale Editar`() {
         show(listOf(here))
         rule.onNodeWithText("Aún no has guardado ningún sitio", substring = true).assertExists()
-        rule.onNodeWithText("Borrar sitios").assertDoesNotExist()
+        rule.onNodeWithTag("places_edit").assertDoesNotExist()
     }
 
     @Test fun `postal sin datos, donde estoy sin permiso y datos viejos`() {
@@ -154,12 +156,12 @@ class PlacesScreenTest {
     @Test fun `volver y Editar tienen 48 dp de zona (019)`() {
         show()
         rule.onNode(hasContentDescription("Volver")).assertTouchAtLeast48("volver")
-        rule.onNodeWithText("Borrar sitios").assertTouchAtLeast48("Editar")
+        rule.onNodeWithTag("places_edit").assertTouchAtLeast48("Editar")
     }
 
     @Test fun `la papelera tiene 48 dp de zona (019)`() {
         show()
-        rule.onNodeWithText("Borrar sitios").performClick()
+        rule.onNodeWithTag("places_edit").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNode(hasContentDescription("Borrar Madrid")).assertTouchAtLeast48("papelera")
     }
@@ -269,7 +271,7 @@ class PlacesScreenTest {
 
     @Test fun `Editar saca la papelera y borrar sube la hoja con el nombre (H7)`() {
         show()
-        rule.onNodeWithText("Borrar sitios").performClick()
+        rule.onNodeWithTag("places_edit").performScrollTo().performClick()
         rule.onNodeWithText("Terminar").assertExists()
         // «Donde estoy» no se borra: 5 papeleras, una por guardado.
         rule.onNode(hasContentDescription("Borrar Córdoba")).assertDoesNotExist()
@@ -290,7 +292,7 @@ class PlacesScreenTest {
 
     @Test fun `atras cierra la hoja de borrar sin borrar y dos toques no abren dos`() {
         show()
-        rule.onNodeWithText("Borrar sitios").performClick()
+        rule.onNodeWithTag("places_edit").performScrollTo().performClick()
         rule.onNode(hasContentDescription("Borrar Madrid")).performClick()
         rule.onNode(hasContentDescription("Borrar Madrid")).performClick()
         rule.waitForIdle()
@@ -331,7 +333,7 @@ class PlacesScreenTest {
     // 024: en «Borrar sitios» la postal entera no se abre: tocarla pide borrarla, como la papelera, y lo dice una frase.
     @Test fun `en Borrar sitios tocar la postal pide borrarla y no la abre`() {
         show()
-        rule.onNodeWithText("Borrar sitios").performClick()
+        rule.onNodeWithTag("places_edit").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("places_edit_hint").assertTextEquals("Toca un sitio guardado para borrarlo.")
         val card = rule.onNode(hasContentDescription("Sevilla, parcialmente nuboso", substring = true))
@@ -352,5 +354,62 @@ class PlacesScreenTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
             .performClick()
         assertEquals(0, clicks)
+    }
+
+    // ---------- 031 ----------
+
+    @Test fun `Borrar va en la linea de Guardados y no en la barra, y cambia a Terminar (031, SIT-04)`() {
+        show()
+        val title = rule.onNodeWithText("Guardados · 5 de 10").fetchSemanticsNode().boundsInRoot
+        val edit = rule.onNodeWithTag("places_edit").fetchSemanticsNode().boundsInRoot
+        assertEquals(title.center.y, edit.center.y, 1f)
+        assertTrue(edit.left >= title.right)
+        rule.onNodeWithTag("places_edit").assert(hasContentDescription("Borrar sitios")).performClick()
+        rule.onNodeWithTag("places_edit").assert(hasText("Terminar"))
+    }
+
+    @Test fun `los titulos y el texto de las postales empiezan en la misma linea, a 32 (031, SIT-04)`() {
+        show()
+        val d = rule.density.density
+        fun left(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left / d
+        for (t in listOf("Guardados · 5 de 10", "Córdoba", "Sevilla")) assertEquals(t, 32f, left(t), 0.6f)
+    }
+
+    @Test fun `donde estoy sin permiso lleva Dar permiso, que lo pide sin salir de Sitios (031, SIT-02)`() {
+        var asked = 0
+        rule.setContent {
+            PlacesScreen(
+                cards = listOf(card(PlaceRef.Here, "Donde estoy", photo = null, noPermission = true)) + five, search = SearchUi(), onBack = {},
+                onSelect = { selected += it }, onQueryChange = {}, onSaveAndOpen = {}, onDelete = {}, bands = bands, onGrant = { asked++ },
+            )
+        }
+        rule.onNodeWithTag("place_grant").assertTouchAtLeast48("dar permiso")
+        rule.onNodeWithTag("place_grant").performClick()
+        assertEquals(1, asked)
+        assertTrue(selected.isEmpty())
+    }
+
+    // Con el texto de verdad: sin esto Robolectric mide un píxel por letra y todo cabría.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun `con la letra al 200 el nombre va en dos lineas, y el cielo, la hora de alli y el max y min en su renglon (031, LET-01)`() {
+        val far = card(PlaceRef.Saved("lpa"), "Las Palmas de Gran Canaria", age = "Datos de las 15:10", localTime = "13:20")
+        rule.setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 2f),
+            ) { PlaceCard(far, onClick = {}, bands = bands) }
+        }
+        val rows = listOf("Las Palmas de Gran Canaria", "Parcialmente nuboso", "13:20 allí", "Máx 24° · Mín 11°", "Datos de las 15:10")
+        val nodes = rows.map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode() }
+        nodes.zipWithNext().forEach { (a, b) -> assertTrue(a.boundsInRoot.bottom <= b.boundsInRoot.top + 1f) }
+        for ((text, node) in rows.zip(nodes)) {
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            val l = layouts.single()
+            assertTrue("«$text» se corta", !l.didOverflowHeight && !l.isLineEllipsized(l.lineCount - 1))
+        }
+        // La postal crece con lo de dentro.
+        val cardBox = rule.onNodeWithTag("place_card").fetchSemanticsNode().boundsInRoot
+        assertTrue(nodes.last().boundsInRoot.bottom <= cardBox.bottom)
     }
 }

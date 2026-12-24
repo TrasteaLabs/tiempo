@@ -8,6 +8,7 @@ import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.domain.AiReport
 import com.trastealabs.tiempo.domain.MoonShow
 import com.trastealabs.tiempo.domain.RAIN_SHOWN_FROM
+import com.trastealabs.tiempo.domain.RainSoon
 import com.trastealabs.tiempo.domain.Sky
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.WIDGET_MAX
@@ -17,12 +18,14 @@ import com.trastealabs.tiempo.domain.clockAt
 import com.trastealabs.tiempo.domain.dayIconSky
 import com.trastealabs.tiempo.domain.daySkies
 import com.trastealabs.tiempo.domain.daysFrom
+import com.trastealabs.tiempo.domain.degreesText
 import com.trastealabs.tiempo.domain.effectsNow
 import com.trastealabs.tiempo.domain.isSouth
+import com.trastealabs.tiempo.domain.moonIlluminatedPct
 import com.trastealabs.tiempo.domain.moonPhaseToday
 import com.trastealabs.tiempo.domain.next24Hours
 import com.trastealabs.tiempo.domain.percentText
-import com.trastealabs.tiempo.domain.rainSoonText
+import com.trastealabs.tiempo.domain.rainSoon
 import com.trastealabs.tiempo.domain.reportFacts
 import com.trastealabs.tiempo.domain.shownDegrees
 import com.trastealabs.tiempo.domain.shownMaxMin
@@ -38,10 +41,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Una hora de la fila: «15:00», su icono, su temperatura y, desde el 20 % (la regla de la gráfica de horas de la app,
- * [RAIN_SHOWN_FROM]), su probabilidad de lluvia («60 %»).
+ * Una hora de la fila: [label] «15:00», lo que lee TalkBack; [shown] «15 h», lo que se ve (031: «11:00 12:00 13:00» era una
+ * tira de ceros; una zona a media hora sí lleva «11:30»); su icono, su temperatura y, desde el 20 % (la regla de la
+ * gráfica de horas de la app, [RAIN_SHOWN_FROM]), su probabilidad de lluvia («60 %»).
  */
-data class WidgetHour(val label: String, @DrawableRes val icon: Int, val temp: String, val rain: String? = null)
+data class WidgetHour(val label: String, @DrawableRes val icon: Int, val temp: String, val rain: String? = null) {
+    val shown: String get() = if (label.endsWith(":00")) label.removeSuffix(":00") + " h" else label
+}
 
 /** 025: un día de la fila de días: «Mié», su icono (el de la lista de la app), máxima, mínima y lluvia desde el 20 %. */
 data class WidgetDay(
@@ -49,7 +55,7 @@ data class WidgetDay(
 )
 
 /**
- * Lo que pinta el widget en un tamaño (010, P3; 025): el fondo (026), los textos ya escritos, las horas, los días, el
+ * Lo que pinta el widget en un tamaño (010, P3; 025; 031): el fondo (026), los textos ya escritos, las horas, los días, el
  * aviso, la edad del dato y la luna. Sin dibujar nada: lo dibuja [paintWidget]. Sin datos ([place] = `null`), solo el
  * fondo de sin datos y «Abre la app…».
  */
@@ -59,14 +65,15 @@ data class WidgetFrame(
     val backdrop: WidgetBackdrop,
     val place: String?,
     val temp: String,
+    /** El cielo de ahora: el del hueco grande junto a la cifra, llueva luego o no (031). */
     @DrawableRes val skyIcon: Int,
     val skyText: String,
     val max: String,
     val min: String,
     /** «Máx 26° · Mín 12°», la misma cadena que la cabecera de la app (`R.string.max_min`). */
     val range: String,
-    /** 025: la lluvia de las próximas 24 h dicha corta ([rainSoonText]): «Lluvia a las 16:00». `null` si no llueve. */
-    val rain: String? = null,
+    /** 025: la lluvia de las próximas 24 h dicha corta ([rainSoon]): «Lluvia a las 16:00». `null` si no llueve. */
+    val rain: RainSoon? = null,
     /** El icono que va con [rain]: lluvia o nieve. */
     @DrawableRes val rainIcon: Int = 0,
     /** Las próximas horas (sin «Ahora», que repetía la cifra grande): el pintor enseña las que caben. 2×1: ninguna. */
@@ -77,7 +84,10 @@ data class WidgetFrame(
     val warning: WidgetWarning?,
     /** De cuándo es el dato y si es viejo: se ve aunque haya aviso (025, hallazgo 1). */
     val age: WidgetAge?,
-    val moon: MoonShow,
+    /**
+     * 031: la fase de la luna real cuando ocupa el sitio del icono del cielo ([showsMoon]); si no, `null` y va [skyIcon].
+     * Nunca las dos.
+     */
     val moonPhase: Double?,
     val south: Boolean,
     /**
@@ -85,9 +95,21 @@ data class WidgetFrame(
      * mismas horas que se ven debajo). El pintor la enseña en lugar de la palabra del cielo si cabe entera en dos líneas.
      */
     val phrase: String? = null,
+    /** 031: [skyText] en corto, para cuando no cabe entero («Poco nuboso»); vacío si ya es corto. */
+    val skyShort: String = "",
 )
 
-private fun deg(c: Double): String = "${shownDegrees(c)}°"
+private fun deg(c: Double): String = degreesText(shownDegrees(c))
+
+/** 031: por debajo de esta parte iluminada (%), el disco no se ve sobre el azul de la noche y va el creciente. */
+private const val MOON_SEEN_FROM = 5
+
+/**
+ * 031: la luna real va en lugar del icono solo con la noche despejada, si se ve, y donde hay sitio para apreciar su fase:
+ * a los 18 dp del 4×1 es una mota, y ahí sigue el creciente.
+ */
+private fun showsMoon(layout: WidgetLayout, moon: MoonShow, phase: Double): Boolean =
+    moon == MoonShow.CLEAR && layout != WidgetLayout.MEDIUM && moonIlluminatedPct(phase) >= MOON_SEEN_FROM
 
 /** Los nombres largos de fenómeno van solos en la píldora; los cortos llevan «· hasta las 21:00» (maqueta). */
 private const val SHORT_PHENOMENON = 12
@@ -112,7 +134,7 @@ fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Co
     val snapshot = state.snapshot
         ?: return WidgetFrame(
             layout, widgetBackdrop(state, now), place = null, temp = "", skyIcon = 0, skyText = "", max = "", min = "", range = "",
-            hours = emptyList(), warning = null, age = null, moon = MoonShow.NONE, moonPhase = null, south = false,
+            hours = emptyList(), warning = null, age = null, moonPhase = null, south = false,
         )
     val zone = ZoneId.of(snapshot.zoneId)
     val sky = skyOf(snapshot.current.weatherCode)
@@ -125,31 +147,27 @@ fun widgetFrame(state: StoredState, layout: WidgetLayout, now: Long, context: Co
             it.precipProbability?.takeIf { p -> p >= RAIN_SHOWN_FROM && layout != WidgetLayout.MEDIUM }?.let(::percentText),
         )
     }
-    val rain = rainSoonText(snapshot, now, zone)
+    val rain = rainSoon(snapshot, now, zone)
     val wide = layout == WidgetLayout.LARGE || layout == WidgetLayout.TALL
-    val effects = effectsNow(snapshot, now)
-    val backdrop = widgetBackdrop(state, now)
-    val moon = if (backdrop.ink == WidgetInk.LIGHT) effects.moon else MoonShow.NONE
+    val phase = moonPhaseToday(snapshot, now)
     return WidgetFrame(
         layout = layout,
-        backdrop = backdrop,
+        backdrop = widgetBackdrop(state, now),
         place = snapshot.place.name,
         temp = deg(snapshot.current.temperatureC),
         skyIcon = weatherIcon(sky, snapshot.current.isDay),
         skyText = context.getString(skyLabel(sky)),
-        max = maxMin?.let { "${it.first}°" }.orEmpty(),
-        min = maxMin?.let { "${it.second}°" }.orEmpty(),
-        range = maxMin?.let { context.getString(R.string.max_min, "${it.first}°", "${it.second}°") }.orEmpty(),
+        skyShort = if (sky == Sky.PARTLY_CLOUDY) context.getString(R.string.sky_partly_cloudy_short) else "",
+        max = maxMin?.let { degreesText(it.first) }.orEmpty(),
+        min = maxMin?.let { degreesText(it.second) }.orEmpty(),
+        range = maxMin?.let { context.getString(R.string.max_min, degreesText(it.first), degreesText(it.second)) }.orEmpty(),
         rain = rain,
-        rainIcon = if (rain == null) 0 else weatherIcon(if (rain.startsWith("Nieve")) Sky.SNOW else Sky.RAIN, true),
+        rainIcon = if (rain == null) 0 else weatherIcon(if (rain.snow) Sky.SNOW else Sky.RAIN, true),
         hours = hours,
         days = if (layout == WidgetLayout.TALL) widgetDays(state, now, context) else emptyList(),
         warning = widgetWarning(state, now)?.let { if (wide) withUntil(it, state, now, context) else it },
         age = widgetAge(state, now),
-        // 026: la luna solo sobre un fondo de tinta clara; en uno claro (nublado, niebla, nieve de noche) sería un disco
-        // gris, y sin ella el nombre y el aviso no le guardan sitio.
-        moon = moon,
-        moonPhase = if (moon == MoonShow.NONE) null else moonPhaseToday(snapshot, now),
+        moonPhase = phase.takeIf { showsMoon(layout, effectsNow(snapshot, now).moon, it) },
         south = isSouth(snapshot),
         phrase = phrase?.takeIf { wide && rain == null },
     )
@@ -192,6 +210,7 @@ private fun withUntil(warning: WidgetWarning, state: StoredState, now: Long, con
     // Se ve «Tormentas · hasta las 21:00» y se lee «Tormentas hasta las 21:00» (TalkBack no lee bien el punto medio).
     return warning.copy(
         text = context.getString(R.string.widget_until, warning.text, clock),
+        shorter = listOf(warning.text) + warning.shorter,
         spoken = context.getString(R.string.widget_until_spoken, warning.spoken, clock),
     )
 }
@@ -214,7 +233,7 @@ fun widgetDescription(frame: WidgetFrame, context: Context, hoursShown: Int = fr
     return buildString {
         append("$place, ${frame.temp}, ${frame.skyText}")
         if (frame.max.isNotEmpty() && frame.min.isNotEmpty()) append(context.getString(R.string.widget_desc_range, frame.max, frame.min))
-        frame.rain?.let { append(". ").append(it) }
+        frame.rain?.let { append(". ").append(it.text) }
         frame.phrase?.let { append(". ").append(it) } // la frase ya viene escrita por el parte: solo el punto que la separa
         val hours = frame.hours.take(hoursShown)
         if (hours.isNotEmpty()) {

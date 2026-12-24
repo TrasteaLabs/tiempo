@@ -47,8 +47,8 @@ private const val SCREEN_BACK_SCALE = 0.90f
  */
 private const val PROGRESS_MAX = 1000f
 
-/** Las pantallas de la app: la principal y las dos que entran de lado (011, Cristal §3: el eje X de Material 3). */
-enum class Screen { MAIN, SETTINGS, PLACES, TECH, ABOUT }
+/** Las pantallas de la app: la principal y las que entran de lado, también las páginas de Ajustes (011, Cristal §3: el eje X de Material 3). */
+enum class Screen { MAIN, SETTINGS, PLACES, AI, TECH, VERSION, ABOUT }
 
 /**
  * Lo que valen las dos capas para un progreso [p] del paso (0 = solo la principal, 1 = la secundaria entera): la que entra
@@ -118,7 +118,9 @@ private fun Screen.tag() = when (this) {
     Screen.MAIN -> "screen_main"
     Screen.SETTINGS -> "screen_settings"
     Screen.PLACES -> "screen_places"
+    Screen.AI -> "screen_ai"
     Screen.TECH -> "screen_tech"
+    Screen.VERSION -> "screen_version"
     Screen.ABOUT -> "screen_about"
 }
 

@@ -564,11 +564,21 @@ class MainScreenTest {
         }
         rule.onNodeWithText("Para que el widget no se congele").assertIsDisplayed()
         rule.onNodeWithText("Ubicación: «Permitir todo el tiempo»").assertIsDisplayed()
-        rule.onNodeWithText("Activa «Actividad en segundo plano» e «Inicio automático».").assertIsDisplayed()
+        // PLAT-17 (031): el móvil de las pruebas no lleva ColorOS y no se le habla de sus ajustes.
+        rule.onNodeWithText("ColorOS", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Activa «Actividad en segundo plano» e «Inicio automático».").assertDoesNotExist()
         rule.onNodeWithText("Abrir ajustes").performClick()
         // Sin animaciones (aquí no hay reloj del cielo) el diálogo funde 150 ms antes de avisar (011, H12).
         rule.waitForIdle()
         assertEquals(1, settings)
+    }
+
+    @Test fun `en OPPO, OnePlus y realme el consejo de bateria lleva los pasos de ColorOS (PLAT-17)`() {
+        for (brand in listOf("OPPO", "OnePlus", "realme")) assertTrue(brand, isColorOs(brand))
+        for (brand in listOf("Google", "samsung", "", null)) assertFalse("$brand", isColorOs(brand))
+        rule.setContent { BatteryDialog({}, {}, colorOs = true) }
+        rule.onNodeWithText("ColorOS", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Activa «Actividad en segundo plano» e «Inicio automático».").assertIsDisplayed()
     }
 
     @Test fun `ahora no cierra el consejo de bateria`() {
@@ -1056,7 +1066,8 @@ class MainScreenTest {
         rule.onNodeWithTag("wind_card").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("hourly_sheet").assertExists()
-        rule.onNodeWithText("Próximas 24 horas, de 3 en 3", substring = true).assertExists()
+        rule.onNodeWithTag("sheet_title").assert(hasText("Viento · próximas 24 horas"))
+        rule.onNodeWithTag("sheet_answer").assert(hasText("Rachas de hasta 20 km/h, de ahora a medianoche, del suroeste"))
         val rows = sheetRows().map(::texts)
         assertEquals(8, rows.size)
         // Son las 10:20: el tramo de ahora es el de 09 a 12; luego, en punto.
@@ -1072,7 +1083,8 @@ class MainScreenTest {
         show(withHourlyData())
         rule.onNodeWithTag("humidity_card").performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Próximas 24 horas por partes del día", substring = true).assertExists()
+        rule.onNodeWithTag("sheet_title").assert(hasText("Humedad · próximas 24 horas"))
+        rule.onNodeWithTag("sheet_answer").assert(hasText("Humedad normal por la noche, 53 %"))
         val rows = sheetRows().map(::texts)
         assertEquals(4, rows.size)
         assertTrue(rows[0], rows[0] == "Por la mañana, humedad del 40 al 41 %, rocío de 11 grados")
@@ -1201,7 +1213,7 @@ class MainScreenTest {
         rule.onNode(hasTestTag("day_wind") and hasAnyAncestor(hasTestTag("day_page_2025-06-11"))).performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("hourly_sheet").assertExists()
-        rule.onNodeWithText("Miércoles, 11 de junio, de 3 en 3", substring = true).assertExists()
+        rule.onNodeWithTag("sheet_title").assert(hasText("Viento · miércoles, 11 de junio"))
         val rows = sheetRows().map(::texts)
         // El día entero, de 00 a 24, y sin «Ahora» (no es hoy).
         assertEquals(8, rows.size)
@@ -1213,7 +1225,7 @@ class MainScreenTest {
         rule.onNodeWithTag("day_window").assertExists()
         rule.onNode(hasTestTag("day_humidity") and hasAnyAncestor(hasTestTag("day_page_2025-06-11"))).performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Miércoles, 11 de junio, por partes del día", substring = true).assertExists()
+        rule.onNodeWithTag("sheet_title").assert(hasText("Humedad · miércoles, 11 de junio"))
         assertEquals(listOf("De madrugada", "Por la mañana", "Por la tarde", "Por la noche"), sheetRows().map { texts(it).substringBefore(", humedad del") })
     }
 
@@ -1270,19 +1282,21 @@ class MainScreenTest {
         rule.waitForIdle()
     }
 
-    /** 024: el consumo está en «Datos técnicos», que se abre desde «Widget y refrescos». */
+    /** 024: el consumo está en «Datos técnicos», que se abre desde «Refrescos del widget». */
     private fun openTech() {
-        rule.onNodeWithTag("refresh_line_card").performScrollTo().performClick()
+        rule.onNodeWithTag("refresh_line").performScrollTo().performClick()
         rule.waitForIdle()
     }
 
-    @Test fun `el engranaje abre Ajustes y Widget y refrescos el consumo de Open-Meteo (H11, 024)`() {
+    @Test fun `el engranaje abre Ajustes y Refrescos del widget el consumo de Open-Meteo (H11, 024)`() {
         show(withUsage())
         openSettings()
         rule.onNodeWithTag("settings_screen").assertIsDisplayed()
         rule.onAllNodesWithText("Consumo de Open-Meteo", ignoreCase = true).assertCountEquals(0)
         openTech()
         rule.onNodeWithTag("tech_screen").assertIsDisplayed()
+        // 031: el consumo va debajo de los refrescos.
+        rule.onNodeWithText("Estimación de esta app", substring = true).performScrollTo()
         rule.onNodeWithText("Consumo de Open-Meteo", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText("Hoy", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText("214 llamadas").assertIsDisplayed()
@@ -1483,16 +1497,17 @@ class MainScreenTest {
         airCard().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("air_sheet").assertExists()
-        rule.onNodeWithText("Hoy y los 3 días siguientes · índice europeo de calidad del aire").assertExists()
+        rule.onNodeWithTag("sheet_title").assert(hasText("Calidad del aire"))
+        rule.onNodeWithTag("sheet_answer").assert(hasText("Aire regular hoy, mejora mañana"))
         val days = sheetDays("air_sheet").map(::texts)
         assertEquals(4, days.size)
         // 024: los días como en la lista de 10 días: «Hoy», «Mié», «Jue», «Vie».
         listOf("Hoy" to 42, "Mié" to 38, "Jue" to 45, "Vie" to 31).forEachIndexed { i, (label, aqi) ->
             assertTrue(days[i], days[i].startsWith(label) && days[i].contains("índice $aqi"))
         }
-        assertTrue(days[0], days[0].contains("Regular"))
-        assertTrue(days[1], days[1].contains("Razonablemente buena"))
-        rule.onNodeWithText("El nivel de cada día es el de su peor hora", substring = true).assertExists()
+        assertTrue(days[0], days[0].endsWith("regular"))
+        assertTrue(days[1], days[1].endsWith("razonablemente buena"))
+        rule.onNodeWithText("La peor hora de cada día", substring = true).assertExists()
     }
 
     @Test fun `con el ultimo dia a medias la hoja del aire enseña 3 (H9)`() {
@@ -1507,12 +1522,13 @@ class MainScreenTest {
         rule.onNodeWithTag("pollen_card").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("pollen_sheet").assertExists()
-        rule.onNodeWithText("Hoy y los 3 días siguientes · olivo y gramíneas").assertExists()
+        rule.onNodeWithTag("sheet_title").assert(hasText("Polen"))
+        rule.onNodeWithTag("sheet_answer").assert(hasText("Olivo alto hoy, moderado mañana"))
         val olive = sheetDays("pollen_sheet", "pollen_block_olive").map(::texts)
         val grass = sheetDays("pollen_sheet", "pollen_block_grass").map(::texts)
-        assertEquals(listOf("Hoy Alto", "Mié Moderado", "Jue Bajo", "Vie Nada"), olive)
-        assertEquals(listOf("Hoy Moderado", "Mié Alto", "Jue Nada", "Vie Bajo"), grass)
-        rule.onNodeWithText("Red Española de Aerobiología", substring = true).assertExists()
+        assertEquals(listOf("Olivo, Hoy, alto", "Olivo, Mié, moderado", "Olivo, Jue, bajo", "Olivo, Vie, nada"), olive)
+        assertEquals(listOf("Gramíneas, Hoy, moderado", "Gramíneas, Mié, alto", "Gramíneas, Jue, nada", "Gramíneas, Vie, bajo"), grass)
+        rule.onNodeWithText("Olivo, bajo hasta 50 y moderado hasta 200", substring = true).assertExists()
     }
 
     @Test fun `el dia a medias no sale en ninguno de los dos bloques del polen (H9)`() {

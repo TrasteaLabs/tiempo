@@ -28,12 +28,25 @@ class WidgetBackdropTest {
         expected.forEach { (sky, b) -> assertEquals("$sky", b, widgetBackdropOf(sky, night = false, shownC = 15.0)) }
     }
 
-    @Test fun `de noche cada cielo usa su fondo de siempre, salvo el despejado`() {
+    @Test fun `de noche, el despejado, el nublado, la niebla y la nieve llevan el suyo y los oscuros valen igual (031)`() {
+        val own = mapOf(
+            Sky.CLOUDY to WidgetBackdrop.NIGHT_CLOUDY, Sky.FOG to WidgetBackdrop.NIGHT_FOG, Sky.SNOW to WidgetBackdrop.NIGHT_SNOW,
+        )
         Sky.entries.filter { it != Sky.CLEAR }.forEach { sky ->
-            assertEquals("$sky", widgetBackdropOf(sky, night = false, shownC = 15.0), widgetBackdropOf(sky, night = true, shownC = 15.0))
+            val day = widgetBackdropOf(sky, night = false, shownC = 15.0)
+            assertEquals("$sky", own[sky] ?: day, widgetBackdropOf(sky, night = true, shownC = 15.0))
         }
         listOf(-5.0, 15.0, 25.0, 33.0, 41.0).forEach { c ->
             assertEquals("$c", WidgetBackdrop.NIGHT_CLEAR, widgetBackdropOf(Sky.CLEAR, night = true, shownC = c))
+        }
+    }
+
+    @Test fun `de noche nunca hay una placa clara (031, W06)`() {
+        for (sky in Sky.entries) {
+            val b = widgetBackdropOf(sky, night = true, shownC = 15.0)
+            assertEquals("$sky", WidgetInk.LIGHT, b.ink)
+            // El punto más claro, por debajo del 15 % de luz (el nublado de día pasa del 45 %).
+            assertTrue("$sky: ${luminance(backdropExtremes(b).first())}", luminance(backdropExtremes(b).first()) < 0.15f)
         }
     }
 
@@ -58,7 +71,7 @@ class WidgetBackdropTest {
         fun state(code: Int, isDay: Boolean) = StoredState(base.copy(current = CurrentConditions(24.0, 22.0, code, isDay)), false)
         assertEquals(WidgetBackdrop.NIGHT_CLEAR, widgetBackdrop(state(0, false), now))
         assertEquals(WidgetBackdrop.CLEAR_MILD, widgetBackdrop(state(0, true), now))
-        assertEquals(WidgetBackdrop.FOG, widgetBackdrop(state(45, false), now))
+        assertEquals(WidgetBackdrop.NIGHT_FOG, widgetBackdrop(state(45, false), now))
         assertEquals(WidgetBackdrop.STORM, widgetBackdrop(state(95, true), now))
     }
 
@@ -93,17 +106,28 @@ class WidgetBackdropTest {
             val r = contrast(over(b.ink.color, pill, b.ink.primary), pill)
             assertTrue("$b $r", r >= 4.5f)
         }
+        // 031: la de «Abre la app» es blanca con la tinta oscura, y se distingue de su fondo.
+        assertTrue(contrast(WidgetInk.DARK.color, 0xFFFFFFFF.toInt()) >= 4.5f)
+        backdropExtremes(LOADING_BACKDROP).forEach { assertTrue(contrast(0xFFFFFFFF.toInt(), it) >= 3f) }
     }
 
     @Test fun `el texto de cada aviso llega a 4,5 sobre su pildora`() {
-        WarningLevel.entries.forEach { l ->
-            assertTrue("$l", contrast(warningTextColor(l), warningColor(l)) >= 4.5f)
+        for (l in WarningLevel.entries) for (b in WidgetBackdrop.entries) {
+            assertTrue("$l $b", contrast(warningPillText(l, b), warningPill(l, b)) >= 4.5f)
         }
+    }
+
+    @Test fun `el rojo solo se da la vuelta en el fondo de 38 o mas (031, W07)`() {
+        for (l in WarningLevel.entries) for (b in WidgetBackdrop.entries) {
+            val flips = l == WarningLevel.RED && b == WidgetBackdrop.SCORCHING
+            assertEquals("$l $b", flips, warningPill(l, b) != warningColor(l))
+        }
+        for (bg in backdropExtremes(WidgetBackdrop.SCORCHING)) assertTrue(contrast(warningPill(WarningLevel.RED, WidgetBackdrop.SCORCHING), bg) >= 4.5f)
     }
 
     @Test fun `cada pildora de aviso se distingue del fondo a 3, sola o con su borde`() {
         for (b in WidgetBackdrop.entries) for (l in WarningLevel.entries) {
-            val pill = warningColor(l)
+            val pill = warningPill(l, b)
             val edge = if (needsRim(l, b)) over(b.ink.rim, pill) else pill
             for (bg in backdropExtremes(b)) assertTrue("$b $l", contrast(edge, bg) >= 3f)
         }
@@ -132,9 +156,12 @@ class WidgetBackdropTest {
             return sum / 45
         }
         val all = WidgetBackdrop.entries
+        val dimNights = listOf(WidgetBackdrop.NIGHT_CLOUDY, WidgetBackdrop.NIGHT_FOG, WidgetBackdrop.NIGHT_SNOW)
         for (i in all.indices) for (j in i + 1 until all.size) {
             val d = apart(all[i], all[j])
-            assertTrue("${all[i]} y ${all[j]}: $d", d >= 24f)
+            // 031: las noches con nubes, niebla o nieve son oscuras las tres y se acercan entre ellas y a la lluvia; ahí lo
+            // que distingue es el icono y la palabra, y solo se pide que no sean el mismo fondo.
+            assertTrue("${all[i]} y ${all[j]}: $d", d >= if (all[i] in dimNights || all[j] in dimNights) 9f else 24f)
         }
     }
 

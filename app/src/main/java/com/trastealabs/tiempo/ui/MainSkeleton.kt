@@ -56,6 +56,7 @@ fun MainSkeleton(text: String?, modifier: Modifier = Modifier, withPlace: Boolea
             .testTag("main_skeleton")
             .fillMaxSize()
             .verticalScroll(rememberScrollState(), enabled = false)
+            .contentWidth()
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),

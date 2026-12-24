@@ -45,7 +45,7 @@ class WidgetPreviewTest {
         for ((name, size) in previews) {
             val (w, h) = size
             val frame = widgetFrame(state, widgetLayout(w, h), now, context)
-            val image = paintWidget(context, frame, w, h, 2f, null)
+            val image = paintWidget(context, frame, w, h, 3f, null)
             File(res, "$name.webp").outputStream().use { image.bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 82, it) }
             image.bitmap.recycle()
         }

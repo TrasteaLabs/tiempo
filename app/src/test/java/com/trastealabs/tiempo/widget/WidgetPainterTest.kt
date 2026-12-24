@@ -8,8 +8,8 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.test.core.app.ApplicationProvider
 import com.trastealabs.tiempo.R
 import com.trastealabs.tiempo.TestData
-import com.trastealabs.tiempo.domain.MoonShow
 import com.trastealabs.tiempo.domain.Place
+import com.trastealabs.tiempo.domain.RainSoon
 import com.trastealabs.tiempo.domain.StoredState
 import com.trastealabs.tiempo.domain.Warning
 import com.trastealabs.tiempo.domain.WarningLevel
@@ -90,6 +90,13 @@ class WidgetPainterTest {
 
     private fun WidgetImage.text(t: String) = texts.first { it.text == t }
 
+    /** 031: las etiquetas de la fila de horas («11 h»), de izquierda a derecha, y dónde empieza la fila. */
+    private val hourLabel = Regex("\\d\\d h")
+    private fun WidgetImage.hourLabels() = texts.filter { it.text.matches(hourLabel) }.sortedBy { it.rect.left }
+    private fun WidgetImage.hoursTop() = hourLabels().minOf { it.rect.top }
+    private fun WidgetImage.all() = texts.map { it.text }.toString()
+    private val halfMoon = MoonLook(0.25, false, Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) })
+
     // ---------- tamaño y letra (H2) ----------
 
     @Test fun `el 4x2 a 328 x 146 dp y 3 px por dp da 984 x 438 px`() {
@@ -125,43 +132,76 @@ class WidgetPainterTest {
 
     @Test fun `la temperatura es displayLarge de 57 y baja a displayMedium de 45 si no cabe`() {
         assertEquals(57f * density, paint().text("12°").sizePx, 0.01f)
-        assertEquals(45f * density, paint(size = 328f to 120f).text("12°").sizePx, 0.01f)
+        assertEquals(45f * density, paint(size = 328f to 130f).text("12°").sizePx, 0.01f)
     }
 
     // ---------- lo que hay y dónde (H8) ----------
 
-    @Test fun `sitio, temperatura, cielo y max y min arriba, y cinco horas con su lluvia abajo, sin Ahora (025)`() {
+    @Test fun `sitio con su hora, temperatura, cielo y max y min arriba, y seis horas con su lluvia abajo (031)`() {
         val image = paint()
-        val hoursTop = (146f - 8f - 52f) * density
-        val place = image.text("Villa Ejemplo")
-        val temp = image.text("12°")
-        val sky = image.text("Nublado")
-        val range = image.text("Máx 18° · Mín 9°")
-        listOf(place, temp, sky, range).forEach { assertTrue("«${it.text}» arriba", it.rect.centerY() < hoursTop) }
-        val hourTemps = image.texts.filter { it.rect.top >= hoursTop - 1f && it.text.endsWith("°") }
-        assertTrue("horas: ${hourTemps.map { it.text }}", hourTemps.size >= 5)
-        val labels = image.texts.filter { it.rect.top >= hoursTop - 1f && it.text.matches(clock) }.map { it.text }
-        assertEquals(listOf("11:00", "12:00", "13:00", "14:00", "15:00"), labels)
-        // TestData: 20 % en todas las horas; con el porcentaje junto al icono, cada celda pide 58 dp y caben 5.
-        assertEquals(5, image.texts.count { it.rect.top >= hoursTop - 1f && it.text == "20 %" })
-        assertEquals(5, image.hoursShown)
+        val top = image.hoursTop()
+        listOf("Villa Ejemplo", " · 10:20", "12°", "Nublado", "Máx 18° · Mín 9°").forEach {
+            assertTrue("«$it» arriba", image.text(it).rect.bottom <= top + if (it == "12°") 12f * density else 1f)
+        }
+        assertEquals(listOf("11 h", "12 h", "13 h", "14 h", "15 h", "16 h"), image.hourLabels().map { it.text })
+        assertEquals(6, image.texts.count { it.rect.top > top && it.text.endsWith("°") })
+        // TestData: 20 % en todas las horas, cada uno en su línea, debajo de la temperatura y centrado con ella.
+        val rains = image.texts.filter { it.text == "20 %" }.sortedBy { it.rect.left }
+        assertEquals(6, rains.size)
+        rains.zip(image.hourLabels()).forEach { (r, h) -> assertEquals(h.rect.centerX(), r.rect.centerX(), 1f) }
+        assertTrue(rains.all { r -> image.texts.none { it !== r && it.text.endsWith("°") && it.rect.bottom > r.rect.top + 1f } })
+        assertEquals(6, image.hoursShown)
     }
 
-    @Test fun `el cielo y el max y min van a la derecha de la temperatura`() {
-        val image = paint()
-        val temp = image.text("12°")
-        assertTrue(image.text("Nublado").rect.left > temp.rect.right)
-        assertTrue(image.text("Máx 18° · Mín 9°").rect.left > temp.rect.right)
-        assertEquals(328f * density - 14f * density, image.text("Nublado").rect.right, 1f)
+    @Test fun `si llueve a las 16, la fila llega a las 16 h, tambien a 310 dp (031, W05)`() {
+        for (size in oppoSizes) {
+            val image = paint(frameOf().copy(rain = RainSoon(false, "Lluvia", listOf("a las 16:00"))), size)
+            assertTrue(image.all(), image.texts.any { it.text == "Lluvia a las 16:00" })
+            assertTrue(image.all(), image.hourLabels().any { it.text == "16 h" })
+        }
     }
 
-    @Test fun `cinco horas caben en el ancho sin pisarse`() {
-        val image = paint(frameOf(TestData.snapshot(now, currentC = -12.0)))
-        val hoursTop = (146f - 8f - 52f) * density
-        val labels = image.texts
-            .filter { it.rect.top >= hoursTop - 1f && (it.text.matches(Regex("\\d\\d:\\d\\d")) || it.text == "Ahora") }
-            .sortedBy { it.rect.left }
-        labels.zipWithNext().forEach { (a, b) -> assertTrue("${a.text} / ${b.text}", a.rect.right <= b.rect.left) }
+    @Test fun `con lluvia que aun no cae, junto a la cifra sigue el cielo de ahora, tambien en el 3x2 (031)`() {
+        val rain = RainSoon(false, "Lluvia", listOf("a las 16:00"), starts = true)
+        for (size in listOf(large, 235f to 146f)) {
+            val image = paint(frameOf().copy(rain = rain), size)
+            val words = image.texts.first { it.text.startsWith("Lluvia") }
+            // Con la nube de lluvia en línea, el texto empezaría a unos 30 dp de la cifra; con el cielo de 28, más allá.
+            assertTrue(image.all(), words.rect.left - image.text("12°").rect.right > 36f * density)
+        }
+    }
+
+    @Test fun `la hora del dato va pegada al nombre, no suelta en la esquina (031, W03)`() {
+        val image = paint()
+        assertEquals(image.text("Villa Ejemplo").rect.right, image.text(" · 10:20").rect.left, 1f)
+    }
+
+    @Test fun `el cielo y el max y min van juntos, a la izquierda, al lado de la temperatura y sin hueco (031, W04)`() {
+        for ((frame, size) in listOf(frameOf() to large, mediumFrame() to mediumOppo, frameOf(layout = WidgetLayout.TALL) to tall)) {
+            val image = paint(frame, size)
+            val temp = image.text("12°")
+            val sky = image.text("Nublado")
+            val range = image.text("Máx 18° · Mín 9°")
+            assertTrue(sky.rect.left > temp.rect.right && range.rect.left > temp.rect.right)
+            // Del grado al texto, como mucho el icono grande y sus dos huecos.
+            assertTrue("${frame.layout}: ${(sky.rect.left - temp.rect.right) / density}", sky.rect.left - temp.rect.right <= 58f * density)
+            assertTrue("${frame.layout}", kotlin.math.abs(sky.rect.left - range.rect.left) <= 24f * density)
+            assertTrue("el máx · mín nunca es más grande que lo de encima", range.sizePx <= sky.sizePx)
+            assertTrue(range.rect.top >= sky.rect.bottom - 1f)
+        }
+    }
+
+    @Test fun `seis horas y seis dias caben en el ancho sin pisarse, tambien bajo cero (031)`() {
+        val base = frameOf(TestData.snapshot(now, currentC = -12.0), layout = WidgetLayout.TALL)
+        val cold = base.copy(hours = base.hours.map { it.copy(temp = "−12°") }, days = base.days.map { it.copy(max = "−10°", min = "−15°") })
+        for (size in listOf(tall, 310f to 210f, 235f to 210f)) {
+            val image = paint(cold, size)
+            for (row in image.texts.filter { it.rect.top >= image.hoursTop() - 1f }.groupBy { it.rect.top.toInt() }.values) {
+                val r = row.sortedBy { it.rect.left }
+                assertTrue(r.first().rect.left >= 14f * density - 1f && r.last().rect.right <= (size.first - 14f) * density + 1f)
+                r.zipWithNext().forEach { (a, b) -> assertTrue("$size ${a.text} / ${b.text}", a.rect.right + 2f * density <= b.rect.left) }
+            }
+        }
     }
 
     // ---------- fondo y contraste (026) ----------
@@ -198,7 +238,7 @@ class WidgetPainterTest {
         val cases = listOf(
             Triple(WidgetLayout.LARGE, large, false), Triple(WidgetLayout.MEDIUM, 313f to 82f, false),
             Triple(WidgetLayout.SMALL, 152f to 82f, false), Triple(WidgetLayout.TALL, 328f to 210f, false),
-            Triple(WidgetLayout.LARGE, large, true), Triple(WidgetLayout.SMALL, 152f to 82f, true),
+            Triple(WidgetLayout.LARGE, large, true), Triple(WidgetLayout.SMALL, 152f to 82f, true), Triple(WidgetLayout.MEDIUM, 235f to 82f, true),
         )
         for (b in WidgetBackdrop.entries) for ((layout, size, failed) in cases) {
             assertReadable("$layout${if (failed) " sin conexión" else ""}", frameOf(failed = failed, layout = layout).copy(backdrop = b), size)
@@ -257,18 +297,31 @@ class WidgetPainterTest {
 
     // ---------- etiqueta y nombre largo ----------
 
-    @Test fun `un nombre largo se corta con puntos suspensivos y no pisa la pildora`() {
+    @Test fun `un nombre largo se corta con puntos suspensivos, no pisa la pildora y el aviso y la hora salen enteros`() {
         val long = Place("Sanlúcar de Barrameda", "ES", TestData.place.position)
-        val image = paint(warned(WarningLevel.RED, "temperaturas máximas", long))
-        val all = image.texts.map { it.text }
-        val place = image.texts.firstOrNull { it.text.startsWith("Sanl") } ?: error("sin sitio: $all")
-        val chip = image.texts.firstOrNull { it.text.startsWith("Te") } ?: error("sin etiqueta: $all")
-        assertTrue("«${place.text}» (${place.rect.right}) pisa «${chip.text}» (${chip.rect.left})", place.rect.right <= chip.rect.left)
-        val extreme = paint(warned(WarningLevel.ORANGE, "tormentas", Place("San Bartolomé de Pinares del Monte Ejemplo", "ES", TestData.place.position)))
-        val name = extreme.texts.first { it.text.startsWith("San ") }
-        assertTrue(name.text, name.text.endsWith("…"))
-        val tormentas = extreme.texts.first { it.text.startsWith("To") }
-        assertTrue(name.rect.right <= tormentas.rect.left)
+        val extreme = Place("San Bartolomé de Pinares del Monte Ejemplo", "ES", TestData.place.position)
+        for ((place, phenomenon) in listOf(long to "temperaturas máximas", extreme to "tormentas")) for (size in oppoSizes) {
+            val image = paint(warned(WarningLevel.RED, phenomenon, place), size)
+            val name = image.texts.first { it.text.startsWith("San") }
+            val time = image.text(" · 10:20")
+            val chip = image.texts.first { it.pill != null }
+            assertTrue(image.all(), name.text.endsWith("…") && name.text.length >= 6)
+            assertTrue(image.all(), name.rect.right <= time.rect.left + 1f && time.rect.right <= chip.rect.left)
+            assertFalse(chip.text, chip.text.contains("…"))
+        }
+    }
+
+    @Test fun `ningun aviso de AEMET sale con puntos suspensivos en ningun tamano (031, W10)`() {
+        val phenomena = listOf(
+            "temperaturas máximas", "temperaturas mínimas", "vientos", "lluvias", "nevadas", "tormentas", "nieblas", "costeros",
+            "polvo en suspensión", "aludes", "galernas", "rissagas", "deshielos", "ola de calor", "ola de frío",
+        )
+        val sizes = listOf(large, 310f to 146f, mediumOppo, medium, 235f to 82f, 235f to 146f, small, tall)
+        for (p in phenomena) for (size in sizes) {
+            val image = paint(warned(WarningLevel.ORANGE, p, layout = widgetLayout(size.first, size.second)), size)
+            val chip = image.texts.first { it.pill != null }
+            assertFalse("$size ${image.all()}", chip.text.contains("…"))
+        }
     }
 
     @Test fun `la etiqueta siempre cabe dentro del widget`() {
@@ -291,32 +344,30 @@ class WidgetPainterTest {
         assertTrue(paint().bitmap.sameAs(paint().bitmap))
     }
 
-    @Test fun `la luna se pinta si el frame la trae`() {
+    @Test fun `la luna sustituye al icono del cielo y nunca salen las dos (031, W09)`() {
         val night = TestData.at(2025, 6, 10, 23, 30)
-        val frame = frameOf(TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = 0, isDay = false)) }, at = night)
-        assertTrue(frame.moon != MoonShow.NONE)
-        val lit = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
-        val withMoon = paint(frame, moon = MoonLook(frame.moonPhase!!, false, lit))
-        val without = paint(frame)
-        assertFalse(withMoon.bitmap.sameAs(without.bitmap))
+        for (layout in listOf(WidgetLayout.LARGE, WidgetLayout.TALL, WidgetLayout.SMALL)) {
+            val size = when (layout) { WidgetLayout.LARGE -> large; WidgetLayout.TALL -> tall; else -> small }
+            val base = frameOf(TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = 0, isDay = false)) }, at = night, layout = layout)
+            val real = base.copy(moonPhase = 0.25)
+            val withMoon = paint(real, size, halfMoon)
+            // Con la fase puesta, el icono no se pinta: sin la foto queda el hueco, y el resto es idéntico.
+            val hole = paint(real, size)
+            val icon = paint(base.copy(moonPhase = null), size)
+            assertEquals("$layout", icon.texts, hole.texts)
+            assertFalse("$layout", withMoon.bitmap.sameAs(hole.bitmap))
+            assertFalse("$layout", icon.bitmap.sameAs(hole.bitmap))
+        }
     }
 
-    @Test fun `la luna va en el despejado de noche y no en un fondo claro, donde seria un disco gris (026)`() {
+    @Test fun `la luna solo va en el despejado de noche (026)`() {
         val night = TestData.at(2025, 6, 10, 23, 30)
-        val lit = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         fun frame(code: Int) = frameOf(TestData.snapshot(night).let { it.copy(current = it.current.copy(weatherCode = code, isDay = false)) }, at = night)
-        val clear = frame(0)
-        assertEquals(WidgetBackdrop.NIGHT_CLEAR, clear.backdrop)
-        assertFalse(paint(clear, moon = MoonLook(clear.moonPhase!!, false, lit)).bitmap.sameAs(paint(clear).bitmap))
+        assertEquals(WidgetBackdrop.NIGHT_CLEAR, frame(0).backdrop)
         val fog = frame(45)
-        assertEquals(WidgetBackdrop.FOG, fog.backdrop)
-        // Sin luna en el frame: ni se pinta ni se le guarda sitio en la fila del sitio (revisión del 026).
-        assertEquals(MoonShow.NONE, fog.moon)
+        assertEquals(WidgetBackdrop.NIGHT_FOG, fog.backdrop)
         assertEquals(null, fog.moonPhase)
-        assertTrue(paint(fog, moon = MoonLook(0.5, false, lit)).bitmap.sameAs(paint(fog).bitmap))
-        val long = Place("Sanlúcar de Barrameda", "ES", TestData.place.position)
-        val fogLong = frameOf(TestData.snapshot(night, place = long).let { it.copy(current = it.current.copy(weatherCode = 45, isDay = false)) }, at = night)
-        assertTrue(paint(fogLong).texts.any { it.text == "Sanlúcar de Barrameda" })
+        assertTrue(paint(fog, moon = halfMoon).bitmap.sameAs(paint(fog).bitmap))
     }
 
     @Test fun `la pildora de aviso lleva su borde donde no se distingue del fondo y no donde si (026)`() {
@@ -358,18 +409,17 @@ class WidgetPainterTest {
         CristalType.titleSmall, CristalType.bodyLarge, CristalType.bodyMedium, CristalType.bodySmall,
         CristalType.labelLarge, CristalType.labelMedium, CristalType.labelSmall,
     ).map { it.fontSize.value to it.fontWeight!!.weight }.toSet()
-    private val clock = Regex("\\d\\d:\\d\\d")
 
     /** El rol que le toca a cada texto del 4×1 y del 2×1, por lo que dice y dónde está (017 H9): no basta con que sea uno de los roles. */
     private fun expectedRole(layout: WidgetLayout, t: PaintedText): List<androidx.compose.ui.text.TextStyle> = when {
-        t.text.startsWith("Villa") -> listOf(CristalType.titleMedium)
+        t.text.startsWith("Villa") -> listOf(CristalType.titleSmall)
         t.text == "Nublado" -> listOf(CristalType.titleSmall)
         t.text.startsWith("Abre la app") -> listOf(CristalType.labelLarge)
-        t.text.matches(Regex("-?\\d+°")) -> listOf(if (t.rect.left / density < 100f) CristalType.displaySmall else CristalType.labelMedium)
+        t.text.matches(Regex("−?\\d+°")) -> listOf(if (t.rect.left / density < 100f) CristalType.displayMedium else CristalType.labelMedium)
         // 025: el máx · mín es el de la app; en el 2×1 va en la línea de abajo, y en el 4×1 baja a bodySmall si no cabe.
         t.text.startsWith("Máx") -> if (layout == WidgetLayout.SMALL) listOf(CristalType.labelMedium) else listOf(CristalType.bodyMedium, CristalType.bodySmall)
         t.text.endsWith(" %") -> listOf(CristalType.labelSmall)
-        t.text.matches(clock) || t.text.startsWith("Te") || t.text.startsWith("Sin conexión") -> listOf(CristalType.labelMedium)
+        t.text.matches(hourLabel) || t.pill != null -> listOf(CristalType.labelMedium)
         else -> error("«${t.text}» sin rol esperado")
     }
 
@@ -382,30 +432,40 @@ class WidgetPainterTest {
             val image = paintAt(mediumFrame(), size)
             assertEquals((size.first * density).toInt(), image.bitmap.width)
             assertEquals((size.second * density).toInt(), image.bitmap.height)
-            val place = image.text("Villa Ejemplo")
-            val temp = image.text("12°")
-            val sky = image.text("Nublado")
-            val range = image.text("Máx 18° · Mín 9°")
-            val hoursLeft = (size.first - 10f - 120f) * density
-            listOf(place, temp, sky, range).forEach { assertTrue("«${it.text}» a la izquierda de las horas", it.rect.right <= hoursLeft) }
-            assertTrue(sky.rect.left > temp.rect.right)
-            val labels = image.texts.filter { it.rect.left >= hoursLeft - 1f && it.text.matches(clock) }.sortedBy { it.rect.left }
-            assertEquals(listOf("11:00", "12:00", "13:00"), labels.map { it.text })
+            val labels = image.hourLabels()
+            assertEquals(listOf("11 h", "12 h", "13 h"), labels.map { it.text })
             labels.zipWithNext().forEach { (a, b) -> assertTrue("horas pegadas (025)", a.rect.right + 2f * density <= b.rect.left) }
-            assertEquals(3, image.texts.count { it.rect.left >= hoursLeft - 1f && it.text.endsWith("°") })
+            val hoursLeft = labels.first().rect.left
+            listOf("Villa Ejemplo", "12°", "Nublado", "Máx 18° · Mín 9°").forEach {
+                assertTrue("«$it» a la izquierda de las horas", image.text(it).rect.right <= hoursLeft)
+            }
+            assertEquals(3, image.texts.count { it.rect.left >= hoursLeft - 6f * density && it.text.endsWith("°") })
         }
     }
 
-    @Test fun `el 2x1 a 152 x 82 lleva icono, temperatura y debajo el Max y Min de la app, sin sitio (025)`() {
+    @Test fun `en el 4x1 la hora va en la linea del sitio y su temperatura en la de la cifra (031, W08)`() {
+        for (size in listOf(medium, mediumOppo, 235f to 82f)) {
+            val image = paintAt(mediumFrame(), size)
+            // La línea base de un texto: la de su caja, según su letra y su tamaño.
+            fun base(t: PaintedText): Float {
+                val fm = android.graphics.Paint().apply { typeface = t.typeface; textSize = t.sizePx }.fontMetrics
+                return t.rect.centerY() - (fm.ascent + fm.descent) / 2
+            }
+            val hour = image.hourLabels().first()
+            assertEquals("$size", base(image.text("Villa Ejemplo")), base(hour), 1f)
+            val temp = image.texts.first { it.text.endsWith("°") && it !== image.text("12°") && kotlin.math.abs(it.rect.centerX() - hour.rect.centerX()) < 2f }
+            assertEquals("$size", base(image.text("12°")), base(temp), 1f)
+        }
+    }
+
+    @Test fun `el 2x1 a 152 x 82 lleva temperatura, icono y debajo el Max y Min de la app, sin sitio (025)`() {
         val image = paintAt(smallFrame(), small)
         assertEquals(456, image.bitmap.width)
         assertEquals(246, image.bitmap.height)
-        val temp = image.text("12°")
+        assertEquals(listOf("12°", "Máx 18° · Mín 9°"), image.texts.map { it.text })
         val line = image.text("Máx 18° · Mín 9°")
-        assertTrue(image.texts.none { it.text.startsWith("Villa") })
-        assertTrue(line.rect.top >= temp.rect.bottom - 1f)
+        assertTrue(line.rect.centerY() > image.text("12°").rect.centerY())
         assertTrue(line.rect.right <= (152f - 10f) * density + 1f)
-        assertTrue(image.texts.none { it.text.matches(clock) })
     }
 
     @Test fun `en el 2x1 con la cifra mas ancha el Max y Min sigue entero, y nunca recortado (025)`() {
@@ -413,7 +473,7 @@ class WidgetPainterTest {
         val state = TestData.snapshot(now, currentC = -12.0, place = long)
         val image = paintAt(frameOf(state, layout = WidgetLayout.SMALL), small)
         val line = image.texts.first { it.text.startsWith("Máx") }
-        assertEquals("Máx 18° · Mín -12°", line.text)
+        assertEquals("Máx 18° · Mín −12°", line.text)
         assertTrue(line.rect.right <= (152f - 10f) * density + 1f)
         assertTrue(image.texts.none { it.text.contains("…") })
     }
@@ -438,9 +498,12 @@ class WidgetPainterTest {
         }
     }
 
-    @Test fun `la temperatura del 4x1 y del 2x1 es displaySmall de 36`() {
-        assertEquals(36f * density, paintAt(mediumFrame(), medium).text("12°").sizePx, 0.01f)
-        assertEquals(36f * density, paintAt(smallFrame(), small).text("12°").sizePx, 0.01f)
+    @Test fun `la temperatura del 4x1, el 3x1 y el 2x1 es displayMedium de 45, y la mas ancha baja a 36 antes que callar el cielo (031, W11)`() {
+        assertEquals(45f * density, paintAt(mediumFrame(), medium).text("12°").sizePx, 0.01f)
+        assertEquals(45f * density, paintAt(mediumFrame(), 235f to 82f).text("12°").sizePx, 0.01f)
+        assertEquals(45f * density, paintAt(smallFrame(), small).text("12°").sizePx, 0.01f)
+        val cold = paintAt(mediumFrame().copy(temp = "−12°"), mediumOppo)
+        assertTrue(cold.all(), cold.texts.any { it.text == "Nublado" } && cold.texts.any { it.text.startsWith("Máx") })
     }
 
     @Test fun `el 4x1 llega a 4,5 en cada fondo y en los tres tamanos`() {
@@ -480,7 +543,7 @@ class WidgetPainterTest {
         val image = paintAt(warned(WarningLevel.ORANGE, "temperaturas máximas", long, WidgetLayout.MEDIUM), mediumOppo)
         val place = image.texts.first { it.text.startsWith("S") }
         assertTrue(place.text, place.text.endsWith("…"))
-        val chip = image.texts.first { it.text.startsWith("Te") }
+        val chip = image.texts.first { it.pill != null }
         assertTrue(place.rect.right <= chip.rect.left)
         image.texts.forEach { assertTrue("«${it.text}»", it.rect.left >= 0f && it.rect.right <= 313f * density) }
     }
@@ -502,9 +565,9 @@ class WidgetPainterTest {
     }
 
     @Test fun `en el 2x1 la lluvia pierde el las antes que la hora (025)`() {
-        val image = paintAt(smallFrame().let { it.copy(rain = "Nieve hasta las 12:00", rainIcon = it.skyIcon) }, small)
+        val image = paintAt(smallFrame().let { it.copy(rain = RainSoon(true, "Nieve", listOf("hasta las 12:00"))) }, 130f to 82f)
         assertTrue(image.texts.map { it.text }.toString(), image.texts.any { it.text == "Nieve hasta 12:00" })
-        val fits = paintAt(smallFrame().let { it.copy(rain = "Lluvia a las 16:00", rainIcon = it.skyIcon) }, small)
+        val fits = paintAt(smallFrame().let { it.copy(rain = RainSoon(false, "Lluvia", listOf("a las 16:00"))) }, small)
         assertTrue(fits.texts.any { it.text == "Lluvia a las 16:00" })
     }
 
@@ -522,24 +585,22 @@ class WidgetPainterTest {
         }
     }
 
-    @Test fun `en el 4x1 estrecho con luna, aviso y dato viejo, el aviso se lee y nada se sale (025, revision)`() {
+    @Test fun `en el 4x1 estrecho con aviso y dato viejo, el aviso se lee entero, la hora tambien y nada se sale (025, revision)`() {
         val yesterday = TestData.snapshot(now, fetchedAt = TestData.at(2025, 6, 9, 8, 20))
         val w = Warning("a", WarningLevel.ORANGE, "temperaturas máximas", "Zona", now - 3600, now + 3 * 3600, null, "", null, now - 7200)
         for (size in listOf(210f to 129f, 235f to 82f, 200f to 82f, 313f to 82f)) {
             val layout = widgetLayout(size.first, size.second)
-            val base = frameOf(yesterday.copy(warnings = listOf(w)), failed = true, layout = layout).copy(moon = MoonShow.CLEAR)
-            val image = paintAt(base, size)
-            val texts = image.texts.map { it.text }
-            val pill = image.texts.firstOrNull { it.text.startsWith("Tem") } ?: error("$size sin aviso: $texts")
-            assertTrue("$size: «${pill.text}»", pill.text.removeSuffix("…").length >= 3)
+            val image = paintAt(frameOf(yesterday.copy(warnings = listOf(w)), failed = true, layout = layout), size)
+            val pill = image.texts.first { it.pill != null }
+            assertTrue("$size ${image.all()}", pill.text in listOf("Temperaturas máximas", "Calor"))
             // Las horas empiezan donde acaba la fila de arriba: nada del sitio ni de la etiqueta entra en ellas.
-            val firstHour = image.texts.filter { it.text.matches(clock) }.minOf { it.rect.left }
-            image.texts.filter { it.rect.top < 30f * density && !it.text.matches(clock) }.forEach {
+            val firstHour = image.hourLabels().first().rect.left
+            image.texts.filter { it.rect.top < 30f * density && !it.text.matches(hourLabel) && it.sizePx < 30f * density }.forEach {
                 assertTrue("$size «${it.text}» pisa las horas", it.rect.right <= firstHour)
             }
             // Y sin aviso, la píldora de sin conexión dice la hora entera.
-            val offline = paintAt(frameOf(yesterday, failed = true, layout = layout).copy(moon = MoonShow.CLEAR), size)
-            assertTrue("$size ${offline.texts.map { it.text }}", offline.texts.any { it.text.endsWith("ayer 08:20") })
+            val offline = paintAt(frameOf(yesterday, failed = true, layout = layout), size)
+            assertTrue("$size ${offline.all()}", offline.texts.any { it.text.endsWith("ayer 08:20") })
         }
     }
 
@@ -555,6 +616,19 @@ class WidgetPainterTest {
         assertTrue(paintAt(smallFrame(), small, bare = true).texts.isEmpty())
     }
 
+    @Test fun `la imagen no pasa nunca de lo que deja Android, tampoco en una pantalla poco densa (031, PLAT-16)`() {
+        // Un móvil, una tablet de 1600 × 2560 a 2 px/dp y una de 800 × 1280 a 1,33: el tope son 6 bytes por píxel de pantalla, entre dos imágenes.
+        for ((screen, d) in listOf(1080L * 2400 to 3f, 1600L * 2560 to 2f, 800L * 1280 to 1.33f, 720L * 1280 to 2f)) {
+            for ((w, h) in listOf(328f to 146f, 328f to 280f, 700f to 500f, 1200f to 700f)) {
+                val s = widgetScale(w, h, d, screen)
+                assertTrue("$w × $h a $s", s <= d && 2 * 4 * (w * s) * (h * s) <= 6f * screen)
+            }
+        }
+        // Y donde cabe, a la densidad del móvil y con 3 de tope.
+        assertEquals(3f, widgetScale(328f, 146f, 3f, 1080L * 2400), 0f)
+        assertEquals(3f, widgetScale(328f, 280f, 4f, 1440L * 3200), 0f)
+    }
+
     @Test fun `la memoria de los tres tamanos juntos sigue bajo la mitad de una pantalla`() {
         val limit = 1080L * 2400 * 4 * 3 / 2 / 2
         val total = paintAt(mediumFrame(), medium).bitmap.allocationByteCount.toLong() +
@@ -567,19 +641,23 @@ class WidgetPainterTest {
 
     private val tall = 328f to 210f
 
-    @Test fun `el de dias lleva las horas y debajo una fila de dias, sin pisarse y dentro (025)`() {
-        val image = paint(frameOf(layout = WidgetLayout.TALL), tall)
-        val hours = image.texts.filter { it.text.matches(clock) }
-        val days = image.texts.filter { it.text in listOf("Mié", "Jue", "Vie", "Sáb", "Dom") }
-        assertEquals(5, image.daysShown)
-        assertEquals(5, days.size)
-        assertTrue(days.minOf { it.rect.top } >= hours.maxOf { it.rect.bottom })
-        // Máxima y mínima en la misma línea, la mínima más apagada.
-        val max = image.text("19°").let { image.texts.first { t -> t.text == "19°" && t.rect.top > days.first().rect.top } }
-        val min = image.texts.first { it.text == "10°" && it.rect.top == max.rect.top }
-        assertTrue(min.rect.left >= max.rect.right && min.alpha < max.alpha)
-        image.texts.forEach {
-            assertTrue("«${it.text}» ${it.rect}", it.rect.left >= 0f && it.rect.right <= 328f * density && it.rect.bottom <= 210f * density)
+    @Test fun `el de dias lleva las horas y debajo una fila de dias en las mismas columnas, sin pisarse y dentro (025, 031)`() {
+        for (size in listOf(tall, 328f to 190f, 328f to 280f)) {
+            val image = paint(frameOf(layout = WidgetLayout.TALL), size)
+            val hours = image.hourLabels()
+            val days = image.texts.filter { it.text in listOf("Mié", "Jue", "Vie", "Sáb", "Dom", "Lun") }.sortedBy { it.rect.left }
+            assertEquals(days.size, image.daysShown)
+            assertTrue(image.all(), days.size >= 5)
+            if (days.size == hours.size) hours.zip(days).forEach { (h, d) -> assertEquals(h.rect.centerX(), d.rect.centerX(), 1.5f) }
+            val hoursBottom = image.texts.filter { it.text.endsWith(" %") && it.rect.top < days.first().rect.top }.maxOf { it.rect.bottom }
+            assertTrue("$size", days.minOf { it.rect.top } >= hoursBottom - 1f)
+            // Máxima y mínima en la misma línea, la mínima más apagada.
+            val max = image.texts.first { t -> t.text == "19°" && t.rect.top > days.first().rect.top }
+            val min = image.texts.first { it.text == "10°" && it.rect.top == max.rect.top }
+            assertTrue(min.rect.left >= max.rect.right && min.alpha < max.alpha)
+            image.texts.forEach {
+                assertTrue("«${it.text}» ${it.rect}", it.rect.left >= 0f && it.rect.right <= size.first * density && it.rect.bottom <= size.second * density)
+            }
         }
     }
 
@@ -590,29 +668,25 @@ class WidgetPainterTest {
 
     // ---------- 017 P1 ----------
 
-    @Test fun `con 1, 3 y 5 horas las horas se reparten por todo el ancho sin hueco a la derecha (017 H4)`() {
-        for (n in listOf(1, 3, 5)) {
+    @Test fun `con 2, 3 y 5 horas las horas se reparten de margen a margen (017 H4, 031)`() {
+        for (n in listOf(1, 2, 3, 5)) {
             val base = frameOf()
-            val image = paint(base.copy(hours = base.hours.take(n)))
-            val hoursTop = (146f - 8f - 52f) * density
-            val labels = image.texts.filter { it.rect.top >= hoursTop - 1f && (it.text.matches(clock) || it.text == "Ahora") }.sortedBy { it.rect.left }
+            val labels = paint(base.copy(hours = base.hours.take(n))).hourLabels()
             assertEquals(n, labels.size)
-            val share = (328f - 28f) / n * density
-            val last = labels.last().rect
-            assertEquals("$n horas: la última celda acaba en el borde", (328f - 14f) * density, (last.left + last.right) / 2 + share / 2, 1.5f)
-            labels.zipWithNext().forEach { (a, b) -> assertTrue("horas pegadas (025)", a.rect.right + 2f * density <= b.rect.left) }
+            if (n == 1) assertEquals(164f * density, labels.single().rect.centerX(), 1f)
+            else assertEquals("$n horas", 328f * density, labels.first().rect.centerX() + labels.last().rect.centerX(), 1f)
+            if (n > 1) assertTrue(labels.first().rect.centerX() <= 32f * density)
         }
     }
 
     @Test fun `con 1 y 2 horas el 4x1 las reparte por el ancho de las horas`() {
+        val full = paintAt(mediumFrame(), mediumOppo).hourLabels()
         for (n in listOf(1, 2)) {
             val base = mediumFrame()
-            val image = paintAt(base.copy(hours = base.hours.take(n)), mediumOppo)
-            val labels = image.texts.filter { it.text.matches(clock) || it.text == "Ahora" }.sortedBy { it.rect.left }
+            val labels = paintAt(base.copy(hours = base.hours.take(n)), mediumOppo).hourLabels()
             assertEquals(n, labels.size)
-            val right = (313f - 10f) * density
-            val last = labels.last().rect
-            assertEquals(right, (last.left + last.right) / 2 + (120f / n / 2) * density, 1.5f)
+            if (n == 2) assertEquals(full.last().rect.centerX(), labels.last().rect.centerX(), 1f)
+            assertEquals(full.first().rect.centerX() + full.last().rect.centerX(), labels.first().rect.centerX() + labels.last().rect.centerX(), 1f)
         }
     }
 
@@ -621,8 +695,9 @@ class WidgetPainterTest {
             val layout = if (size == large) WidgetLayout.LARGE else WidgetLayout.MEDIUM
             val frame = frameOf(failed = true, layout = layout).copy(backdrop = b)
             val image = paint(frame, size)
-            val chip = image.texts.firstOrNull { it.text.endsWith("10:20") } ?: error("$layout $b: ${image.texts.map { it.text }}")
+            val chip = image.texts.firstOrNull { it.pill != null } ?: error("$layout $b: ${image.all()}")
             assertEquals(b.ink.pill, chip.pill)
+            assertTrue(image.all(), image.texts.any { it.text.endsWith("10:20") })
             assertTrue("$layout $b", worstUnder(chip, paint(frame, size, bare = true).bitmap) >= 4.5f)
         }
     }
@@ -634,20 +709,15 @@ class WidgetPainterTest {
             val image = paintAt(warned(level, "temperaturas máximas", long, WidgetLayout.MEDIUM), narrow)
             val name = image.texts.first { it.text.startsWith("Villa") }
             assertTrue("«${name.text}» tiene menos de 6 letras", name.text.removeSuffix("…").length >= 6)
-            val chip = image.texts.first { it.text.startsWith("Te") }
-            assertTrue(name.rect.right <= chip.rect.left)
+            assertTrue(name.rect.right <= image.texts.first { it.pill != null }.rect.left)
         }
         val image = paintAt(mediumFrame(), narrow)
         val wide = paintAt(mediumFrame(), mediumOppo)
-        assertEquals("Nublado", image.text("Nublado").text)
-        assertEquals("Villa Ejemplo", image.text("Villa Ejemplo").text)
-        val hours = image.texts.filter { it.text.matches(clock) }.sortedBy { it.rect.left }
-        assertEquals(2, hours.size) // 025: por debajo de 300 dp, dos horas (las celdas de 40 dp ya no se pegan)
-        hours.zipWithNext().forEach { (a, b) -> assertTrue(a.rect.right <= b.rect.left) }
+        val hours = image.hourLabels()
+        assertEquals(2, hours.size) // 025: por debajo de 300 dp, dos horas
         assertTrue(hours.last().rect.right <= (280f - 10f) * density)
-        // El cielo y la temperatura quedan donde estaban a 313 dp.
-        assertEquals(wide.text("12°").rect.left, image.text("12°").rect.left, 0.5f)
-        assertEquals(wide.text("Nublado").rect.left, image.text("Nublado").rect.left, 0.5f)
+        // El sitio, el cielo y la temperatura quedan donde estaban a 313 dp.
+        for (t in listOf("Villa Ejemplo", "12°", "Nublado")) assertEquals(wide.text(t).rect.left, image.text(t).rect.left, 0.5f)
     }
 
     // ---------- 018 P3: la frase del parte en el 4×2 ----------
@@ -655,18 +725,16 @@ class WidgetPainterTest {
     private val shortPhrase = "Sol toda la tarde"
     private val longPhrase = "Mañana fresca, de 12°; sol y viento fuerte por la tarde"
     private val stormPhrase = "Tormentas desde las 17:00 y chubascos fuertes de noche."
-    private val phraseSizeDp = CristalType.bodySmall.fontSize.value
-    private val hoursTopPx = (146f - 8f - 52f) * density
     private val topRowBottomPx = 30f * density
 
-    private fun PaintedText.isPhrase() = sizePx / density == phraseSizeDp && weight == 400
-    private fun WidgetImage.phraseLines() = texts.filter { it.isPhrase() }.sortedBy { it.rect.top }
+    private fun WidgetImage.phraseLines() = if (!phraseShown) emptyList() else texts
+        .filter { it.weight == 400 && it.sizePx in listOf(12f * density, 14f * density) && it.alpha == backdrop.ink.primary }.sortedBy { it.rect.top }
 
     /** Ningún texto se sale del widget ni de la zona de en medio (entre la fila de arriba y las horas), y ninguno pisa a otro. */
     private fun assertPhraseClean(image: WidgetImage, label: String, size: Pair<Float, Float> = large) {
         val widthPx = size.first * density
         val heightPx = size.second * density
-        val hoursTopPx = (size.second - 8f - 52f) * density
+        val hoursTopPx = image.hoursTop()
         val lines = image.phraseLines()
         assertTrue("$label: sin líneas de frase", lines.isNotEmpty())
         for (t in image.texts) {
@@ -680,7 +748,7 @@ class WidgetPainterTest {
         val mine = lines + image.texts.filter { it.text.startsWith("Máx ") }
         for (a in mine) for (b in image.texts) {
             if (a === b || (b.text.startsWith("Máx ") && a.text.startsWith("Máx "))) continue
-            if (b.text.matches(Regex("-?\\d+°")) && b.rect.height() > 40f * density) continue
+            if (b.text.matches(Regex("−?\\d+°")) && b.rect.height() > 40f * density) continue
             assertFalse("$label «${a.text}» ${a.rect} pisa «${b.text}» ${b.rect}", android.graphics.RectF.intersects(a.rect, b.rect))
         }
         val temp = image.texts.first { it.rect.height() > 40f * density }
@@ -702,21 +770,21 @@ class WidgetPainterTest {
         assertTrue("no hay palabra del cielo", image.texts.none { it.text == "Nublado" })
         val range = image.text("Máx 18° · Mín 9°")
         assertTrue(range.rect.top >= lines.last().rect.bottom - 1f)
-        // Alineada a la derecha, en el borde de 314 dp.
-        assertEquals((328f - 14f) * density, lines.single().rect.right, 1f)
-        assertEquals((328f - 14f) * density, range.rect.right, 1f)
+        assertEquals(lines.single().rect.left, range.rect.left, 1f)
         assertTrue(lines.single().rect.left > image.text("12°").rect.right)
         assertPhraseClean(image, "corta")
     }
 
-    @Test fun `la frase va a 12 sp de peso 400 con la tinta principal del fondo, la letra de R font`() {
-        val image = paint(frameOf(phrase = longPhrase))
-        for (l in image.phraseLines()) {
-            assertEquals(12f * density, l.sizePx, 0.01f)
-            assertEquals(400, l.weight)
-            assertEquals(image.backdrop.ink.primary, l.alpha, 0.001f)
-            assertEquals(image.backdrop.ink.color, l.color)
-            assertEquals(ResourcesCompat.getFont(context, R.font.google_sans_flex_400), l.typeface)
+    @Test fun `la frase va a 14 sp, o a 12 si no cabe, de peso 400 con la tinta principal, y el max y min nunca mas grande (031)`() {
+        for ((phrase, sp) in listOf(shortPhrase to 14f, longPhrase to null)) {
+            val image = paint(frameOf(phrase = phrase))
+            for (l in image.phraseLines()) {
+                if (sp != null) assertEquals(sp * density, l.sizePx, 0.01f)
+                assertEquals(400, l.weight)
+                assertEquals(image.backdrop.ink.color, l.color)
+                assertEquals(ResourcesCompat.getFont(context, R.font.google_sans_flex_400), l.typeface)
+                image.texts.firstOrNull { it.text.startsWith("Máx") }?.let { assertTrue(it.sizePx <= l.sizePx) }
+            }
         }
     }
 
@@ -731,7 +799,7 @@ class WidgetPainterTest {
                 assertEquals(phrase, lines.joinToString(" ") { it.text })
                 // Cada línea cabe entre la cifra y el borde derecho, con el icono del cielo.
                 val temp = image.text("12°")
-                for (l in lines) assertTrue("«${l.text}»", l.rect.left >= temp.rect.right + (10f + 22f) * density - 1f)
+                for (l in lines) assertTrue("«${l.text}»", l.rect.left >= temp.rect.right + (9f + 18f) * density - 1f)
                 assertPhraseClean(image, "55 ${phrase.take(8)} a $size", size)
             } else if (lines.isEmpty()) {
                 // A 310 dp puede no caber: entonces es el widget de hoy, con la palabra del cielo, nunca a medias.
@@ -748,7 +816,7 @@ class WidgetPainterTest {
         val plain = paint(frameOf())
         assertEquals(plain.text("12°").rect, image.text("12°").rect)
         assertTrue(image.texts.none { it.text == frame.skyText })
-        val hours = { i: WidgetImage -> i.texts.filter { it.rect.top >= hoursTopPx - 1f }.map { it.text to it.rect } }
+        val hours = { i: WidgetImage -> i.texts.filter { it.rect.top >= i.hoursTop() - 1f }.map { it.text to it.rect } }
         assertEquals(hours(plain), hours(image))
         assertFalse(plain.bitmap.sameAs(image.bitmap))
     }
@@ -761,8 +829,7 @@ class WidgetPainterTest {
             val range = image.text("Máx 18° · Mín 9°")
             val top = ls.first().rect.top
             val bottom = range.rect.bottom
-            assertEquals("alto del bloque", (lines * 16f + 20f) * density, bottom - top, 1f)
-            assertEquals("centrado", (topRowBottomPx + hoursTopPx) / 2, (top + bottom) / 2, 1.5f)
+            assertEquals("centrado", (topRowBottomPx + image.hoursTop()) / 2, (top + bottom) / 2, 1.5f)
         }
     }
 
@@ -774,17 +841,17 @@ class WidgetPainterTest {
         for ((label, frame) in listOf("aviso" to withWarning, "sin conexión" to offline, "aviso y nombre largo" to both)) {
             val image = paint(frame)
             assertPhraseClean(image, label)
-            val chip = image.texts.first { it.text.startsWith("Te") || it.text.startsWith("To") || it.text.endsWith("10:20") }
+            val chip = image.texts.first { it.pill != null }
             for (l in image.phraseLines()) assertTrue("$label: «${chip.text}» sobre «${l.text}»", chip.rect.bottom <= l.rect.top)
         }
     }
 
     @Test fun `con la cifra mas ancha y la frase de 55 que no cabe, se pinta la palabra del cielo y nunca la frase a medias`() {
-        // «-12°» ocupa más y deja menos ancho a la frase; si en dos líneas no entera, el widget queda como el de hoy.
+        // «−12°» ocupa más y deja menos ancho a la frase; si en dos líneas no entera, el widget queda como el de hoy.
         val wide = TestData.snapshot(now, currentC = -12.0)
         val tight = "Intervalos de nubes y claros, probables chubascos hoy"
         val fits = paint(frameOf(wide, phrase = longPhrase))
-        val noFit = paint(frameOf(wide, phrase = "Sin precipitaciones apreciables ni nubosidad relevante"))
+        val noFit = paint(frameOf(wide, phrase = "Sin precipitaciones apreciables ni nubosidad relevante hasta bien entrada la noche"))
         assertTrue("sin frase", noFit.phraseLines().isEmpty())
         assertTrue("palabra del cielo", noFit.texts.any { it.text == "Nublado" })
         assertTrue(noFit.texts.none { it.text.contains("…") })
@@ -793,7 +860,7 @@ class WidgetPainterTest {
         assertTrue(fits.phraseShown)
         // Y la misma frase en un widget estrecho tampoco cabe, nunca recortada.
         val narrow = paint(frameOf(phrase = tight), size = 200f to 146f)
-        assertTrue(narrow.texts.map { it.text }.toString(), narrow.texts.none { it.text.contains("…") && (it.isPhrase() || it.text.startsWith("Máx")) })
+        assertTrue(narrow.texts.map { it.text }.toString(), narrow.texts.none { it.text.contains("…") && (narrow.phraseShown || it.text.startsWith("Máx")) })
         assertTrue(fits.phraseLines().all { !it.text.contains("…") })
     }
 
@@ -829,7 +896,7 @@ class WidgetPainterTest {
             val frame = base.copy(hours = base.hours.take(n))
             val image = paint(frame)
             val noPhrase = paint(frame.copy(phrase = null))
-            val labels = { i: WidgetImage -> i.texts.filter { it.rect.top >= hoursTopPx - 1f }.map { it.text to it.rect } }
+            val labels = { i: WidgetImage -> i.texts.filter { it.rect.top >= i.hoursTop() - 1f }.map { it.text to it.rect } }
             assertEquals("$n horas", labels(noPhrase), labels(image))
             assertEquals(2, image.phraseLines().size)
             assertPhraseClean(image, "$n horas")

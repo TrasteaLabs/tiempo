@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -74,7 +75,7 @@ class UpdateSectionTest {
 
     @Test fun `version nueva con notas en texto y el boton de bajarla`() {
         show(base.copy(available = release))
-        rule.onNodeWithText("Hay una versión nueva: 1.1.0").assertIsDisplayed()
+        rule.onNodeWithTag("update_new_title").assertTextContains("Hay una versión nueva").assertTextContains("1.1.0")
         rule.onNodeWithText("Novedades\n• Una cosa\n• Otra").assertIsDisplayed()
         rule.onNodeWithText("Bajar e instalar · 9,4 MB").assertIsDisplayed()
         rule.onNodeWithTag("update_download").performClick()
@@ -150,10 +151,15 @@ class UpdateSectionTest {
         rule.onNode(androidx.compose.ui.test.hasText("Buscando…")).assert(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
     }
 
-    @Test fun `con version nueva sale la instalada aparte y el boton a lo ancho`() {
+    // 031: la nueva en su tarjeta, arriba y con un solo botón; la instalada y «Buscar ahora», en la de abajo.
+    @Test fun `con version nueva sale la instalada aparte`() {
         show(base.copy(available = release))
-        rule.onNodeWithText("Instalada: 1.0.0 (500)").assertIsDisplayed()
-        rule.onNodeWithTag("update_line", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("update_line", useUnmergedTree = true).assertTextEquals("Instalada · 1.0.0")
         rule.onNodeWithText("Comprobado hoy a las 17:00").assertIsDisplayed()
+        val fresh = rule.onNodeWithTag("update_new").fetchSemanticsNode().boundsInRoot
+        val card = rule.onNodeWithTag("update_card").fetchSemanticsNode().boundsInRoot
+        assertTrue(fresh.bottom <= card.top)
+        val check = rule.onNodeWithTag("update_check_now").fetchSemanticsNode().boundsInRoot
+        assertTrue("«Buscar ahora» no va en la tarjeta de la nueva", check.top >= card.top)
     }
 }

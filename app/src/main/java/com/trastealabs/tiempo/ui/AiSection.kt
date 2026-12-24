@@ -9,9 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -40,7 +40,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -105,10 +107,26 @@ internal fun providerName(provider: AiProvider): String = stringResource(
     },
 )
 
+/** El último intento que cuenta: el del proveedor elegido; uno de antes de guardar con cuál fue (null), para el elegido. */
+private fun AiPanel.shownStatus(): AiStatus? = status?.takeIf { statusProvider == null || statusProvider == provider }
+
+/** «Claude, funciona» o «Sin clave»: la fila de Ajustes y lo primero de su página (031). */
+@Composable
+internal fun aiStatusText(panel: AiPanel): String {
+    val name = providerName(panel.provider)
+    val status = panel.shownStatus()
+    return when {
+        panel.hints[panel.provider] == null -> stringResource(R.string.ai_status_none)
+        status == null -> stringResource(R.string.ai_status_untested, name)
+        status.failure == null -> stringResource(R.string.ai_status_ok, name)
+        else -> stringResource(R.string.ai_status_failed, name)
+    }
+}
+
 /**
- * La tarjeta de «IA» (024, compacta): una línea de estado («Claude · …abcd · funciona» o «Sin clave»), la privacidad en
- * una línea siempre a la vista con el detalle y la introducción en «Más», y «Configurar», que despliega proveedor, clave,
- * «Probar ahora» y «Borrar». Debajo, el gasto. Translúcida, sin cristal en vivo.
+ * La página «Inteligencia artificial» de Ajustes (016 P3; 031 en su propia pantalla): cómo está, el proveedor y la clave en
+ * una tarjeta, qué sale del móvil en otra y el gasto en la última. Translúcidas, sin cristal en vivo. Sin clave, delante va
+ * para qué sirve y qué cuesta.
  *
  * Elegir un proveedor sin clave no lo cambia (la IA que funcionaba sigue): solo cambia lo que se configura, y pegar su
  * clave lo deja elegido. El último intento solo sale si es del proveedor elegido.
@@ -119,65 +137,37 @@ fun AiSection(panel: AiPanel, now: Long, zone: ZoneId, onAi: (AiAction) -> Unit)
     var picked by rememberSaveable(panel.provider) { mutableStateOf(panel.provider) }
     val hint = panel.hints[picked]
     val activeHint = panel.hints[panel.provider]
-    var configuring by rememberSaveable { mutableStateOf(false) }
-    var more by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf<AiProvider?>(null) }
-    // El último intento vale para el proveedor con que se hizo; uno de antes de guardarlo (null), para el elegido.
-    val status = panel.status?.takeIf { panel.statusProvider == null || panel.statusProvider == panel.provider }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .testTag("ai_card")
-            .translucent(RoundedCornerShape(28.dp))
-            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        val name = providerName(panel.provider)
-        Text(
-            when {
-                activeHint == null -> stringResource(R.string.ai_status_none)
-                status == null -> stringResource(R.string.ai_status_untested, name, activeHint)
-                status.failure == null -> stringResource(R.string.ai_status_ok, name, activeHint)
-                else -> stringResource(R.string.ai_status_failed, name, activeHint)
-            },
-            color = Color.White,
-            style = sceneText(CristalType.titleMedium.merge(Tabular)),
-            modifier = Modifier.testTag("ai_status_line"),
-        )
-        // 021, 024: qué sale del móvil, siempre a la vista en una línea; lo largo, en «Más».
-        Text(
-            stringResource(R.string.ai_privacy_short),
-            color = OnScreen.Secondary,
-            style = sceneText(CristalType.bodyMedium),
-            modifier = Modifier.testTag("ai_privacy_short"),
-        )
-        if (more) {
-            Text(
-                stringResource(R.string.ai_privacy),
-                color = OnScreen.Secondary,
-                style = sceneText(CristalType.bodyMedium),
-                modifier = Modifier.testTag("ai_privacy"),
-            )
-            Text(
-                stringResource(R.string.ai_intro),
-                color = OnScreen.Secondary,
-                style = sceneText(CristalType.bodyMedium),
-                modifier = Modifier.testTag("ai_intro"),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).testTag("ai_configure")) {
-                if (configuring) {
-                    GlassButton(stringResource(R.string.ai_configure_done), { configuring = false })
-                } else {
-                    WhiteButton(stringResource(R.string.ai_configure), { configuring = true })
+    val status = panel.shownStatus()
+    val name = providerName(panel.provider)
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        AiCard("ai_card") {
+            Column {
+                Text(
+                    aiStatusText(panel),
+                    color = Color.White,
+                    style = sceneText(CristalType.titleLarge),
+                    modifier = Modifier.testTag("ai_status_line"),
+                )
+                status?.let { s ->
+                    val at = whenText(s.at, now, zone)
+                    Text(
+                        text = s.failure?.let { stringResource(R.string.ai_last_failed, at, failureText(it)) }
+                            ?: stringResource(R.string.ai_last_ok, at),
+                        color = OnScreen.Secondary,
+                        style = sceneText(CristalType.bodyMedium),
+                        modifier = Modifier.padding(top = 4.dp).testTag("ai_status"),
+                    )
                 }
             }
-            Box(Modifier.weight(1f).testTag("ai_more")) {
-                GlassButton(stringResource(if (more) R.string.ai_less else R.string.ai_more), { more = !more })
+            if (activeHint == null) {
+                Text(
+                    stringResource(R.string.ai_intro),
+                    color = OnScreen.Secondary,
+                    style = sceneText(CristalType.bodyMedium),
+                    modifier = Modifier.testTag("ai_intro"),
+                )
             }
-        }
-        if (configuring) {
             Text(
                 stringResource(R.string.ai_provider_label),
                 color = OnScreen.Text,
@@ -202,6 +192,7 @@ fun AiSection(panel: AiPanel, now: Long, zone: ZoneId, onAi: (AiAction) -> Unit)
                 stringResource(R.string.ai_key_label),
                 color = OnScreen.Text,
                 style = sceneText(CristalType.titleSmall),
+                modifier = Modifier.padding(top = 4.dp),
             )
             if (hint != null) {
                 Text(
@@ -212,16 +203,8 @@ fun AiSection(panel: AiPanel, now: Long, zone: ZoneId, onAi: (AiAction) -> Unit)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f).testTag("ai_test")) {
-                        if (panel.testing) {
-                            Text(
-                                stringResource(R.string.ai_testing),
-                                color = Color.White,
-                                style = sceneText(CristalType.bodyMedium),
-                                modifier = Modifier.testTag("ai_testing").padding(vertical = 12.dp),
-                            )
-                        } else {
-                            WhiteButton(stringResource(R.string.ai_test), { onAi(AiAction.Test) })
-                        }
+                        // De cristal: si ya funciona, no es lo principal de la pantalla (031).
+                        GlassButton(stringResource(R.string.ai_test), { if (!panel.testing) onAi(AiAction.Test) }, enabled = !panel.testing)
                     }
                     Box(Modifier.weight(1f).testTag("ai_clear")) {
                         GlassButton(stringResource(R.string.ai_clear), { confirmClear = picked })
@@ -231,54 +214,53 @@ fun AiSection(panel: AiPanel, now: Long, zone: ZoneId, onAi: (AiAction) -> Unit)
                 KeyField(picked, onAi)
                 KeyLink(picked)
             }
-            panel.testText?.let {
-                Text(
-                    stringResource(R.string.ai_test_ok, it),
-                    color = Color.White,
-                    style = sceneText(CristalType.bodyMedium),
-                    modifier = Modifier.testTag("ai_test_result"),
-                )
+            // PLAT-06: el hueco está siempre, y TalkBack dice lo que aparece dentro («Probando…» o el resultado).
+            Box(Modifier.fillMaxWidth().testTag("ai_test_live").semantics { liveRegion = LiveRegionMode.Polite }) {
+                val said = when {
+                    panel.testing -> stringResource(R.string.ai_testing) to "ai_testing"
+                    panel.testText != null -> stringResource(R.string.ai_test_ok, panel.testText) to "ai_test_result"
+                    else -> null
+                }
+                said?.let { (text, tag) ->
+                    Text(text, color = Color.White, style = sceneText(CristalType.bodyMedium), modifier = Modifier.testTag(tag))
+                }
             }
         }
-        status?.let { s ->
-            val at = whenText(s.at, now, zone)
+        Section(stringResource(R.string.ai_privacy_title))
+        AiCard("ai_privacy_card") {
             Text(
-                text = s.failure?.let { stringResource(R.string.ai_last_failed, at, failureText(it)) }
-                    ?: stringResource(R.string.ai_last_ok, at),
-                color = OnScreen.Secondary,
+                stringResource(R.string.ai_privacy),
+                color = OnScreen.Text,
                 style = sceneText(CristalType.bodyMedium),
-                modifier = Modifier.testTag("ai_status"),
+                modifier = Modifier.testTag("ai_privacy"),
             )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
-        val used = panel.usage.at(now, zone)
-        Text(
-            stringResource(R.string.ai_usage_title),
-            color = OnScreen.Text,
-            style = sceneText(CristalType.titleSmall),
-        )
-        // 024: hoy cuenta lo mismo que el mes (también las preguntas), y «1 llamada» en singular.
-        val today = used.dayHere + used.daySaved + used.dayAsk
-        Text(
-            stringResource(
-                R.string.ai_usage_today,
-                pluralStringResource(R.plurals.ai_calls, today, groupedThousands(today.toLong())),
-                pluralStringResource(R.plurals.ai_usage_asks, used.dayAsk, used.dayAsk, AI_DAILY_ASK),
-            ),
-            color = Color.White,
-            style = sceneText(CristalType.bodyMedium.merge(Tabular)),
-            modifier = Modifier.testTag("ai_usage_today"),
-        )
-        Text(
-            stringResource(
-                R.string.ai_usage_month,
-                pluralStringResource(R.plurals.ai_calls, used.monthCalls, groupedThousands(used.monthCalls.toLong())),
-                groupedThousands(used.monthInputTokens + used.monthOutputTokens),
-            ),
-            color = Color.White,
-            style = sceneText(CristalType.bodyMedium.merge(Tabular)),
-            modifier = Modifier.testTag("ai_usage_month"),
-        )
+        Section(stringResource(R.string.ai_usage_title))
+        AiCard("ai_usage_card") {
+            val used = panel.usage.at(now, zone)
+            // 024: hoy cuenta lo mismo que el mes (también las preguntas), y «1 llamada» en singular.
+            val today = used.dayHere + used.daySaved + used.dayAsk
+            Text(
+                stringResource(
+                    R.string.ai_usage_today,
+                    pluralStringResource(R.plurals.ai_calls, today, groupedThousands(today.toLong())),
+                    pluralStringResource(R.plurals.ai_usage_asks, used.dayAsk, used.dayAsk, AI_DAILY_ASK),
+                ),
+                color = Color.White,
+                style = sceneText(CristalType.bodyMedium.merge(Tabular)),
+                modifier = Modifier.testTag("ai_usage_today"),
+            )
+            Text(
+                stringResource(
+                    R.string.ai_usage_month,
+                    pluralStringResource(R.plurals.ai_calls, used.monthCalls, groupedThousands(used.monthCalls.toLong())),
+                    groupedThousands(used.monthInputTokens + used.monthOutputTokens),
+                ),
+                color = Color.White,
+                style = sceneText(CristalType.bodyMedium.merge(Tabular)),
+                modifier = Modifier.testTag("ai_usage_month"),
+            )
+        }
     }
     confirmClear?.let { provider ->
         ConfirmSheet(
@@ -291,6 +273,13 @@ fun AiSection(panel: AiPanel, now: Long, zone: ZoneId, onAi: (AiAction) -> Unit)
         )
     }
 }
+
+@Composable
+private fun AiCard(tag: String, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().testTag(tag).translucent(SettingsCardShape).padding(SettingsInset),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+    content = content,
+)
 
 @Composable
 private fun failureText(failure: AiFailure): String = stringResource(
@@ -360,7 +349,7 @@ private fun KeyLink(provider: AiProvider) {
 }
 
 /**
- * Un enlace que abre el navegador (024): subrayado y con la «↗» de «Acerca de», para que se vea que es un enlace y no
+ * Un enlace que abre el navegador (024): subrayado y con el dibujo de «Acerca de» ([OpenInNew]), para que se vea que es un enlace y no
  * un texto. 48 dp de alto.
  */
 @Composable
@@ -381,7 +370,7 @@ internal fun ExternalLink(text: String, tag: String, onClick: () -> Unit) {
             style = sceneText(CristalType.labelLarge.copy(textDecoration = TextDecoration.Underline)),
             modifier = Modifier.weight(1f, fill = false),
         )
-        Text("↗", color = OnScreen.Secondary, style = sceneText(CristalType.bodyMedium))
+        OpenInNew()
     }
 }
 
@@ -432,6 +421,6 @@ private fun KeyField(provider: AiProvider, onAi: (AiAction) -> Unit) {
         )
     }
     Box(Modifier.testTag("ai_save")) {
-        GlassButton(stringResource(R.string.ai_save), { save() })
+        WhiteButton(stringResource(R.string.ai_save), { save() })
     }
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 031 (PLAT-14): la capa de los iconos temáticos. Sol y nube separados por 2,5 dp, para que no sean una sola mancha. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M60.73,44.25A14,14 0,1 0,37.33 57.12A11,11 0,0 1,43.84 54.06A15,15 0,0 1,60.73 44.25z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M40.5,63h31a6.5,6.5 0,0 1,0 13h-31a6.5,6.5 0,0 1,0 -13zM36.5,65a8.5,8.5 0,1 1,17 0a8.5,8.5 0,1 1,-17 0zM45.5,59a12.5,12.5 0,1 1,25 0a12.5,12.5 0,1 1,-25 0zM61,66a8.5,8.5 0,1 1,17 0a8.5,8.5 0,1 1,-17 0z" />
+</vector>

@@ -1,5 +1,15 @@
 package com.trastealabs.tiempo.ui
 
+import com.trastealabs.tiempo.domain.sinceText
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.clickable
+import androidx.annotation.DrawableRes
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,12 +91,14 @@ import java.util.Locale
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-private val Amber = Color(0xFFF4C20D)
 private val Ink: Color
     @Composable get() = WhiteInk
 
-/** H4: con datos de más de 3 h, la respuesta dice de cuándo son. */
-private const val ASK_STALE_S = 3 * 3600L
+/** El contador de letras sale cuando queda poco (031): antes no le hace falta a nadie. */
+private const val COUNTER_FROM = 160
+
+/** Una respuesta más larga que esto baja de tamaño (031, PRE-01) para que quepa sin desplazar. */
+private const val LONG_ANSWER = 120
 
 /**
  * La hoja de la pregunta (018 P4): un `ModalBottomSheet` opaco como el resto, sin estado a medias. Se cierra con el dedo,
@@ -136,19 +148,19 @@ fun AskSheet(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.ask_title, place),
-                    style = CristalType.titleLarge,
-                    modifier = Modifier.testTag("ask_title"),
-                )
-                Text(
-                    text = stringResource(R.string.ask_subtitle, clock(dataAt, zone), dayLabel(lastDay)),
-                    color = OnSheet.Tertiary,
-                    style = CristalType.bodyMedium,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 16.dp).testTag("ask_subtitle"),
-                )
-                when (state) {
-                    AskState.Writing -> Writing(
+                if (state == AskState.Writing) {
+                    Text(
+                        text = stringResource(R.string.ask_title, place),
+                        style = CristalType.titleLarge,
+                        modifier = Modifier.testTag("ask_title").semantics { heading() },
+                    )
+                    Text(
+                        text = stringResource(R.string.ask_subtitle, clock(dataAt, zone), dayLabel(lastDay)),
+                        color = OnSheet.Tertiary,
+                        style = CristalType.bodyMedium,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 12.dp).testTag("ask_subtitle"),
+                    )
+                    Writing(
                         text = text,
                         cut = cut,
                         providerName = providerName,
@@ -158,26 +170,35 @@ fun AskSheet(
                         },
                         onSend = { onSend(text.trim()) },
                     )
-                    is AskState.Asking -> Asking(state.question, place, onCancel)
-                    is AskState.Answered -> Answered(
-                        question = state.question,
-                        answer = state.answer,
-                        place = place,
-                        lastDay = lastDay,
-                        zone = zone,
-                        onAgain = {
+                } else {
+                    // 031 (PRE-01): enviada, la pregunta hace de título, y lo que se lee es la respuesta.
+                    Question(
+                        when (state) {
+                            is AskState.Asking -> state.question
+                            is AskState.Answered -> state.question
+                            is AskState.Failed -> state.question
+                            AskState.Writing -> ""
+                        },
+                    )
+                    // PLAT-06: el mismo contenedor en los tres estados, sin el campo ni los botones: TalkBack dice cada cambio.
+                    Column(Modifier.fillMaxWidth().testTag("ask_live").semantics { liveRegion = LiveRegionMode.Polite }) {
+                        when (state) {
+                            is AskState.Asking -> Asking(place)
+                            is AskState.Answered -> Answered(state.answer, place, lastDay, zone)
+                            is AskState.Failed -> Failed(state.failure, providerName)
+                            AskState.Writing -> Unit
+                        }
+                    }
+                    when (state) {
+                        is AskState.Asking -> QuietAction(stringResource(R.string.ask_cancel), "ask_cancel", null, onCancel)
+                        is AskState.Answered -> QuietAction(stringResource(R.string.ask_again), "ask_again", R.drawable.ic_wx_edit) {
                             text = ""
                             cut = false
                             onCancel()
-                        },
-                    )
-                    is AskState.Failed -> Failed(
-                        question = state.question,
-                        failure = state.failure,
-                        providerName = providerName,
-                        onRetry = { onSend(state.question) },
-                        onChange = onCancel,
-                    )
+                        }
+                        is AskState.Failed -> FailedActions(state.failure, onRetry = { onSend(state.question) }, onChange = onCancel)
+                        AskState.Writing -> Unit
+                    }
                 }
             }
         }
@@ -188,7 +209,8 @@ private fun clock(epochSeconds: Long, zone: ZoneId): String = TIME_FORMAT.format
 
 private fun dayLabel(day: LocalDate): String = "${day.dayOfMonth} ${MONTHS[day.monthValue - 1]}."
 
-/** Escribiendo: el campo con su botón de enviar y, debajo, a dónde va lo escrito y el contador. */
+/** Escribiendo: tres ejemplos que rellenan el campo (031), el campo con su botón de enviar y, debajo, a dónde va lo escrito. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Writing(text: String, cut: Boolean, providerName: String, onChange: (String) -> Unit, onSend: () -> Unit) {
     val canSend = text.isNotBlank()
@@ -197,6 +219,24 @@ private fun Writing(text: String, cut: Boolean, providerName: String, onChange: 
     val fieldShape = RoundedCornerShape(24.dp)
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val label = stringResource(R.string.ask_field_label)
+    FlowRow(Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag("ask_examples"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        stringArrayResource(R.array.ask_examples).forEach { example ->
+            // 40 dp de píldora y 48 de zona.
+            Box(
+                Modifier
+                    .testTag("ask_example")
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .clickable(role = Role.Button) { onChange(example) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(example, color = OnSheet.Text, style = CristalType.labelLarge)
+            }
+        }
+    }
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             Modifier
@@ -243,37 +283,33 @@ private fun Writing(text: String, cut: Boolean, providerName: String, onChange: 
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
             text = if (cut) stringResource(R.string.ask_cut, ASK_MAX_CHARS) else stringResource(R.string.ask_sent_to, providerName),
-            color = if (cut) Amber else OnSheet.Tertiary,
+            color = if (cut) OnSheet.Text else OnSheet.Tertiary,
             style = CristalType.bodySmall,
             modifier = Modifier.weight(1f).testTag("ask_info"),
         )
-        Text(
-            text = stringResource(R.string.ask_counter, text.length, ASK_MAX_CHARS),
-            color = OnSheet.Tertiary,
-            style = CristalType.bodySmall.merge(Tabular),
-            modifier = Modifier.padding(start = 12.dp).testTag("ask_counter"),
-        )
+        if (text.length >= COUNTER_FROM) {
+            Text(
+                text = stringResource(R.string.ask_counter, text.length, ASK_MAX_CHARS),
+                color = OnSheet.Tertiary,
+                style = CristalType.bodySmall.merge(Tabular),
+                modifier = Modifier.padding(start = 12.dp).testTag("ask_counter"),
+            )
+        }
     }
 }
 
-/** La pregunta, arriba, con su icono: en los estados que no son escribir. */
+/** La pregunta, arriba, como un antetítulo (031): en los estados que no son escribir. */
 @Composable
-private fun QuestionRow(question: String) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-        Icon(
-            painterResource(R.drawable.ic_wx_chat),
-            contentDescription = null,
-            tint = OnSheet.Tertiary,
-            modifier = Modifier.padding(top = 2.dp).size(20.dp),
-        )
-        Text(question, color = OnSheet.Tertiary, style = CristalType.bodyLarge, modifier = Modifier.testTag("ask_question"))
-    }
-}
+private fun Question(question: String) = Text(
+    question,
+    color = OnSheet.Secondary,
+    style = CristalType.bodyMedium,
+    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag("ask_question").semantics { heading() },
+)
 
-/** Contestando: el indicador, tres barras del tamaño de la respuesta y «Cancelar». */
+/** Contestando: el indicador y tres barras del tamaño de la respuesta. */
 @Composable
-private fun Asking(question: String, place: String, onCancel: () -> Unit) {
-    QuestionRow(question)
+private fun Asking(place: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
         Text(
@@ -288,19 +324,11 @@ private fun Asking(question: String, place: String, onCancel: () -> Unit) {
             Box(Modifier.fillMaxWidth(w).height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.14f)))
         }
     }
-    FilledTonalButton(
-        onClick = onCancel,
-        modifier = Modifier.testTag("ask_cancel"),
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color.White.copy(alpha = 0.16f), contentColor = Color.White),
-    ) {
-        Text(stringResource(R.string.ask_cancel), style = CristalType.labelLarge)
-    }
 }
 
-/** La respuesta (o «solo sé de…») con su hora y, si el dato es viejo, de cuándo son los datos. */
+/** La respuesta (o «solo sé de…»), que es lo que manda (031), y una sola línea al pie con de cuándo es la previsión. */
 @Composable
-private fun Answered(question: String, answer: AskAnswer, place: String, lastDay: LocalDate, zone: ZoneId, onAgain: () -> Unit) {
-    QuestionRow(question)
+private fun Answered(answer: AskAnswer, place: String, lastDay: LocalDate, zone: ZoneId) {
     val body = if (answer.kind == AskKind.ANSWER) {
         answer.text
     } else {
@@ -309,45 +337,37 @@ private fun Answered(question: String, answer: AskAnswer, place: String, lastDay
     Text(
         text = body,
         color = OnSheet.Text,
-        style = CristalType.bodyLarge,
+        style = if (body.length > LONG_ANSWER) CristalType.bodyLarge else CristalType.titleLarge,
         modifier = Modifier.fillMaxWidth().testTag("ask_answer"),
     )
-    Row(Modifier.padding(top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.ask_answer_label, clock(answer.at, zone)),
-            color = OnSheet.Tertiary,
-            style = CristalType.bodySmall,
-            modifier = Modifier.testTag("ask_answer_label"),
-        )
-        if (answer.at - answer.dataAt > ASK_STALE_S) {
-            Text(" · ", color = OnSheet.Tertiary, style = CristalType.bodySmall)
-            Icon(painterResource(R.drawable.ic_wx_schedule), contentDescription = null, tint = OnSheet.Tertiary, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.size(3.dp))
-            Text(
-                stringResource(R.string.ask_stale, clock(answer.dataAt, zone)),
-                color = OnSheet.Tertiary,
-                style = CristalType.bodySmall,
-                modifier = Modifier.testTag("ask_stale"),
-            )
-        }
-    }
+    Text(
+        stringResource(R.string.ask_answer_label, sinceText(answer.dataAt, answer.at, zone)),
+        color = OnSheet.Tertiary,
+        style = CristalType.bodySmall,
+        modifier = Modifier.padding(top = 10.dp, bottom = 16.dp).testTag("ask_answer_label"),
+    )
+}
+
+@Composable
+private fun QuietAction(text: String, tag: String, @DrawableRes icon: Int?, onClick: () -> Unit) {
     FilledTonalButton(
-        onClick = onAgain,
-        modifier = Modifier.testTag("ask_again"),
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color.White.copy(alpha = 0.16f), contentColor = Color.White),
     ) {
-        Icon(painterResource(R.drawable.ic_wx_edit), contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.size(8.dp))
-        Text(stringResource(R.string.ask_again), style = CristalType.labelLarge)
+        if (icon != null) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(8.dp))
+        }
+        Text(text, style = CristalType.labelLarge)
     }
 }
 
-/** El fallo con su causa en llano; «Reintentar» (salvo con el tope o sin clave, que no se arreglan reintentando) y «Cambiar la pregunta». */
+/** El fallo con su causa en llano y en blanco (031): el amarillo es de los avisos. */
 @Composable
-private fun Failed(question: String, failure: AskFailure, providerName: String, onRetry: () -> Unit, onChange: () -> Unit) {
-    QuestionRow(question)
+private fun Failed(failure: AskFailure, providerName: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-        Icon(painterResource(R.drawable.ic_wx_error), contentDescription = null, tint = Amber, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+        Icon(painterResource(R.drawable.ic_wx_error), contentDescription = null, tint = Color.White, modifier = Modifier.padding(top = 2.dp).size(20.dp))
         Text(
             text = when (failure) {
                 AskFailure.UNSURE -> stringResource(R.string.ask_fail_unsure)
@@ -365,7 +385,13 @@ private fun Failed(question: String, failure: AskFailure, providerName: String, 
             modifier = Modifier.testTag("ask_failure"),
         )
     }
-    Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+}
+
+/** «Reintentar» (salvo con el tope o sin clave, que no se arreglan reintentando) y «Cambiar la pregunta». */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FailedActions(failure: AskFailure, onRetry: () -> Unit, onChange: () -> Unit) {
+    FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         if (failure != AskFailure.CAP && failure != AskFailure.NO_KEY) {
             Button(
                 onClick = onRetry,
