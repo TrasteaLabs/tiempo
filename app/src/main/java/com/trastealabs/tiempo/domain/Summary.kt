@@ -249,8 +249,9 @@ fun rainEpisode(snapshot: WeatherSnapshot, now: Long): RainEpisode? {
 /**
  * La lluvia dicha corta, para el widget (025; en dos partes desde el 031): [noun] «Lluvia» o «Nieve» y [details], lo mismo
  * dicho de más largo a más corto («esta noche a las 22:00», «a las 22:00»). En 24 h la hora no tiene dos lecturas.
+ * [starts], si aún no cae: entonces el widget enseña el cielo de ahora siempre que quepa, para que no parezca que ya llueve.
  */
-data class RainSoon(val snow: Boolean, val noun: String, val details: List<String>) {
+data class RainSoon(val snow: Boolean, val noun: String, val details: List<String>, val starts: Boolean = false) {
     /** Entera, en una línea: «Lluvia a las 16:00». Es la que lee TalkBack. */
     val text: String get() = "$noun ${details.first()}"
 }
@@ -275,7 +276,7 @@ fun rainSoon(snapshot: WeatherSnapshot, now: Long, zone: ZoneId): RainSoon? {
             else -> listOf("$word a las $clock", "a las $clock")
         }
     }
-    return RainSoon(rain.snow, if (rain.snow) "Nieve" else "Lluvia", details)
+    return RainSoon(rain.snow, if (rain.snow) "Nieve" else "Lluvia", details, starts = rain.turn == RainTurn.STARTS)
 }
 
 /** Con menos horas secas seguidas que estas, no ha parado: es lluvia «a ratos» (030). */

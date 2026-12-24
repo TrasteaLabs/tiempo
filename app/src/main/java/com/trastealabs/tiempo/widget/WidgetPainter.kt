@@ -578,11 +578,14 @@ private class Plan(val context: Context, val s: Float, val widthDp: Float, val h
      * alineados a la izquierda: arriba la lluvia que viene, la frase del parte (solo 4×2 y de días) o la palabra del cielo;
      * debajo, «Máx 26° · Mín 12°», nunca más grande que lo de encima. Se prueba de mejor a peor y gana lo primero que cabe:
      * primero con el máx · mín, y antes un icono más pequeño ([modes]) que un texto partido. Nada se recorta con «…».
+     * Con lluvia que aún no cae, antes el cielo de ahora que el máx · mín: con solo la nube en línea parecería que ya llueve.
      */
     private fun beside(frame: WidgetFrame, fromDp: Float, rightDp: Float, cy: Float, modes: List<Beside>, maxH: Float) {
-        for (withRange in listOf(true, false)) {
+        val (sky, inline) = modes.partition { it != Beside.INLINE }
+        val passes = if (frame.rain?.starts == true) listOf(true to sky, false to sky, true to inline, false to inline) else listOf(true to modes, false to modes)
+        for ((withRange, tried) in passes) {
             if (withRange && frame.range.isEmpty()) continue
-            for (head in heads(frame)) for (mode in modes) {
+            for (head in heads(frame)) for (mode in tried) {
                 val left = fromDp + if (mode == Beside.INLINE) M_GAP else SKY_GAP + mode.icon + TEXT_GAP
                 val indent = if (mode == Beside.INLINE) mode.icon + INLINE_GAP else 0f
                 val rows = head.rows(rightDp - left - indent) ?: continue

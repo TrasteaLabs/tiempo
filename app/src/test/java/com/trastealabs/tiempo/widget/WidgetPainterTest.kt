@@ -161,6 +161,16 @@ class WidgetPainterTest {
         }
     }
 
+    @Test fun `con lluvia que aun no cae, junto a la cifra sigue el cielo de ahora, tambien en el 3x2 (031)`() {
+        val rain = RainSoon(false, "Lluvia", listOf("a las 16:00"), starts = true)
+        for (size in listOf(large, 235f to 146f)) {
+            val image = paint(frameOf().copy(rain = rain), size)
+            val words = image.texts.first { it.text.startsWith("Lluvia") }
+            // Con la nube de lluvia en línea, el texto empezaría a unos 30 dp de la cifra; con el cielo de 28, más allá.
+            assertTrue(image.all(), words.rect.left - image.text("12°").rect.right > 36f * density)
+        }
+    }
+
     @Test fun `la hora del dato va pegada al nombre, no suelta en la esquina (031, W03)`() {
         val image = paint()
         assertEquals(image.text("Villa Ejemplo").rect.right, image.text(" · 10:20").rect.left, 1f)

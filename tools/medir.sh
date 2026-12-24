@@ -304,7 +304,7 @@ case "$WHAT" in
     transition "Sitios"          "$SCENE --es saved full"   'content-desc="[^"]*Cambiar de sitio"' "" back
     transition "Buscador"        "--es screen places --es saved full" ' text="Buscar un sitio"'  "" back2
     transition "Postal"          "--es screen places --es saved full" 'content-desc="Sevilla, '  "" 'content-desc="[^"]*Cambiar de sitio"'
-    transition "Ventana del día" "$SCENE"                   'content-desc="Hoy, [^"]*máxima'     scroll back
+    transition "Ventana del día" "$SCENE"                   'content-desc="Hoy[:,] [^"]*máxima'     scroll back
     transition "Hoja de días"    "$SCENE"                   'content-desc="Calidad del aire'    scroll back
     transition "Hoja de horas"   "$SCENE"                   ' text="Viento"'                    scroll back
     transition "Hoja del aviso"  "$SCENE"                   ' text="Aviso '                     "" back

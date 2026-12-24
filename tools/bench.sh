@@ -40,6 +40,7 @@ case "$WHAT" in
   perfil) CLASS=BaselineProfileGenerator ;;
   *) die "uso: sh tools/bench.sh arranque|desplazar|perfil [etiqueta] [ESCENA] [app] [sinperfil]" ;;
 esac
+case "$TAG" in app|sinperfil|*_*|RAIN|STORM|SNOW|FOG|CLOUDS) die "falta la etiqueta: sh tools/bench.sh $WHAT <etiqueta> $TAG" ;; esac
 [ $# -gt 0 ] && shift
 [ $# -gt 0 ] && shift
 for opt in "$@"; do
@@ -59,7 +60,9 @@ PHONES=$(echo "$DEVICES" | awk '!/^emulator-/ && !/:[0-9]+$/ && !/_adb-tls/')
 
 if [ "$WHAT" = "perfil" ] || [ "$BENCH_TARGET" = "emulator" ]; then
   # Con el emulador de otro proyecto abierto a la vez, el tuyo se dice con ANDROID_SERIAL=emulator-5560 (031).
-  if [ -n "$ANDROID_SERIAL" ] && echo "$EMULATORS" | grep -qx -- "$ANDROID_SERIAL"; then
+  # Si se dice y no está, se para: seguir con el que haya sería instalar en el de otro proyecto.
+  if [ -n "$ANDROID_SERIAL" ]; then
+    echo "$EMULATORS" | grep -qx -- "$ANDROID_SERIAL" || die "ANDROID_SERIAL dice $ANDROID_SERIAL y no es un emulador encendido"
     SERIAL=$ANDROID_SERIAL
   else
     [ "$(echo "$EMULATORS" | grep -c .)" = "1" ] || die "hace falta exactamente un emulador en adb devices, o decir cuál con ANDROID_SERIAL"
@@ -70,6 +73,7 @@ else
   [ -z "$WIRELESS" ] || die "hay una conexión inalámbrica en adb devices ($WIRELESS): pasa el OPPO a cable USB (adb disconnect) y repite"
   [ "$(echo "$PHONES" | grep -c .)" = "1" ] || die "hace falta exactamente un móvil por cable en adb devices"
   SERIAL=$PHONES
+  [ -z "$ANDROID_SERIAL" ] || [ "$ANDROID_SERIAL" = "$SERIAL" ] || die "ANDROID_SERIAL dice $ANDROID_SERIAL y el móvil por cable es $SERIAL"
   EMULATOR=0
 fi
 export ANDROID_SERIAL="$SERIAL"
@@ -101,7 +105,7 @@ if [ "$WHAT" = "arranque" ]; then
     sleep 1
   done
 fi
-adb shell "rm -f $MEDIA/*.json $MEDIA/*.perfetto-trace" >/dev/null 2>&1
+adb shell "rm -f $MEDIA/*.json $MEDIA/*.perfetto-trace $MEDIA/*-prof*.txt" >/dev/null 2>&1
 
 adb shell am instrument -w $ARGS $TESTPKG/androidx.test.runner.AndroidJUnitRunner | tee "$OUT.instrument.txt" | tail -25
 grep -q "^OK (" "$OUT.instrument.txt" || die "el instrumentado no acabó bien (mira $OUT.instrument.txt)"
@@ -113,14 +117,17 @@ if [ "$WHAT" = "perfil" ]; then
   # la demo (no existe en la app publicada), ordenados y sin repetir, para que los ficheros del repo cambien lo mínimo.
   ls "$OUT"/*baseline-prof*.txt >/dev/null 2>&1 || die "el generador no dejó ningún baseline-prof.txt en $OUT"
   ls "$OUT"/*startup-prof*.txt >/dev/null 2>&1 || die "el generador no dejó ningún startup-prof.txt en $OUT"
+  # Se preparan aparte y solo se copian al repo si están enteros.
   DEST=app/src/main/generated/baselineProfiles
-  mkdir -p "$DEST"
-  cat "$OUT"/*baseline-prof*.txt "$OUT"/*startup-prof*.txt | tr -d '\r' | grep -v "com/trastealabs/tiempo/demo/" | sort -u > "$DEST/baseline-prof.txt"
-  cat "$OUT"/*startup-prof*.txt | tr -d '\r' | grep -v "com/trastealabs/tiempo/demo/" | sort -u > "$DEST/startup-prof.txt"
+  READY=$OUT/listo
+  mkdir -p "$DEST" "$READY"
+  cat "$OUT"/*baseline-prof*.txt "$OUT"/*startup-prof*.txt | tr -d '\r' | grep -v "com/trastealabs/tiempo/demo/" | sort -u > "$READY/baseline-prof.txt"
+  cat "$OUT"/*startup-prof*.txt | tr -d '\r' | grep -v "com/trastealabs/tiempo/demo/" | sort -u > "$READY/startup-prof.txt"
   for f in baseline-prof startup-prof; do
-    grep -q "com/trastealabs/tiempo/ui/MainActivity;" "$DEST/$f.txt" || die "$f.txt no lleva MainActivity: el recorrido no abrió la app"
-    echo "$f: $(grep -c . "$DEST/$f.txt") reglas ($(grep -c 'com/trastealabs/tiempo' "$DEST/$f.txt") de la app)"
+    grep -q "com/trastealabs/tiempo/ui/MainActivity;" "$READY/$f.txt" || die "$f.txt no lleva MainActivity: el recorrido no abrió la app"
+    echo "$f: $(grep -c . "$READY/$f.txt") reglas ($(grep -c 'com/trastealabs/tiempo' "$READY/$f.txt") de la app)"
   done
+  cp "$READY/baseline-prof.txt" "$READY/startup-prof.txt" "$DEST/"
   exit 0
 fi
 

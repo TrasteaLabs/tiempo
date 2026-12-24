@@ -53,7 +53,7 @@ class BaselineProfileGenerator {
         val x = device.displayWidth / 2
         device.swipe(x, device.displayHeight * 75 / 100, x, device.displayHeight * 30 / 100, 40)
         device.waitForIdle()
-        tap(device, "la fila de hoy", describedAs("Hoy, .*máxima.*"))
+        tap(device, "la fila de hoy", describedAs("Hoy[:,] .*máxima.*"))
         val y = device.displayHeight * 60 / 100
         device.swipe(device.displayWidth * 85 / 100, y, device.displayWidth * 15 / 100, y, 20)
         device.waitForIdle()

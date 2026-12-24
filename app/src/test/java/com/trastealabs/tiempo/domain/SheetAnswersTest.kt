@@ -26,6 +26,20 @@ class SheetAnswersTest {
         assertEquals("Rachas de hasta 26 km/h, todo el día, del oeste", windAnswer(rows.take(3)))
     }
 
+    @Test fun `un empate que acaba en lo de ahora o que pasa de la madrugada se dice con palabras`() {
+        val day = listOf(wind("06–09", 5, 9), wind("09–12", 13, 40), wind("Ahora", 13, 40), wind("15–18", 9, 18))
+        assertEquals("Rachas de hasta 40 km/h, desde las 9, del oeste", windAnswer(day))
+        val night = listOf(wind("Ahora", 13, 40), wind("21–24", 13, 40), SheetRow.DayBreak("x"), wind("00–03", 13, 40))
+        assertEquals("Rachas de hasta 40 km/h, de ahora a las 3, del oeste", windAnswer(night + wind("03–06", 5, 9)))
+        assertEquals("Rachas de hasta 40 km/h, de ahora a mañana a las 9, del oeste", windAnswer(night + wind("03–06", 13, 40) + wind("06–09", 13, 40) + wind("09–12", 5, 9)))
+        assertEquals("Rachas de hasta 40 km/h, de 21 a mañana a las 9, del oeste", windAnswer(listOf(wind("Ahora", 5, 9)) + night.drop(1) + wind("03–06", 13, 40) + wind("06–09", 13, 40)))
+    }
+
+    @Test fun `el polen avisa si sube la otra planta`() {
+        assertEquals("Olivo bajo hoy, gramíneas en nivel alto mañana", pollenAnswer(pollen(low to none, low to high), today))
+        assertEquals("Olivo bajo hoy, alto mañana", pollenAnswer(pollen(low to none, high to high), today))
+    }
+
     @Test fun `tras la raya del dia nuevo el tramo es de mañana`() {
         val rows = listOf(wind("21–24", 8, 20), SheetRow.DayBreak("Miércoles, 4 de noviembre"), wind("00–03", 8, 20), wind("03–06", 14, 38))
         assertEquals("Rachas de hasta 38 km/h, mañana de 3 a 6, del oeste", windAnswer(rows))
