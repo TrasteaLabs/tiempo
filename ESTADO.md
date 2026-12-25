@@ -21,7 +21,7 @@ Más atrás: 025-widgets (`docs/encargos/025-widgets/entrega.md`); 024-revision-
 - Plantilla para las demás apps: `docs/plantilla-publicacion.md` (y una fila en `plugins/becario/manual/propuestas.md`).
 
 ## Del usuario
-- [sofá] Decidido que sí (2026-12-24): falta pulsar «Automatic dependency submission» → «Enabled» en https://github.com/TrasteaLabs/tiempo/settings/security_analysis, que pide tu sesión de GitHub · Hecho / Lo hace Claude con la sesión iniciada · recomiendo Hecho · 029 · 2026-12-24
+- Nada.
 
 ## Pendiente
 - Del 031: medir en el OPPO por cable el arranque con el perfil nuevo (`sh tools/bench.sh arranque <etiqueta> app`, y con `sinperfil`).
